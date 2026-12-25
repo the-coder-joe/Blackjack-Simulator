@@ -6,6 +6,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
+using Avalonia.Rendering.Composition;
 using Blackjack.Application;
 using Blackjack.Desktop.Views.Setup;
 
@@ -38,6 +39,9 @@ public partial class Workbench
             window.UpdateLayout();
             await Task.Delay(delay);
             window.UpdateLayout();
+            // Hit testing reads the last committed frame, which can lag well behind layout on a busy machine.
+            if (ElementComposition.GetElementVisual(window)?.Compositor is { } compositor)
+                await compositor.RequestCompositionBatchCommitAsync().Rendered.WaitAsync(TimeSpan.FromSeconds(20));
         }
 
         // Menus close when the window loses focus, which someone using this machine can cause at any moment.

@@ -73,9 +73,10 @@
   <Setter Property="BorderBrush" Value="#F7E9BF"/><Setter Property="BoxShadow" Value="0 0 30 0 #66E6C97A"/>
  </Style>
  <Style Selector=".setup Button.seat.analyzed Border.token TextBlock"><Setter Property="Foreground" Value="#1F1A08"/></Style>
- <Style Selector=".setup Button.seat.selected Border.token"><Setter Property="BoxShadow" Value="0 0 0 3 #0B3A2F, 0 0 0 5 #F3DFA9"/></Style>
- <Style Selector=".setup Button.seat:focus-visible Border.token"><Setter Property="BoxShadow" Value="0 0 0 4 #0B3A2F, 0 0 0 6 #F3DFA9"/></Style>
- <Style Selector=".setup Button.seat.over Border.token"><Setter Property="BoxShadow" Value="0 0 0 4 #0B3A2F, 0 0 0 7 #8FE0BF"/></Style>
+ <!-- Unlike CSS, the last shadow is drawn on top. -->
+ <Style Selector=".setup Button.seat.selected Border.token"><Setter Property="BoxShadow" Value="0 0 0 5 #F3DFA9, 0 0 0 3 #0B3A2F"/></Style>
+ <Style Selector=".setup Button.seat:focus-visible Border.token"><Setter Property="BoxShadow" Value="0 0 0 6 #F3DFA9, 0 0 0 4 #0B3A2F"/></Style>
+ <Style Selector=".setup Button.seat.over Border.token"><Setter Property="BoxShadow" Value="0 0 0 7 #8FE0BF, 0 0 0 4 #0B3A2F"/></Style>
  <Style Selector=".setup Button.seat Border.chip">
   <Setter Property="CornerRadius" Value="99"/><Setter Property="Padding" Value="7,0"/><Setter Property="Background" Value="#1FFFFFFF"/>
  </Style>
@@ -129,6 +130,10 @@
  </Style>
  <Style Selector=".setup TextBox.count"><Setter Property="Width" Value="62"/></Style>
  <Style Selector=".setup ComboBox.wide"><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+ <!-- Focus shows as the green ring only, not a fill in the Windows accent colour. -->
+ <Style Selector=".setup Border.panel ComboBox:focus-visible /template/ Border#HighlightBackground">
+  <Setter Property="Background" Value="Transparent"/>
+ </Style>
 
  <Style Selector=".setup CheckBox.switch">
   <Setter Property="Template">
