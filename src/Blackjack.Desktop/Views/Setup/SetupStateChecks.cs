@@ -1,0 +1,377 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using Blackjack.Application;
+
+namespace Blackjack.Desktop.Views.Setup;
+
+public static class SetupStateChecks
+{
+    public static Task RunAsync(string folder) => Task.Run(() =>
+    {
+        using var context = new CheckContext();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            var root = Path.Combine(folder, $"setup-state-{Guid.NewGuid():N}");
+            context.Complete(CheckAsync(root), TimeSpan.FromSeconds(27));
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+    });
+
+    private static async Task CheckAsync(string root)
+    {
+        var repo = new RunRepository(Path.Combine(root, "runs"));
+        await CheckEditing(Path.Combine(root, "editing"), repo);
+        await CheckRecovery(Path.Combine(root, "recovery"), repo);
+        await CheckRuns(Path.Combine(root, "run-state"), repo);
+        await CheckFrozenLibrary(Path.Combine(root, "frozen-library"));
+    }
+
+    private static async Task CheckEditing(string folder, RunRepository repo)
+    {
+        var store = new WorkspaceStore(Path.Combine(folder, "workspaces"));
+        var initial = GameSetup.Default();
+        var prior = store.Save(new()
+        {
+            Name = "Evening", Setup = initial, Seed = 8, Bankroll = 456, AdditionalRuns = [Guid.NewGuid()]
+        });
+        var events = new List<SetupChange>();
+        var context = SynchronizationContext.Current;
+        await using (var vm = new SetupViewModel(repo, folder))
+        {
+            await vm.MatchLookup;
+            vm.Changed += flags =>
+            {
+                Check(context == SynchronizationContext.Current, "Changed returns to the owning thread.");
+                events.Add(flags);
+            };
+            Check(vm.CanRun && vm.Text(SetupInput.Seed) == "8" && vm.Text(SetupInput.Workers) == "" &&
+                !vm.LowPriority && vm.AutomaticWorkers == Math.Max(1, Environment.ProcessorCount - 1), "Legacy defaults.");
+            vm.Update(setup => setup with { });
+            vm.LowPriority = false;
+            vm.SetText(SetupInput.Seed, "8");
+            Check(events.Count == 0, "Equivalent updates raise no event.");
+
+            foreach (var input in Enum.GetValues<SetupInput>())
+            {
+                if (input == SetupInput.FixedRounds) vm.Update(setup => setup with { Game = setup.Game with { FixedRounds = 3 } });
+                var original = vm.Setup;
+                events.Clear();
+                vm.SetText(input, "oops");
+                Check(vm.Text(input) == "oops" && vm.InputError(input) != null && vm.Setup == original && !vm.CanRun &&
+                    vm.Problems.Count(problem => problem.Input == input && problem.Issue.Field != null &&
+                        problem.Issue.Severity == SetupSeverity.Error) == 1 &&
+                    events.SequenceEqual([SetupChange.Setup | SetupChange.Issues]), $"Invalid {input} retains its draft.");
+                vm.StartRun();
+                Check(vm.Run.Phase == SetupRunPhase.Idle, "Invalid drafts block StartRun.");
+                vm.SetText(input, "oops");
+                Check(events.Count == 1, "An identical draft raises no event.");
+                vm.ClearText(input);
+                Check(vm.CanRun && vm.InputError(input) == null, $"Clear {input}.");
+            }
+
+            vm.SetText(SetupInput.FixedRounds, "*");
+            vm.Update(setup => setup with { Game = setup.Game with { FixedRounds = 0 } });
+            Check(vm.CanRun && vm.Text(SetupInput.FixedRounds) == "*", "A hidden rounds draft does not block Run.");
+            vm.SetText(SetupInput.Cut, "-1");
+            Check(!vm.CanRun && vm.Setup.Game.Cut == initial.Game.Cut && vm.Problems[0].Issue.Field == SetupField.Cut,
+                "The resolver supplies semantic input errors.");
+            vm.Update(setup => setup with { Game = setup.Game with { FixedRounds = 3 } });
+            Check(!vm.CanRun && !vm.Problems.Any(problem => problem.Input == SetupInput.Cut), "A hidden cut draft is ignored.");
+            vm.SetText(SetupInput.FixedRounds, "4");
+            Check(vm.CanRun && vm.Setup.Game.FixedRounds == 4 && vm.InputError(SetupInput.FixedRounds) == null,
+                "A valid draft updates and clears the field.");
+            vm.SetText(SetupInput.PayoutNumerator, "*");
+            vm.SetText(SetupInput.PayoutDenominator, "5");
+            Check(!vm.CanRun && vm.InputError(SetupInput.PayoutNumerator) != null, "Editing one payout box preserves the other draft.");
+            vm.Update(setup => setup with { Game = setup.Game with { NaturalNumerator = 6, NaturalDenominator = 5 } });
+            Check(vm.CanRun && vm.InputError(SetupInput.PayoutNumerator) == null, "Selecting a payout clears its draft.");
+
+            vm.Update(setup => setup with { Target = new(SimulationTargetKind.Shoes, 0) });
+            vm.SetText(SetupInput.Amount, "-");
+            Check(vm.Problems.Count(problem => problem.Issue.Field == SetupField.Target) == 1 &&
+                vm.Problems[0].Input == SetupInput.Amount, "Typed errors replace errors for the same control.");
+            var culture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                vm.SetText(SetupInput.Amount, "1.234");
+            }
+            finally { CultureInfo.CurrentCulture = culture; }
+            Check(vm.Setup.Target == new SimulationTarget(SimulationTargetKind.Shoes, 1234) && vm.CanRun,
+                "Amount preserves units and accepts the current culture's grouping.");
+
+            vm.SetText(SetupInput.Workers, "2");
+            vm.SetText(SetupInput.Workers, " ");
+            Check(vm.Text(SetupInput.Workers) == "" && vm.CanRun, "Blank workers returns to automatic.");
+            vm.SetText(SetupInput.Workers, "1");
+            vm.SetText(SetupInput.Seed, ulong.MaxValue.ToString(CultureInfo.InvariantCulture));
+            vm.LowPriority = true;
+            vm.UpdateLibrary(library => library.Save(new BasicStrategy(Guid.NewGuid(), "Custom strategy")));
+            await Until(() => store.Open(prior.Id).Setup?.Target.Count == 1234, "The debounce saves without a flush.");
+            vm.Update(setup => setup with { Game = setup.Game with { Decks = 5 } });
+            await vm.SaveNowAsync();
+            var saved = store.Open(prior.Id);
+            Check(saved.Id == prior.Id && saved.Name == prior.Name && saved.Bankroll == prior.Bankroll &&
+                saved.AdditionalRuns.SequenceEqual(prior.AdditionalRuns) && saved.Setup?.Game.Decks == 5 &&
+                saved.Config.Decks == 6 && saved.Config.FixedRounds == 4,
+                "Saving preserves unrelated fields and the last resolved configuration.");
+            vm.Update(setup => setup with { Game = setup.Game with { Decks = 4 } });
+            vm.SetText(SetupInput.Amount, "99");
+        }
+
+        await using var restored = new SetupViewModel(repo, folder);
+        Check(restored.CanRun && restored.Setup.Game.Decks == 4 &&
+            restored.Setup.Target == new SimulationTarget(SimulationTargetKind.Shoes, 99) &&
+            restored.Text(SetupInput.Seed) == ulong.MaxValue.ToString(CultureInfo.InvariantCulture) &&
+            restored.Text(SetupInput.Workers) == "1" && restored.LowPriority && restored.Library.Strategies.Count == 1,
+            "Dispose flushes the latest state and restart restores it.");
+    }
+
+    private static async Task CheckRecovery(string folder, RunRepository repo)
+    {
+        var workspaces = Path.Combine(folder, "workspaces");
+        Directory.CreateDirectory(workspaces);
+        var badWorkspace = Path.Combine(workspaces, $"{Guid.NewGuid():D}.bjworkspace");
+        var badLibrary = Path.Combine(folder, "setup-library.json");
+        byte[] workspaceBytes = [0, 1, 2, 3];
+        var libraryBytes = "{ broken setup library"u8.ToArray();
+        File.WriteAllBytes(badWorkspace, workspaceBytes);
+        File.WriteAllBytes(badLibrary, libraryBytes);
+
+        await using (var vm = new SetupViewModel(repo, folder))
+        {
+            Check(vm.CanRun && vm.StorageProblem?.Contains(badWorkspace) == true && vm.StorageProblem.Contains(badLibrary),
+                "A corrupt workspace and library use defaults and name both files.");
+            vm.SetText(SetupInput.Amount, "83");
+            vm.UpdateLibrary(library => library.Save(new BasicStrategy(Guid.NewGuid(), "In memory")));
+            await vm.SaveNowAsync();
+        }
+        Check(File.ReadAllBytes(badWorkspace).SequenceEqual(workspaceBytes) &&
+            File.ReadAllBytes(badLibrary).SequenceEqual(libraryBytes) && Directory.GetFiles(workspaces).Length == 2,
+            "Recovery saves to a new workspace and preserves both bad files byte for byte.");
+        await using (var vm = new SetupViewModel(repo, folder))
+            Check(vm.Setup.Target.Count == 83 && vm.Library.Strategies.Count == 0, "Restart picks the recovered workspace.");
+
+        var future = Path.Combine(folder, "future");
+        var futureWorkspaces = Path.Combine(future, "workspaces");
+        Directory.CreateDirectory(futureWorkspaces);
+        var futureFile = Path.Combine(futureWorkspaces, $"{Guid.NewGuid():D}.bjworkspace");
+        var futureBytes = "{ \"SchemaVersion\": 99 }"u8.ToArray();
+        File.WriteAllBytes(futureFile, futureBytes);
+        await using (var vm = new SetupViewModel(repo, future))
+        {
+            Check(vm.CanRun && vm.StorageProblem?.Contains(futureFile) == true, "An unsupported workspace uses defaults.");
+            vm.SetText(SetupInput.Amount, "23");
+        }
+        Check(File.ReadAllBytes(futureFile).SequenceEqual(futureBytes), "An unsupported workspace is also preserved.");
+
+        var retry = Path.Combine(folder, "retry");
+        var blocked = Path.Combine(retry, "workspaces");
+        Directory.CreateDirectory(retry);
+        await using (var vm = new SetupViewModel(repo, retry))
+        {
+            File.WriteAllText(blocked, "Blocks creating the directory.");
+            var storageEvents = 0;
+            vm.Changed += flags => { if (flags == SetupChange.Storage) storageEvents++; };
+            vm.SetText(SetupInput.Amount, "11");
+            await vm.SaveNowAsync();
+            Check(vm.StorageProblem?.Contains(blocked) == true && storageEvents == 1, "Save failure reports its path.");
+            File.Delete(blocked);
+            vm.SetText(SetupInput.Amount, "12");
+            await Until(() => vm.StorageProblem == null, "The next edit retries a failed save.");
+            Check(storageEvents == 2 && new WorkspaceStore(blocked).List().Count == 1,
+                "A successful retry clears the write error.");
+        }
+    }
+
+    private static async Task CheckRuns(string folder, RunRepository repo)
+    {
+        await using var vm = new SetupViewModel(repo, folder);
+        var ownerThread = Environment.CurrentManagedThreadId;
+        vm.Changed += _ => Check(Environment.CurrentManagedThreadId == ownerThread,
+            "Run and match updates are delivered on the owning thread.");
+        var first = vm.Setup.Players[0];
+        var second = first with { Id = Guid.NewGuid(), Name = "Focal" };
+        vm.Update(setup => setup with
+        {
+            Players = [first, second], Seats = [new(1, first.Id), new(2, second.Id)],
+            FocalPlayerId = second.Id, Game = setup.Game with { FixedRounds = 3 },
+            Target = new(SimulationTargetKind.Shoes, 2)
+        });
+        vm.SetText(SetupInput.Workers, "1");
+        vm.SetText(SetupInput.Seed, "99");
+        var frozen = vm.Setup;
+        vm.StartRun();
+        var finish = vm.RunFinished;
+        Check(vm.Run is { Phase: SetupRunPhase.Running, PlayerIndex: 1 } && !vm.CanRun,
+            "Start uses the focal player's configured index and blocks another run.");
+        vm.StartRun();
+        Check(ReferenceEquals(finish, vm.RunFinished), "A second start does nothing.");
+        vm.SetText(SetupInput.Seed, "100");
+        vm.Update(setup => setup with { FocalPlayerId = first.Id, Game = setup.Game with { HitSoft17 = true } });
+        await finish;
+        Check(vm.Run is { Phase: SetupRunPhase.Saved, RunId: not null, PlayerIndex: 1 } && vm.CanRun,
+            $"RunFinished observes the applied saved state. {vm.Run.Error}");
+        var published = await repo.OpenAsync(vm.Run.RunId!.Value);
+        Check(published.Summary.Run.Players.Length == 2 &&
+            published.Summary.Run.Players.Any(player => player.Coverage.Player == 1) &&
+            !published.Summary.Run.Config.HitSoft17 && published.Summary.Replay[0].Identity.Seed == 99,
+            "Editing the setup and seed during the run preserves the published inputs.");
+        await vm.MatchLookup;
+        Check(vm.Match == null, "The saved run refreshes the current setup rather than the frozen setup.");
+        vm.Update(_ => frozen);
+        await vm.MatchLookup;
+        Check(vm.Match?.PlayerIndex == 1 && vm.Match.RunId == vm.Run.RunId, "Matching returns the configured focal position.");
+        await CheckStaleMatch(Path.Combine(folder, "stale"), repo, frozen);
+
+        vm.Update(setup => setup with { Target = new(SimulationTargetKind.Shoes, 1_000_000) });
+        vm.StartRun();
+        vm.StopAndSave();
+        Check(vm.Run.Phase == SetupRunPhase.Stopping, "An immediate stop enters Stopping.");
+        await vm.RunFinished;
+        Check(vm.Run is { Phase: SetupRunPhase.Discarded, RunId: null, Error: null }, "Stop before any batch saves nothing.");
+
+        var sawProgress = false;
+        vm.Changed += StopWithProgress;
+        vm.StartRun();
+        await vm.RunFinished;
+        vm.Changed -= StopWithProgress;
+        Check(sawProgress && vm.Run is { Phase: SetupRunPhase.Saved, RunId: not null, PlayerIndex: 1 } &&
+            (await repo.OpenAsync(vm.Run.RunId.Value)).Summary.Run.Reason == "SavedEarly", "Stop with progress publishes an early result.");
+        await vm.MatchLookup;
+        Check(vm.Match?.RunId == vm.Run.RunId, "Publishing refreshes an existing match.");
+
+        var canceledAfterProgress = false;
+        vm.Changed += CancelWithProgress;
+        vm.StartRun();
+        await vm.RunFinished;
+        vm.Changed -= CancelWithProgress;
+        Check(canceledAfterProgress && vm.Run is { Phase: SetupRunPhase.Discarded, RunId: null } &&
+            (await repo.FindAsync()).Count == 2, "Cancel discards completed batches without publishing.");
+
+        var failing = new RunRepository(Path.Combine(folder, "publication-failure"),
+            beforeRename: () => throw new IOException("Publication blocked for check."));
+        await using var failed = new SetupViewModel(failing, Path.Combine(folder, "failed"));
+        failed.Update(_ => frozen);
+        failed.SetText(SetupInput.Workers, "1");
+        failed.StartRun();
+        await failed.DisposeAsync();
+        await failed.RunFinished;
+        Check(failed.Run is { Phase: SetupRunPhase.Failed, RunId: null, Error: "Publication blocked for check." },
+            "A publication error is reported and disposal lets the run finish.");
+
+        void StopWithProgress(SetupChange flags)
+        {
+            if (flags != SetupChange.Run || vm.Run is not { Phase: SetupRunPhase.Running, Progress.Shoes: > 0 }) return;
+            sawProgress = true;
+            vm.StopAndSave();
+        }
+
+        void CancelWithProgress(SetupChange flags)
+        {
+            if (flags != SetupChange.Run || vm.Run is not { Phase: SetupRunPhase.Running, Progress.Shoes: > 0 }) return;
+            canceledAfterProgress = true;
+            vm.CancelAndDiscard();
+            Check(vm.Run.Phase == SetupRunPhase.Stopping, "Cancel enters Stopping.");
+        }
+    }
+
+    private static async Task CheckStaleMatch(string folder, RunRepository repo, GameSetup setup)
+    {
+        var candidates = await repo.FindAsync();
+        var started = new ConcurrentQueue<TaskCompletionSource<IReadOnlyList<CatalogRun>>>();
+        var store = new WorkspaceStore(Path.Combine(folder, "workspaces"));
+        store.Save(new() { Setup = setup });
+        await using var vm = new SetupViewModel(repo, folder, _ =>
+        {
+            var result = new TaskCompletionSource<IReadOnlyList<CatalogRun>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            started.Enqueue(result);
+            return result.Task;
+        });
+        var stale = vm.MatchLookup;
+        await Until(() => started.Count == 1, "The first catalog request starts.");
+        vm.Update(value => value with { FocalPlayerId = value.Players[0].Id });
+        await Until(() => started.Count == 2, "The second catalog request starts.");
+        Check(started.TryDequeue(out var old) && started.TryPeek(out _), "Both catalog requests are pending.");
+        started.TryDequeue(out var current);
+        current!.SetResult(candidates);
+        await vm.MatchLookup;
+        Check(vm.Match?.PlayerIndex == 0, "The latest match uses the new focal index.");
+        old!.SetResult(candidates);
+        await stale;
+        Check(vm.Match?.PlayerIndex == 0, "An old reply cannot overwrite a newer match.");
+
+        SetupChange reported = SetupChange.None;
+        vm.Changed += flags => reported = flags;
+        vm.Update(value => value with { Game = value.Game with { HitSoft17 = true } });
+        Check(vm.Match == null && reported == (SetupChange.Setup | SetupChange.Match), "An edit clears the old match immediately.");
+        await Until(() => started.Count == 1, "The edited catalog request starts.");
+        started.TryDequeue(out var edited);
+        edited!.SetResult(candidates);
+        await vm.MatchLookup;
+        Check(vm.Match == null, "The changed game has no compatible result.");
+    }
+
+    private static async Task CheckFrozenLibrary(string folder)
+    {
+        var repo = new RunRepository(Path.Combine(folder, "runs"));
+        await using var vm = new SetupViewModel(repo, folder);
+        var custom = new BasicStrategy(Guid.NewGuid(), "Stand on hard 16 against ten")
+        {
+            Edits = [new(new(HandKind.Hard, 16, 10), [PlayAction.Stand])]
+        };
+        vm.UpdateLibrary(library => library.Save(custom));
+        vm.Update(setup => setup with
+        {
+            Players = [setup.Players[0] with { Overrides = new(custom.Id) }],
+            Game = setup.Game with { FixedRounds = 3 },
+            Target = new(SimulationTargetKind.Shoes, 2)
+        });
+        vm.SetText(SetupInput.Workers, "1");
+        vm.StartRun();
+        vm.UpdateLibrary(library => library.Save(custom with { Edits = [] }));
+        await vm.RunFinished;
+        Check(vm.Run is { Phase: SetupRunPhase.Saved, RunId: not null }, $"The custom strategy run saved. {vm.Run.Error}");
+        var result = await repo.OpenAsync(vm.Run.RunId!.Value);
+        Check(result.Summary.Run.Config.Players[0].Strategy?.Contains("= H 16 10 S") == true,
+            "A library edit during the run leaves its original strategy in the archive.");
+    }
+
+    private static async Task Until(Func<bool> condition, string description)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Check(watch.Elapsed < TimeSpan.FromSeconds(5), description);
+            await Task.Delay(10);
+        }
+    }
+
+    private static void Check(bool condition, string description)
+    {
+        if (!condition) throw new InvalidOperationException("Game setup state check failed. " + description);
+    }
+
+    private sealed class CheckContext : SynchronizationContext, IDisposable
+    {
+        private readonly BlockingCollection<Action> queue = new();
+
+        public override void Post(SendOrPostCallback callback, object? state) => queue.Add(() => callback(state));
+
+        public void Complete(Task task, TimeSpan timeout)
+        {
+            var watch = Stopwatch.StartNew();
+            while (!task.IsCompleted)
+            {
+                Check(watch.Elapsed < timeout, "Timed out.");
+                if (queue.TryTake(out var action, 20)) action();
+            }
+            task.GetAwaiter().GetResult();
+        }
+
+        public void Dispose() => queue.Dispose();
+    }
+}

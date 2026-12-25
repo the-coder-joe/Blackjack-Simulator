@@ -155,12 +155,26 @@ public sealed class SetupLibraryStore(string path)
 
     public SetupLibrary Load()
     {
-        if (!File.Exists(path)) return new();
-        using var stream = File.OpenRead(path);
+        using var stream = Open();
+        if (stream == null) return new();
         var document = JsonSerializer.Deserialize<Document>(stream);
         if (document?.SchemaVersion != CurrentVersion || document.Library == null)
             throw new NotSupportedException("Unsupported setup library version.");
-        return document.Library;
+        var library = document.Library;
+        if (library.Strategies == null || library.Counts == null || library.Players == null ||
+            library.Strategies.Any(item => item?.Edits == null || item.Edits.Any(edit => edit?.Actions == null)) ||
+            library.Counts.Any(item => item?.Tags == null || item.StartingCounts == null ||
+                item.Deviations == null || item.Deviations.Any(deviation => deviation == null)) ||
+            library.Players.Any(item => item?.Settings == null))
+            throw new InvalidDataException("The setup library is incomplete.");
+        return library;
+    }
+
+    private FileStream? Open()
+    {
+        try { return File.OpenRead(path); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
     }
 
     public void Save(SetupLibrary library)
