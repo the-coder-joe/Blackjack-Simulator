@@ -385,17 +385,21 @@ CountSnapshot CountObserver::snapshot(CountDepth depth) const {
         !in_range(depth.seen, 0, depth.dealt) || !in_range(depth.discarded, 0, depth.dealt)) {
         throw std::invalid_argument("invalid count depth");
     }
-    const auto& conversion = count_->conversions_[depth_for(count_->basis_, depth)];
-    const Rational running = reduce({running_, count_->primary_.scale});
+    return count_->snapshot(running_, depth_for(count_->basis_, depth));
+}
+
+CountSnapshot CompiledCount::snapshot(Integer ticks, int depth) const {
+    const auto& conversion = conversions_[depth];
+    const Rational running = reduce({ticks, primary_.scale});
     Rational raw;
     if (conversion.lookup_index < 0) {
-        raw = reduce({product(running_, conversion.factor.numerator), conversion.factor.denominator});
+        raw = reduce({product(ticks, conversion.factor.numerator), conversion.factor.denominator});
     } else {
-        const auto index = Magnitude(running_) - Magnitude(count_->primary_.minimum);
-        raw = count_->lookup_[conversion.lookup_index].at(index);
+        const auto index = Magnitude(ticks) - Magnitude(primary_.minimum);
+        raw = lookup_[conversion.lookup_index].at(index);
     }
-    if (count_->shift_.numerator != 0) raw = add(raw, count_->shift_);
-    return {running, raw, round_count(raw, count_->rounding_), count_->rounding_};
+    if (shift_.numerator != 0) raw = add(raw, shift_);
+    return {running, raw, round_count(raw, rounding_), rounding_};
 }
 
 Rational CountObserver::side_count(std::size_t index) const {
@@ -691,6 +695,34 @@ CompiledStrategy CompiledStrategy::compile(const StrategyDefinition& definition,
         }
     }
     return result;
+}
+
+std::vector<StrategyChoice> CompiledStrategy::choices(Phase phase, bool from_split, int pair, bool soft, int total,
+                                                      int upcard, int legal) const {
+    const auto& tables = tables_[phase_index(phase)][from_split];
+    std::vector<StrategyChoice> result;
+    const auto append = [&](const Cell& cell) {
+        for (const auto& candidate : cell.deviations) {
+            const Action action = candidate.actions.get(phase, legal);
+            if (action != no_action) result.push_back({candidate.predicate, action});
+        }
+        const Action action = cell.base.get(phase, legal);
+        if (action != no_action) result.push_back({{}, action});
+    };
+    if (phase == Phase::play && pair) append(tables.pair[pair][upcard]);
+    append(tables.totals[soft][total][upcard]);
+    if (phase != Phase::play) append(tables.offer[upcard]);
+    return result;
+}
+
+bool CompiledStrategy::has_exact() const {
+    for (const auto& phase : tables_)
+        for (const auto& origin : phase)
+            for (const auto& upcard : origin.exact)
+                for (const auto& total : upcard)
+                    for (const auto& entries : total)
+                        if (!entries.empty()) return true;
+    return false;
 }
 
 Action CompiledStrategy::choose(const Decision& decision, const CountSnapshot& count, unsigned* source_id) const {

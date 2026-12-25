@@ -1,4 +1,5 @@
 #include "aggregation.hpp"
+#include "fast.hpp"
 #include "histogram.hpp"
 
 #include <algorithm>
@@ -245,6 +246,25 @@ Wide Moment::at(size_t row) const {
     return width == 64 ? widen(std::get<0>(sums).at(row)) : std::get<1>(sums).at(row);
 }
 
+// The fast engine records everything except histograms when every total fits in 64 bits.
+std::shared_ptr<const fast::Block> compile_fast(const TablePlan& table, const std::vector<Layout>& layouts,
+                                                const std::vector<CollectionInfo>& metadata) {
+    std::vector<fast::RecordPlan> records;
+    for (size_t i = 0; i < layouts.size(); ++i) {
+        const auto& layout = layouts[i];
+        const auto flags = layout.coverage.flags;
+        const U slots = U(layout.counts) * layout.depths;
+        if ((flags & distribution) || slots > UINT16_MAX ||
+            std::ranges::any_of(metadata[i].widths, [](int width) { return width != 64; })) return nullptr;
+        records.push_back({layout.coverage.player, layout.coverage.signal.has_value(), layout.two,
+            (flags & higher) != 0, (flags & signs) != 0, (flags & actions) != 0, static_cast<Index>(slots),
+            [&layout](int depth, const std::optional<CountSnapshot>& count) {
+                return layout.index(depth, {Mode::watching, Mode::watching, 0, 0, 0, false, count});
+            }});
+    }
+    return fast::compile(table, records);
+}
+
 struct Collector::Impl final : TableSink {
     std::shared_ptr<const TablePlan> table;
     int decks;
@@ -253,7 +273,10 @@ struct Collector::Impl final : TableSink {
     size_t dense_bytes{};
     size_t share{};
     std::vector<CollectionInfo> metadata;
-    std::vector<Accumulator> workers;
+    std::vector<Layout> layouts;
+    std::vector<Accumulator> workers; // general engine only, created on first use
+    std::shared_ptr<const fast::Block> game;
+    std::optional<fast::Tally> tally;
     std::vector<int> mapping;
     RunOptions options;
 
@@ -277,7 +300,6 @@ struct Collector::Impl final : TableSink {
         product(rounds, 2ull * (config.rules.max_hands_per_spot - 1));
         options.collect.emplace();
         options.sink = this;
-        std::vector<Layout> layouts;
         size_t distributions = 0;
         for (const auto& c : plan.players) {
             require(c.player >= 0 && size_t(c.player) < mapping.size() && mapping[c.player] < 0,
@@ -299,20 +321,30 @@ struct Collector::Impl final : TableSink {
         share = distributions ? (plan.budget_bytes - dense_bytes) / distributions : 0;
         if (distributions && share < Histogram::minimum_budget_bytes())
             throw std::length_error("insufficient worker budget for histogram pages");
+        if (plan.engine != Engine::general) game = compile_fast(*table, layouts, metadata);
+        require(game || plan.engine != Engine::fast, "the fast engine does not cover this setup");
+        prepare();
+    }
+
+    void prepare() {
+        if (game) tally.emplace(game);
+        else create_workers();
+    }
+
+    void create_workers() {
+        if (!workers.empty()) return;
         workers.reserve(layouts.size());
         for (size_t i = 0; i < layouts.size(); ++i)
-            workers.emplace_back(std::move(layouts[i]), metadata[i], share);
+            workers.emplace_back(layouts[i], metadata[i], share);
     }
 
     // Copy only immutable coverage and layout data, even if the original is running.
     Impl(const Impl& source)
         : table(source.table), decks(source.decks), scale(source.scale), cap(source.cap),
           dense_bytes(source.dense_bytes), share(source.share), metadata(source.metadata),
-          mapping(source.mapping), options(source.options) {
+          mapping(source.mapping), options(source.options), layouts(source.layouts), game(source.game) {
         options.sink = this;
-        workers.reserve(metadata.size());
-        for (size_t i = 0; i < metadata.size(); ++i)
-            workers.emplace_back(source.workers[i].layout, metadata[i], share);
+        prepare();
     }
 
     void decision(const Decision& d, Action action) override {
@@ -346,11 +378,56 @@ struct Collector::Impl final : TableSink {
 
     void reset() {
         for (auto& worker : workers) worker.reset();
+        if (tally) tally->reset();
+    }
+
+    BatchResult execute_fast(Batch batch) {
+        Stream stream(batch.seed, batch.stream);
+        BatchResult result{batch, 0, scale, {}, false};
+        try {
+            result.dealer_rounds = tally->run(stream, batch.shoes);
+        } catch (...) {
+            tally->reset();
+            throw;
+        }
+        for (size_t i = 0; i < layouts.size(); ++i) {
+            const auto& layout = layouts[i];
+            const auto& record = game->game().record[i];
+            PlayerRows out;
+            out.coverage = layout.coverage;
+            std::vector<std::vector<I>> sums(metadata[i].widths.size());
+            tally->take(static_cast<int>(i), [&](Index row, const I* values) {
+                const auto key = layout.key(row);
+                const U rounds = values[fast::rounds_field];
+                const U hands = key.activity == 1 || key.activity == 2 ? key.activity * rounds : 0;
+                out.rows.push_back({key, rounds, hands, U(values[fast::splits_field])});
+                constexpr int standard[]{fast::x_field, fast::y_field, fast::xx_field, fast::yy_field, fast::xy_field};
+                Index next = record.higher;
+                for (size_t m = 0; m < sums.size(); ++m) {
+                    if (powers[m].second && !layout.two) sums[m].push_back(0);
+                    else sums[m].push_back(values[m < std::size(standard) ? standard[m] : next++]);
+                }
+                if (record.signs) {
+                    auto& counts = out.sign_counts.emplace_back();
+                    std::copy_n(values + record.signs, counts.size(), counts.begin());
+                }
+                if (record.actions) {
+                    auto& counts = out.action_counts.emplace_back();
+                    std::copy_n(values + record.actions, counts.size(), counts.begin());
+                }
+            });
+            for (size_t m = 0; m < sums.size(); ++m)
+                out.moments.push_back({powers[m].first, powers[m].second, 64, std::move(sums[m])});
+            result.players.push_back(std::move(out));
+        }
+        return result;
     }
 
     BatchResult execute(Batch batch, const std::vector<std::vector<int>>* scripts) {
         require(batch.shoes && batch.shoes <= cap, "shoe count outside compiled batch cap");
         require(!scripts || scripts->size() == batch.shoes, "script count must match batch");
+        if (tally && !scripts) return execute_fast(batch);
+        create_workers();
         Stream stream(batch.seed, batch.stream);
         reset();
         BatchResult result{batch, 0, scale, {}, scripts != nullptr};
@@ -380,6 +457,8 @@ Collector::Collector(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Collector Collector::new_worker() const { return Collector(std::make_unique<Impl>(*impl_)); }
 
 const std::vector<CollectionInfo>& Collector::info() const { return impl_->metadata; }
+
+bool Collector::fast() const { return impl_->game != nullptr; }
 
 size_t Collector::bytes() const {
     auto bytes = impl_->dense_bytes;

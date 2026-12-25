@@ -11,6 +11,7 @@
 #include <vector>
 
 namespace bj {
+namespace fast { struct Compiler; }
 
 struct Rational {
     std::int64_t numerator{};
@@ -92,6 +93,7 @@ public:
 
 private:
     friend class CountObserver;
+    friend struct fast::Compiler;
     CompiledCount() = default;
 
     struct Grid {
@@ -103,6 +105,8 @@ private:
         int lookup_index{-1};
     };
 
+    // The count after the given cards were dealt, seen or discarded, depending on the basis.
+    CountSnapshot snapshot(std::int64_t running, int depth) const;
     static Grid compile_grid(const CountTags& tags, Rational initial, int decks);
 
     unsigned id_{}, version_{};
@@ -170,12 +174,22 @@ struct StrategyDefinition {
     static StrategyDefinition six_deck_basic();
 };
 
+struct StrategyChoice {
+    CountPredicate predicate;
+    Action action;
+};
+
 class CompiledStrategy {
 public:
     static CompiledStrategy compile(const StrategyDefinition& definition, const Rules& rules,
                                     const CompiledCount& count);
     Action choose(const Decision& decision, const CountSnapshot& count,
                   unsigned* source_id = nullptr) const;
+    // Every answer choose() could give without exact cards, in the order it tries them.
+    // The first one whose predicate matches applies. Pair is the pair's card value, or zero.
+    std::vector<StrategyChoice> choices(Phase phase, bool from_split, int pair, bool soft, int total,
+                                        int upcard, int legal) const;
+    bool has_exact() const;
     bool requires_count() const { return requires_count_; }
     unsigned id() const { return id_; }
     unsigned version() const { return version_; }

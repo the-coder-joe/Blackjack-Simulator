@@ -14,6 +14,7 @@ add_library(blackjack_engine OBJECT
     src/Blackjack.Native/table.cpp
     src/Blackjack.Native/aggregation.cpp
     src/Blackjack.Native/histogram.cpp
+    src/Blackjack.Native/fast.cpp
 )
 target_include_directories(blackjack_engine PUBLIC src/Blackjack.Native)
 

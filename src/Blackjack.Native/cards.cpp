@@ -1,6 +1,5 @@
 #include "cards.hpp"
 
-#include <bit>
 #include <cstddef>
 #include <utility>
 
@@ -8,7 +7,6 @@ namespace bj {
 namespace {
 
 constexpr int max_pool = Shoe::max_decks * Card::face_count;
-constexpr std::uint64_t word_range = std::uint64_t{1} << 32;
 
 constexpr auto canonical_shoe = [] {
     std::array<Card, max_pool> cards{};
@@ -16,15 +14,6 @@ constexpr auto canonical_shoe = [] {
         cards[index] = Card::from_face(index % Card::face_count);
     }
     return cards;
-}();
-
-constexpr auto triple_thresholds = [] {
-    std::array<std::uint32_t, max_pool + 1> thresholds{};
-    for (std::uint64_t pool = 3; pool <= max_pool; ++pool) {
-        const auto tuples = pool * (pool - 1) * (pool - 2);
-        thresholds[pool] = static_cast<std::uint32_t>(word_range % tuples);
-    }
-    return thresholds;
 }();
 
 int checked_decks(int decks) {
@@ -39,29 +28,6 @@ std::uint64_t stream_increment(std::uint64_t stream_id) {
         throw std::invalid_argument("stream ID must be less than 2^63");
     }
     return 2 * stream_id + 1;
-}
-
-std::array<int, 3> select_triple(Stream& stream, std::uint32_t pool) noexcept {
-    std::array<int, 3> indices{};
-    std::uint32_t remainder;
-    do {
-        remainder = stream.next();
-        for (std::uint32_t index = 0; index < indices.size(); ++index) {
-            const auto product = std::uint64_t{remainder} * (pool - index);
-            indices[index] = static_cast<int>(product >> 32);
-            remainder = static_cast<std::uint32_t>(product);
-        }
-    } while (remainder < triple_thresholds[pool]);
-    return indices;
-}
-
-int select_single(Stream& stream, std::uint32_t pool) noexcept {
-    const auto threshold = word_range % pool;
-    std::uint64_t product;
-    do {
-        product = std::uint64_t{stream.next()} * pool;
-    } while (static_cast<std::uint32_t>(product) < threshold);
-    return static_cast<int>(product >> 32);
 }
 
 void validate_destination(CardLocation destination) {
@@ -115,13 +81,6 @@ Stream::Stream(std::uint64_t seed, std::uint64_t stream_id)
     next();
     state_ += seed;
     next();
-}
-
-std::uint32_t Stream::next() noexcept {
-    const auto previous = state_;
-    state_ = previous * 6364136223846793005ULL + increment_;
-    const auto mixed = static_cast<std::uint32_t>(((previous >> 18) ^ previous) >> 27);
-    return std::rotr(mixed, static_cast<int>(previous >> 59));
 }
 
 Shoe Shoe::seeded(int decks, Stream& stream, int prepare) {
