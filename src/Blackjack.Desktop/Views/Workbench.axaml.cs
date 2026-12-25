@@ -26,6 +26,13 @@ public partial class Workbench : Window
         if (setupIndex >= 0) index = setupIndex;
         root = verificationRoot ?? (verify ? Path.GetFullPath(args[index + 1]) :
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlackjackSimulator"));
+        if (verify) KeepOffScreen(this);
+        else Opened += (_, _) =>
+        {
+            // At 150% scaling a 1080p screen is shorter than the normal window.
+            if (Screens.ScreenFromWindow(this) is { } screen && screen.WorkingArea.Height / screen.Scaling < Height + 32)
+                WindowState = WindowState.Maximized;
+        };
         Directory.CreateDirectory(root);
         repo = repository ?? new(Path.Combine(root, "runs"));
         SetupGame();
@@ -46,6 +53,16 @@ public partial class Workbench : Window
                     desktop.Shutdown(code);
             }
         };
+    }
+
+    // A visible test window takes the user's keyboard, and their clicks break the test.
+    static void KeepOffScreen(Window window)
+    {
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        var screens = window.Screens.All;
+        window.Position = new(screens.Max(s => s.Bounds.Right) + 100, screens.Min(s => s.Bounds.Y));
+        window.ShowActivated = false;
+        window.ShowInTaskbar = false;
     }
 
     async void Guard(Func<Task> action)

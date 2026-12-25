@@ -89,20 +89,26 @@ internal sealed record OutlookDisplay
     public OutlookDisplay WithHorizon(int hours) => this with { Horizon = hours, Projection = Project(hours) };
 }
 
+/// <summary>One opened result. A new instance means the next price cannot reuse the last one.</summary>
+internal sealed class OutlookSample(RunHeader header,
+    Func<AnalysisInputs, CancellationToken, Task<SavedRunAnalysis>> evaluate)
+{
+    public OutlookSample(RunHeader header, Pricing.CompactSample sample)
+        : this(header, (inputs, token) => SavedRunAnalysis.EvaluateAsync(sample, inputs, token)) { }
+
+    public RunHeader Header => header;
+    public Task<SavedRunAnalysis> EvaluateAsync(AnalysisInputs inputs, CancellationToken token) => evaluate(inputs, token);
+}
+
 /// <summary>
-/// Dispatcher-owned state. No repository or simulation service is needed to edit a materialized sample.
+/// Dispatcher-owned state. No repository or simulation service is needed to edit an opened sample.
 /// The host validates the applied game and forwards the same accepted price to the detailed tools.
 /// </summary>
 internal sealed class OutlookViewModel
 {
     public const int BankrollKey = 41, PaceKey = 42;
     readonly Dictionary<int, string> drafts = [];
-    readonly Func<SavedRun, AnalysisInputs, CancellationToken, Task<SavedRunAnalysis>> evaluate;
-    WeakReference<SavedRun>? accepted;
-
-    public OutlookViewModel() : this(SavedRunAnalysis.EvaluateAsync) { }
-    internal OutlookViewModel(Func<SavedRun, AnalysisInputs, CancellationToken, Task<SavedRunAnalysis>> evaluate)
-        => this.evaluate = evaluate;
+    WeakReference<OutlookSample>? accepted;
 
     public event Action? Changed;
     public int Revision { get; private set; }
@@ -143,7 +149,7 @@ internal sealed class OutlookViewModel
         Changed?.Invoke();
     }
 
-    public async Task<SavedRunAnalysis> EvaluateAsync(SavedRun run, AnalysisInputs inputs,
+    public async Task<SavedRunAnalysis> EvaluateAsync(OutlookSample sample, AnalysisInputs inputs,
         IReadOnlyList<Guid> additional, IReadOnlyList<bool> locks, CancellationToken token,
         Func<Task>? replyGate = null)
     {
@@ -161,8 +167,8 @@ internal sealed class OutlookViewModel
         {
             token.ThrowIfCancellationRequested();
             SavedRunAnalysis result;
-            if (Display is { } prior && accepted != null && accepted.TryGetTarget(out var sample) &&
-                ReferenceEquals(sample, run) && prior.Additional.SequenceEqual(members) &&
+            if (Display is { } prior && accepted != null && accepted.TryGetTarget(out var last) &&
+                ReferenceEquals(last, sample) && prior.Additional.SequenceEqual(members) &&
                 prior.Inputs is { } previous && previous.SameWagers(frozen))
             {
                 result = new(prior.Price, prior.Calculators);
@@ -177,19 +183,19 @@ internal sealed class OutlookViewModel
             {
                 EvaluationCount++;
                 PricingCount++;
-                result = await evaluate(run, frozen, token);
+                result = await sample.EvaluateAsync(frozen, token);
             }
             if (replyGate != null) await replyGate();
             token.ThrowIfCancellationRequested();
             if (request != Revision) throw new OperationCanceledException();
             var price = result.Price;
             if (price.UnavailableReason is { } issue) throw new InvalidOperationException(issue);
-            if (price.RunId != run.Summary.Run.RunId || price.SampleId != run.Summary.Run.SampleId ||
+            if (price.RunId != sample.Header.RunId || price.SampleId != sample.Header.SampleId ||
                 price.PlayerId != frozen.PlayerId || price.HandsPerHour != frozen.HandsPerHour)
                 throw new InvalidOperationException("The analysis does not match the selected sample and player.");
 
-            Display = new(request, run.Summary.Run, frozen, members, locked, result, Horizon, Display);
-            accepted = new(run);
+            Display = new(request, sample.Header, frozen, members, locked, result, Horizon, Display);
+            accepted = new(sample);
             Ready = true;
             Status = Display.ProjectionStatus;
             Changed?.Invoke();

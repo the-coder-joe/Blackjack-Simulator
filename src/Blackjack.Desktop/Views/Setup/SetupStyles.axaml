@@ -103,8 +103,8 @@
   <Setter Property="Cursor" Value="Hand"/>
   <Setter Property="Template">
    <ControlTemplate>
-    <StackPanel Orientation="Horizontal" Spacing="7">
-     <Border Name="Mark" BorderThickness="1" BorderBrush="#777" CornerRadius="2" Width="15" Height="15" VerticalAlignment="Center">
+    <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
+     <Border Name="Mark" Background="Transparent" BorderThickness="1" BorderBrush="#777" CornerRadius="2" Width="15" Height="15" VerticalAlignment="Center">
       <Path Name="Tick" Stroke="White" StrokeThickness="2" Data="M2,6 L5,9 L11,2" IsVisible="False"/>
      </Border>
      <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
@@ -118,6 +118,9 @@
  <Style Selector=".setup CheckBox:checked /template/ Path#Tick"><Setter Property="IsVisible" Value="True"/></Style>
  <Style Selector=".setup Button:focus-visible /template/ Border, .setup CheckBox:focus-visible /template/ Border#Mark">
   <Setter Property="BoxShadow" Value="0 0 0 2 #006B53"/>
+ </Style>
+ <Style Selector=".setup Button.primary:focus-visible /template/ Border">
+  <Setter Property="BoxShadow" Value="0 0 0 2 White, 0 0 0 4 #006B53"/>
  </Style>
  <Style Selector="Button.mast:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="0 0 0 2 #A2D9BE"/></Style>
  <Style Selector=".setup TextBox:focus /template/ Border#PART_BorderElement, .setup ComboBox:focus-visible /template/ Border">
