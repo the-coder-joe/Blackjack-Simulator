@@ -85,35 +85,52 @@ public static class StrategyPlays
         return result.ToImmutable();
     }
 
-    internal static bool Overlap(IEnumerable<Deviation> deviations)
+    /// <summary>The order the resolver lists a square's deviations in. The first one met is played.</summary>
+    public static IEnumerable<Deviation> InPriority(IEnumerable<Deviation> deviations) =>
+        deviations.Where(item => !item.AtMost).OrderByDescending(item => item.Threshold)
+            .Concat(deviations.Where(item => item.AtMost).OrderBy(item => item.Threshold));
+
+    /// <summary>A square's deviations under one soft 17 rule.</summary>
+    public static ImmutableList<Deviation> On(CountingSystem count, StrategySquare square, bool hitSoft17) =>
+        [.. count.Deviations.Where(item => item.Square == square && StrategyChart.Applies(item.When, hitSoft17))];
+
+    /// <summary>For one square under one rule: numbers repeat, or "or higher" and "or lower" ranges meet.</summary>
+    public static bool Overlap(IEnumerable<Deviation> deviations)
     {
-        var high = deviations.Where(item => !item.AtMost).OrderByDescending(item => item.Threshold).ToArray();
-        var low = deviations.Where(item => item.AtMost).OrderBy(item => item.Threshold).ToArray();
-        return high.Select(item => item.Threshold).Distinct().Count() != high.Length ||
-            low.Select(item => item.Threshold).Distinct().Count() != low.Length ||
-            (high.Length > 0 && low.Length > 0 && high[^1].Threshold <= low[^1].Threshold);
+        var high = deviations.Where(item => !item.AtMost).Select(item => item.Threshold).ToArray();
+        var low = deviations.Where(item => item.AtMost).Select(item => item.Threshold).ToArray();
+        return high.Distinct().Count() != high.Length || low.Distinct().Count() != low.Length ||
+            (high.Length > 0 && low.Length > 0 && high.Min() <= low.Max());
     }
 
-    /// <summary>Null result means invalid deviations; a null action means play a pair as its total.
-    /// Choices are first preferences, before table restrictions and fallback actions.</summary>
+    /// <summary>The first choice at one count. Null plays a pair as its total.</summary>
+    private static PlayAction? At(IEnumerable<Deviation> deviations, IReadOnlyList<PlayAction> basic, long count) =>
+        InPriority(deviations).FirstOrDefault(item => item.AtMost ? count <= item.Threshold : count >= item.Threshold)?.Action
+            ?? (basic.Count == 0 ? null : basic[0]);
+
+    /// <summary>The counts worth showing for a square: a usual range, plus both sides of every threshold.</summary>
+    public static ImmutableList<int> StripCounts(IEnumerable<Deviation> deviations) =>
+    [
+        .. Enumerable.Range(-5, 12).Concat(deviations.SelectMany(item => new long[] { -1, 0, 1 }
+            .Select(step => (int)Math.Clamp(item.Threshold + step, int.MinValue, int.MaxValue)))).Distinct().Order()
+    ];
+
+    /// <summary>The deviation asks for the basic play, and removing it would change nothing at any count.</summary>
+    public static bool NoEffect(Deviation item, IReadOnlyList<Deviation> onSquare, IReadOnlyList<PlayAction> basic)
+    {
+        if (basic.Count == 0 || basic[0] != item.Action) return false;
+        var others = onSquare.Where(other => other != item).ToArray();
+        return StripCounts(onSquare).All(count => At(onSquare, basic, count) == At(others, basic, count));
+    }
+
+    /// <summary>The first choice at each count, before table restrictions. Null result means a deviation cannot be
+    /// played. A null action means play a pair as its total.</summary>
     public static ImmutableList<PlayAction?>? AtCounts(StrategySquare square, StrategyChart chart, CountingSystem? count,
-        bool hitSoft17, int minimum, int maximum, bool useDeviations = true)
+        bool hitSoft17, IEnumerable<int> counts, bool useDeviations = true)
     {
         if (!StrategyChart.Contains(square)) throw new ArgumentOutOfRangeException(nameof(square));
-        if (minimum > maximum) throw new ArgumentOutOfRangeException(nameof(minimum));
-        var deviations = useDeviations && count != null
-            ? count.Deviations.Where(item => item.Square == square && StrategyChart.Applies(item.When, hitSoft17)).ToArray()
-            : [];
-        if (deviations.Any(item => !ValidDeviation(square, item.Action)) || Overlap(deviations)) return null;
-        var high = deviations.Where(item => !item.AtMost).OrderByDescending(item => item.Threshold).ToArray();
-        var low = deviations.Where(item => item.AtMost).OrderBy(item => item.Threshold).ToArray();
-        var basic = chart[square];
-        var result = ImmutableList.CreateBuilder<PlayAction?>();
-        for (long value = minimum; value <= maximum; value++)
-        {
-            var match = high.FirstOrDefault(item => value >= item.Threshold) ?? low.FirstOrDefault(item => value <= item.Threshold);
-            result.Add(match?.Action ?? (basic.IsEmpty ? null : basic[0]));
-        }
-        return result.ToImmutable();
+        var deviations = useDeviations && count != null ? On(count, square, hitSoft17) : [];
+        if (deviations.Any(item => !ValidDeviation(square, item.Action))) return null;
+        return [.. counts.Select(value => At(deviations, chart[square], value))];
     }
 }

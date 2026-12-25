@@ -13,7 +13,7 @@ using Blackjack.Application;
 namespace Blackjack.Desktop.Views.Setup;
 
 /// <summary>What an editor shows on one square. Colour is a style class in EditorStyles; Name is read aloud.</summary>
-public sealed record ChartCell(string Text, string Colour, bool Marked, string Name);
+public sealed record ChartCell(string Text, string Colour, bool Marked, string Name, bool Outlined = false);
 
 /// <summary>
 /// The hand by dealer card grid shared by the chart editors: tabs, cursor, selection and painting strokes.
@@ -58,8 +58,10 @@ public sealed class ChartGrid : UserControl
         bar.Children.Add(EndTools);
         var page = new DockPanel();
         DockPanel.SetDock(bar, Dock.Top);
+        DockPanel.SetDock(Notice, Dock.Top);
         DockPanel.SetDock(Legend, Dock.Bottom);
         page.Children.Add(bar);
+        page.Children.Add(Notice);
         page.Children.Add(Legend);
         page.Children.Add(board);
         Content = page;
@@ -68,6 +70,8 @@ public sealed class ChartGrid : UserControl
 
     /// <summary>The row above the grid. The tabs come first; editors add their own controls after them.</summary>
     public WrapPanel Tools { get; } = new() { ItemSpacing = 12, LineSpacing = 6 };
+    /// <summary>Room for a message between the tools and the grid.</summary>
+    public ContentControl Notice { get; } = new() { IsVisible = false };
     public StackPanel EndTools { get; } = new()
         { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Top };
     public WrapPanel Legend { get; } = new()
@@ -473,8 +477,10 @@ public sealed class ChartSquare : TemplatedControl
         }
         // Tells the keyboard cursor apart inside a larger selection.
         if (Classes.Contains(":focus-visible")) context.DrawRectangle(null, Ring, bounds.Deflate(2), 4, 4);
+        if (Cell.Outlined) context.DrawRectangle(null, new Pen(Foreground, 1.5), bounds.Deflate(2.75), 4, 4);
         var text = new FormattedText(Cell.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface(FontFamily, weight: FontWeight.Bold), 12, Foreground);
+            new Typeface(FontFamily, weight: Cell.Colour == "a-F" ? FontWeight.SemiBold : FontWeight.Bold),
+            Cell.Outlined ? 11 : 12, Foreground);
         context.DrawText(text, new((bounds.Width - text.Width) / 2, (bounds.Height - text.Height) / 2));
         if (Cell.Marked) context.DrawEllipse(Brushes.White, MarkEdge, new Point(bounds.Width - 6.5, 6.5), 3, 3);
     }

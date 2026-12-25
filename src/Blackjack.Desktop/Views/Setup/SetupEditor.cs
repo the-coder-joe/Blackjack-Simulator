@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -10,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Blackjack.Application;
+using static Blackjack.Desktop.Views.Setup.EditorParts;
 
 namespace Blackjack.Desktop.Views.Setup;
 
@@ -73,6 +75,247 @@ public abstract class SetupEditor : UserControl
     }
 }
 
+/// <summary>An editor of one saved item: its header, undo, and leaving, saving, renaming and deleting.</summary>
+public abstract class ItemEditor<T> : SetupEditor where T : class
+{
+    protected readonly SetupViewModel model;
+    protected readonly Guid playerId;
+    protected readonly T original;
+    protected T draft;
+    readonly Stack<T> history = new();
+    readonly List<Button> undos = [];
+    T? beforeStroke;
+    object? typing;
+
+    readonly Button back = EditorButton("← Back", "Back"), rename = EditorButton("Rename"),
+        delete = EditorButton("Delete"), saveAs = EditorButton("Save as new"), save = EditorButton("Save");
+    readonly TextBlock title = new() { FontSize = 17, FontWeight = FontWeight.Bold, LineHeight = 20,
+        TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock unsaved = Text("small", "Unsaved changes · "), reach = Text("small");
+    readonly Border felt = new() { Classes = { "felt" } };
+
+    protected ItemEditor(SetupViewModel model, Guid playerId, T item)
+    {
+        this.model = model;
+        this.playerId = playerId;
+        original = draft = item;
+
+        var header = BuildHeader();
+        var page = new Grid { RowDefinitions = new("Auto,*") };
+        page.Children.Add(header);
+        Grid.SetRow(felt, 1);
+        page.Children.Add(felt);
+        Content = page;
+
+        SizeChanged += (_, _) =>
+        {
+            var narrow = Bounds.Width < 1180;
+            var low = Bounds.Height < 600;
+            HeaderActions.Spacing = narrow ? 7 : 10;
+            header.Padding = new(14, low ? 6 : 8);
+            Resized(narrow, low);
+        };
+
+        back.Click += (_, _) => _ = LeaveAsync();
+        rename.Click += async (_, _) =>
+        {
+            if (await AskNameAsync("Rename", NameOf(draft), "Rename") is { } name) Change(() => draft = Renamed(draft, name));
+        };
+        delete.Click += (_, _) => _ = DeleteAsync();
+        saveAs.Click += async (_, _) =>
+        {
+            if (await AskNameAsync("Save as new", $"{NameOf(draft)} copy", "Save") is { } name) SaveAsNew(name);
+        };
+        save.Click += (_, _) => Save();
+        AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => FocusPage(NavigationMethod.Unspecified),
+            DispatcherPriority.Loaded);
+    }
+
+    /// <summary>What the header calls this kind of item.</summary>
+    protected abstract string Kind { get; }
+    protected abstract Guid IdOf(T item);
+    protected abstract string NameOf(T item);
+    protected abstract T Renamed(T item, string name);
+    /// <summary>Whether two versions would save the same thing.</summary>
+    protected abstract bool Same(T a, T b);
+    protected abstract ImmutableList<SetupUser> Users();
+    protected abstract int Reach();
+    protected abstract SetupLibrary Stored(SetupLibrary library, T item);
+    /// <summary>Saves the draft under a new ID and switches only the edited player to it.</summary>
+    protected abstract (GameSetup, SetupLibrary) StoredAsNew(GameSetup setup, SetupLibrary library, string name);
+    /// <summary>What can take over when the item is deleted. A null ID is offered only where nothing may.</summary>
+    protected abstract (Guid? Id, string Name)[] Replacements();
+    protected abstract SetupDeleteResult Deleted(GameSetup setup, SetupLibrary library, Guid? replacement);
+    /// <summary>Shows the draft below the header.</summary>
+    protected abstract void ShowDraft();
+    protected abstract void FocusPage(NavigationMethod method);
+    protected abstract void Resized(bool narrow, bool low);
+
+    protected StackPanel HeaderActions { get; } = new() { Orientation = Orientation.Horizontal, Spacing = 10 };
+    protected Control Body { set => felt.Child = value; }
+
+    Border BuildHeader()
+    {
+        var row = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 10 };
+        row.Children.Add(back);
+        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var line = new DockPanel();
+        DockPanel.SetDock(unsaved, Dock.Left);
+        unsaved.FontWeight = FontWeight.Bold;
+        reach.TextTrimming = TextTrimming.CharacterEllipsis;
+        reach.TextWrapping = unsaved.TextWrapping = TextWrapping.NoWrap;
+        line.Children.Add(unsaved);
+        line.Children.Add(reach);
+        titles.Children.Add(title);
+        titles.Children.Add(line);
+        var player = model.Setup.Players.Find(p => p.Id == playerId)!.Name;
+        ToolTip.SetTip(line, $"Editing for {player}");
+        Grid.SetColumn(titles, 1);
+        row.Children.Add(titles);
+        rename.Classes.Add("quiet");
+        delete.Classes.AddRange(["quiet", "danger"]);
+        save.Classes.Add("primary");
+        HeaderActions.Children.AddRange([rename, delete, saveAs, save]);
+        Grid.SetColumn(HeaderActions, 2);
+        row.Children.Add(HeaderActions);
+        return new() { Child = row, Classes = { "editor-head" } };
+    }
+
+    protected Button NewUndo()
+    {
+        var undo = EditorButton("↶ Undo", "Undo");
+        undo.Click += (_, _) =>
+        {
+            if (history.Count == 0) return;
+            draft = history.Pop();
+            typing = null;
+            Refresh();
+            if (history.Count == 0) FocusPage(NavigationMethod.Tab);
+        };
+        undos.Add(undo);
+        return undo;
+    }
+
+    protected void Refresh()
+    {
+        ShowDraft();
+        ShowChanges();
+        title.Text = NameOf(draft);
+        AutomationProperties.SetName(title, $"{NameOf(draft)} · {Kind}");
+        var builtIn = SetupLibrary.IsBuiltIn(IdOf(original));
+        rename.IsVisible = delete.IsVisible = save.IsVisible = !builtIn;
+        var placed = Users().Count(u => !u.IsSavedPlayer);
+        var total = Reach();
+        reach.Text = builtIn ? "Built-in: save as new to keep changes" :
+            $"{Kind} · {Players(placed)} here{(total > placed ? $", {total - placed} saved" : "")}";
+        var label = $"Save (used by {Players(total)})";
+        save.Content = label;
+        AutomationProperties.SetName(save, label);
+        save.IsEnabled = HasChanges;
+        foreach (var undo in undos) undo.IsEnabled = history.Count > 0 && beforeStroke == null;
+    }
+
+    protected void ShowChanges()
+    {
+        SetChanges(!Same(original, draft));
+        unsaved.IsVisible = HasChanges;
+    }
+
+    /// <summary>One Undo step. Edits that share a typing session, such as the digits of a number, count as one.</summary>
+    protected void Change(Action edit, object? session = null)
+    {
+        var before = draft;
+        edit();
+        if (Same(before, draft)) draft = before;
+        else
+        {
+            if (session == null || session != typing) history.Push(before);
+            else if (Same(history.Peek(), draft))
+            {
+                history.Pop();
+                session = null;
+            }
+            typing = session;
+        }
+        Refresh();
+    }
+
+    protected void EndTyping() => typing = null;
+
+    // One drag of the brush is one Undo step.
+    protected void BeginStroke() => beforeStroke = draft;
+
+    protected void EndStroke()
+    {
+        if (beforeStroke != null && !Same(beforeStroke, draft)) history.Push(beforeStroke);
+        beforeStroke = null;
+        typing = null;
+        Refresh();
+    }
+
+    public override async Task<Action?> AskLeaveAsync()
+    {
+        if (Asking) return null;
+        if (!HasChanges) return () => Close();
+        var builtIn = SetupLibrary.IsBuiltIn(IdOf(original));
+        var answer = await AskAsync("Save changes?", Paragraph($"Your changes to “{NameOf(draft)}” are not saved."),
+            ("Keep editing", 0, null), ("Discard changes", 2, "danger"),
+            (builtIn ? "Save as new" : (string)save.Content!, 1, "primary"));
+        if (answer == 2) return () => Close();
+        if (answer != 1) return null;
+        if (!builtIn) return Save;
+        return await AskNameAsync("Save as new", $"{NameOf(draft)} copy", "Save") is { } name ? () => SaveAsNew(name) : null;
+    }
+
+    void Save()
+    {
+        if (!HasChanges) return;
+        var item = draft;
+        model.UpdateLibrary(library => Stored(library, item));
+        Close($"Saved “{NameOf(item)}”, used by {Players(Reach())}.");
+    }
+
+    void SaveAsNew(string name)
+    {
+        model.Update((setup, library) => StoredAsNew(setup, library, name));
+        var player = model.Setup.Players.Find(p => p.Id == playerId)!.Name;
+        Close($"{player} now uses “{name}”. Other players are unchanged.");
+    }
+
+    async Task DeleteAsync()
+    {
+        var list = new StackPanel { Spacing = 2 };
+        foreach (var user in Users())
+        {
+            var seats = model.Setup.Seats.Where(s => s.PlayerId == user.Id).Select(s => s.Position).Order();
+            list.Children.Add(Paragraph(user.IsSavedPlayer ? $"Saved player · {user.Name}" :
+                $"Seat {string.Join(" + ", seats)} · {user.Name}"));
+        }
+        var others = Replacements();
+        var replacement = new ComboBox { ItemsSource = others.Select(s => s.Name).ToArray(), SelectedIndex = 0, Width = 240 };
+        AutomationProperties.SetName(replacement, "Replace with");
+        var body = new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                new Border { Classes = { "users" }, Child = new ScrollViewer { Content = list, MaxHeight = 130 } },
+                Paragraph("Replace with"), replacement
+            }
+        };
+        var name = NameOf(original);
+        var answer = await AskAsync($"“{name}” is in use", body, ("Cancel", 0, null), ("Replace and delete", 1, "primary"));
+        if (answer != 1) return;
+        var target = others[Math.Max(0, replacement.SelectedIndex)].Id;
+        model.Update((setup, library) =>
+        {
+            var deleted = Deleted(setup, library, target);
+            return (deleted.Setup, deleted.Library);
+        });
+        Close($"Deleted “{name}”.");
+    }
+}
+
 public sealed partial class SetupView
 {
     SetupEditor? openEditor;
@@ -91,7 +334,12 @@ public sealed partial class SetupView
         ShowEditor(new StrategyEditor(model, playerId, strategy));
     }
 
-    void EditCount(Guid playerId) { }
+    internal void EditCount(Guid playerId)
+    {
+        if (openEditor != null || model.Setup.Players.Find(p => p.Id == playerId) is not { } player ||
+            model.Library.Settings(player) is not { CountId: Guid id } || model.Library.Count(id) is not { } count) return;
+        ShowEditor(new CountEditor(model, playerId, count));
+    }
 
     void ShowEditor(SetupEditor editor)
     {

@@ -170,6 +170,13 @@
  <Style Selector=".felt :is(TemplatedControl).a-T">
   <Setter Property="Background" Value="#173F34"/><Setter Property="Foreground" Value="#C3DAD1"/>
  </Style>
+ <!-- A square without deviations on the faded chart, and one whose ranges overlap -->
+ <Style Selector=".felt :is(TemplatedControl).a-F">
+  <Setter Property="Background" Value="#123B30"/><Setter Property="Foreground" Value="#A9C5BA"/>
+ </Style>
+ <Style Selector=".felt :is(TemplatedControl).a-X">
+  <Setter Property="Background" Value="#FBEAE7"/><Setter Property="Foreground" Value="#7D2B20"/>
+ </Style>
 
  <!-- Grid headings and legend -->
  <Style Selector="TextBlock.axis">
@@ -192,13 +199,15 @@
  <Style Selector="ContentControl.swatch">
   <Setter Property="Template">
    <ControlTemplate>
-    <Border Background="{TemplateBinding Background}" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="4">
+    <Border Background="{TemplateBinding Background}" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="4"
+            Padding="{TemplateBinding Padding}">
      <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
     </Border>
    </ControlTemplate>
   </Setter>
   <Setter Property="MinWidth" Value="17"/>
   <Setter Property="Height" Value="15"/>
+  <Setter Property="Padding" Value="2,0"/>
   <Setter Property="FontSize" Value="10.5"/>
   <Setter Property="FontWeight" Value="Bold"/>
  </Style>
@@ -265,5 +274,117 @@
  <Style Selector=".felt Border.playing.second">
   <Setter Property="Margin" Value="-13,1,0,0"/>
   <Setter Property="RenderTransform" Value="rotate(6deg)"/>
+ </Style>
+
+ <!-- Count page -->
+ <Style Selector="TextBlock.count-title">
+  <Setter Property="FontSize" Value="15"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+  <Setter Property="VerticalAlignment" Value="Center"/>
+ </Style>
+ <Style Selector="TextBlock.balance">
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+  <Setter Property="VerticalAlignment" Value="Center"/>
+  <Setter Property="HorizontalAlignment" Value="Center"/>
+ </Style>
+ <Style Selector="TextBlock.balance.off"><Setter Property="Foreground" Value="#FFD98A"/></Style>
+ <Style Selector=".felt Border.playing.tag">
+  <Setter Property="Padding" Value="9"/>
+  <Setter Property="TextElement.FontSize" Value="24"/>
+ </Style>
+ <Style Selector="TextBlock.card-rank">
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+  <Setter Property="Foreground" Value="#C0D8CE"/>
+  <Setter Property="HorizontalAlignment" Value="Center"/>
+ </Style>
+ <Style Selector=".felt Button.step">
+  <Setter Property="MinWidth" Value="24"/>
+  <Setter Property="MinHeight" Value="28"/>
+  <Setter Property="Padding" Value="0"/>
+  <Setter Property="FontSize" Value="15"/>
+ </Style>
+ <Style Selector=".felt TextBox.tagbox">
+  <Setter Property="Width" Value="36"/>
+  <Setter Property="Height" Value="28"/>
+  <Setter Property="MinHeight" Value="28"/>
+  <Setter Property="Padding" Value="2,0"/>
+  <Setter Property="TextAlignment" Value="Center"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+ </Style>
+ <Style Selector=".felt TextBox:focus /template/ Border#PART_BorderElement, .felt ComboBox:focus-visible /template/ Border">
+  <Setter Property="BorderBrush" Value="#E2C46F"/>
+  <Setter Property="BoxShadow" Value="0 0 0 1 #F3DFA9"/>
+ </Style>
+ <Style Selector=".felt ComboBoxItem"><Setter Property="Foreground" Value="#15322B"/></Style>
+ <Style Selector="Border.opt">
+  <Setter Property="Background" Value="#9906211A"/>
+  <Setter Property="BorderBrush" Value="#22FFFFFF"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="CornerRadius" Value="12"/>
+  <Setter Property="Padding" Value="14,12"/>
+ </Style>
+ <Style Selector="TextBlock.opt-title">
+  <Setter Property="FontSize" Value="14"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+ </Style>
+ <Style Selector=".opt TextBlock.label">
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="Foreground" Value="#C0D8CE"/>
+ </Style>
+ <Style Selector=".opt TextBlock.dim">
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="Foreground" Value="#C0D8CE"/>
+  <Setter Property="TextWrapping" Value="Wrap"/>
+ </Style>
+ <Style Selector=".felt Border.warn Button">
+  <Setter Property="Foreground" Value="#7A5200"/>
+  <Setter Property="BorderBrush" Value="#7A5200"/>
+ </Style>
+ <Style Selector=".felt Border.warn.error">
+  <Setter Property="Background" Value="#FBEAE7"/>
+  <Setter Property="BorderBrush" Value="#E9C1BA"/>
+  <Setter Property="TextElement.Foreground" Value="#7D2B20"/>
+ </Style>
+
+ <!-- Deviations: the count strip and the list under it. Strip cells take the action colours. -->
+ <Style Selector=".felt Button.count">
+  <Setter Property="Height" Value="38"/>
+  <Setter Property="MinHeight" Value="0"/>
+  <Setter Property="MinWidth" Value="0"/>
+  <Setter Property="Padding" Value="0"/>
+  <Setter Property="BorderThickness" Value="0"/>
+  <Setter Property="CornerRadius" Value="5"/>
+ </Style>
+ <Style Selector=".felt Button.count:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Setter Property="Background" Value="#1FFFFFFF"/>
+ </Style>
+ <Style Selector=".felt Button.count.current /template/ Border">
+  <Setter Property="BoxShadow" Value="inset 0 0 0 2 #F3DFA9"/>
+ </Style>
+ <Style Selector=".felt Button.count.current:focus-visible /template/ Border">
+  <Setter Property="BoxShadow" Value="inset 0 0 0 2 #F3DFA9, 0 0 0 2 White"/>
+ </Style>
+ <Style Selector="Border.deviation">
+  <Setter Property="BorderBrush" Value="#22FFFFFF"/>
+  <Setter Property="BorderThickness" Value="0,1,0,0"/>
+  <Setter Property="Padding" Value="0,6"/>
+ </Style>
+ <Style Selector="ContentControl.dot">
+  <Setter Property="Template">
+   <ControlTemplate>
+    <Border Background="{TemplateBinding Background}" BorderBrush="#55FFFFFF" BorderThickness="1" CornerRadius="3"/>
+   </ControlTemplate>
+  </Setter>
+  <Setter Property="Width" Value="10"/>
+  <Setter Property="Height" Value="10"/>
+  <Setter Property="VerticalAlignment" Value="Center"/>
+ </Style>
+ <Style Selector="TextBlock.effect">
+  <Setter Property="FontSize" Value="11.5"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="Foreground" Value="#FFD98A"/>
+  <Setter Property="TextWrapping" Value="Wrap"/>
  </Style>
 </Styles>
