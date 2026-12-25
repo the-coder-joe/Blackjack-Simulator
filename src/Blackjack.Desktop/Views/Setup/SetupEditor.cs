@@ -78,7 +78,6 @@ public sealed partial class SetupView
     SetupEditor? openEditor;
     readonly List<Control> covered = [];
     Control? returnTo;
-    Border? toast;
 
     internal SetupEditor? OpenedEditor => openEditor;
 
@@ -116,6 +115,8 @@ public sealed partial class SetupView
         ((Grid)Content!).Children.Remove(openEditor);
         openEditor = null;
         covered.ForEach(c => c.IsVisible = true);
+        // Another section may have been chosen while the editor covered the page.
+        ShowPlayers(playersShown.IsVisible);
         TopLevel.GetTopLevel(this)?.RemoveHandler(KeyDownEvent, EscapeEditor);
         RefreshDraftBlock();
         var origin = returnTo;
@@ -168,23 +169,5 @@ public sealed partial class SetupView
             button.IsEnabled = false;
             button.Opacity = .5;
         }
-    }
-
-    void Toast(string message)
-    {
-        var grid = (Grid)Content!;
-        if (toast != null) grid.Children.Remove(toast);
-        var text = new TextBlock { Text = message, Foreground = Brush.Parse("#f2faf4"), FontSize = 12.5 };
-        AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
-        var shown = toast = new Border
-        {
-            Child = text, Background = Brush.Parse("#173730"), CornerRadius = new(8), Padding = new(14, 7),
-            Margin = new(10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-            IsHitTestVisible = false
-        };
-        Grid.SetRow(shown, 2);
-        Grid.SetColumnSpan(shown, 2);
-        grid.Children.Add(shown);
-        DispatcherTimer.RunOnce(() => grid.Children.Remove(shown), TimeSpan.FromSeconds(3.5));
     }
 }

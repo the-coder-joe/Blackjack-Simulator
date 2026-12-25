@@ -38,7 +38,7 @@ public partial class Workbench : Window
         SetupGame();
         SetupOutlook();
         SetOutlookVisible(true);
-        // The editor walkthrough on its own, for checking it without the rest.
+        // One part of the setup walkthrough on its own, for checking it without the rest.
         var strategyOnly = args.Contains("--strategy-only");
         if (verify && verificationRoot == null) Opened += async (_, _) =>
         {
@@ -46,6 +46,7 @@ public partial class Workbench : Window
             try
             {
                 if (strategyOnly) await WalkthroughStrategy();
+                else if (args.Contains("--players-only")) await WalkthroughPlayers();
                 else if (setupIndex >= 0) await WalkthroughSetup();
                 else await WalkthroughOutlook(args[index + 2]);
             }
