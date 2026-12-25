@@ -46,6 +46,7 @@ public sealed class ChartGrid : UserControl
         foreach (var (hand, label, _) in Hands)
         {
             var tab = new RadioButton { Content = label, Classes = { "segment" } };
+            AutomationProperties.SetName(tab, label);
             tab.IsCheckedChanged += (_, _) => { if (tab.IsChecked == true) Show(hand); };
             tabs.Add(hand, tab);
             segment.Children.Add(tab);

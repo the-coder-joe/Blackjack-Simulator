@@ -48,39 +48,12 @@ public abstract class SetupEditor : UserControl
     /// <summary>A question is open, so nothing else may ask one.</summary>
     protected bool Asking { get; private set; }
 
-    /// <summary>Shows a question over the window. Null means it was dismissed.</summary>
-    protected async Task<string?> AskAsync(string title, Control body,
-        params (string Label, string Value, string? Style)[] choices)
+    /// <summary>Shows a question over the window. 0 means it was cancelled or dismissed.</summary>
+    protected async Task<int> AskAsync(string title, Control body, params (string Label, int Result, string? Style)[] choices)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return null;
-        var dialog = new Window
-        {
-            Title = title, Width = 430, SizeToContent = SizeToContent.Height, CanResize = false, ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brushes.White
-        };
-        var buttons = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        foreach (var (label, value, style) in choices)
-        {
-            var button = new Button { Content = label, IsCancel = value == "cancel", IsDefault = style == "primary" };
-            AutomationProperties.SetName(button, label);
-            if (style != null) button.Classes.Add(style);
-            button.Click += (_, _) => dialog.Close(value);
-            buttons.Children.Add(button);
-        }
-        var heading = new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
-        dialog.Content = new UserControl
-        {
-            Classes = { "setup" }, FontFamily = new("Segoe UI"), FontSize = 13, Foreground = Brush.Parse("#15322b"),
-            Content = new StackPanel { Margin = new(18), Spacing = 12, Children = { heading, body, buttons } }
-        };
-        dialog.Opened += (_, _) =>
-        {
-            var first = body.GetSelfAndVisualDescendants().OfType<InputElement>().FirstOrDefault(c => c.Focusable);
-            (first ?? buttons.Children[0]).Focus(NavigationMethod.Tab);
-            (first as TextBox)?.SelectAll();
-        };
+        if (TopLevel.GetTopLevel(this) is not Window owner) return 0;
         Asking = true;
-        try { return await dialog.ShowDialog<string?>(owner); }
+        try { return await Workbench.Ask(owner, title, body, choices).Answer; }
         finally { Asking = false; }
     }
 
@@ -95,8 +68,8 @@ public abstract class SetupEditor : UserControl
             TextAlignment = TextAlignment.Left
         };
         AutomationProperties.SetName(box, "Name");
-        var choice = await AskAsync(title, box, ("Cancel", "cancel", null), (action, "ok", "primary"));
-        return choice == "ok" && !string.IsNullOrWhiteSpace(box.Text) ? box.Text.Trim() : null;
+        var choice = await AskAsync(title, box, ("Cancel", 0, null), (action, 1, "primary"));
+        return choice == 1 && !string.IsNullOrWhiteSpace(box.Text) ? box.Text.Trim() : null;
     }
 }
 

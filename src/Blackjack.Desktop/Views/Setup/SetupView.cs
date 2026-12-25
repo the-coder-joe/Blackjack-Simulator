@@ -153,7 +153,7 @@ public sealed partial class SetupView : UserControl
         foreach (var pair in sections)
         {
             pair.Value.IsVisible = pair.Key == section;
-            navigation[pair.Key].Classes.Set("selected", pair.Key == section);
+            SetSelected(navigation[pair.Key], pair.Key == section);
         }
         title.Text = section.ToString();
         subtitle.Text = section switch

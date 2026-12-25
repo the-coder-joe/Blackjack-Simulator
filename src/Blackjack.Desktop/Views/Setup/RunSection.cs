@@ -12,6 +12,7 @@ public sealed partial class SetupView
     readonly TextBlock description = Small(), status = Heading(""), progressText = Small(), matchText = Small();
     readonly Button openSaved = ActionButton("Open in Outlook", style: "primary");
     readonly Button openMatch = ActionButton("Open existing result");
+    readonly Button repeatMatch = ActionButton("Repeat exactly");
     readonly Button stop = ActionButton("Stop and save");
     readonly Button discard = ActionButton("Cancel and discard");
     readonly Button barStatus = ActionButton("");
@@ -48,12 +49,12 @@ public sealed partial class SetupView
 
     void ChooseAmount(ulong value)
     {
-        customAmount = value == 0;
-        if (!customAmount)
+        if (value != 0)
         {
             model.ClearText(SetupInput.Amount);
             model.Update(s => s with { Target = new(SimulationTargetKind.MinimumDealerRounds, value) });
         }
+        customAmount = value == 0; // Last, because the updates above refresh the page with the old amount.
         Changed(SetupChange.Setup);
     }
 
@@ -64,6 +65,8 @@ public sealed partial class SetupView
         Add(runColumns, left);
         Add(runColumns, right, 1);
         var amount = Card(left, "Amount");
+        // Once an amount is custom, typing a preset amount must not close the box.
+        refresh.Add(() => customAmount |= Preset() == 0);
         amount.Children.Add(Choice("Amount", new[]
         {
             ("10 million", 10_000_000UL), ("100 million", 100_000_000UL), ("1 billion", 1_000_000_000UL), ("Custom", 0UL)
@@ -86,6 +89,7 @@ public sealed partial class SetupView
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(RunButton("Start simulation"));
         actions.Children.Add(openMatch);
+        actions.Children.Add(repeatMatch);
         left.Children.Add(actions);
         left.Children.Add(matchText);
         blocked.Foreground = Loss;
@@ -108,6 +112,12 @@ public sealed partial class SetupView
         state.Children.Add(editing);
         openSaved.Click += (_, _) => OpenSaved();
         openMatch.Click += (_, _) => { if (model.Match is { } match) OpenResultRequested?.Invoke(match.RunId, match.PlayerIndex); };
+        repeatMatch.Click += (_, _) =>
+        {
+            if (!model.CanRun || model.Match is not { } match) return;
+            frozenTarget = match.Target;
+            model.RepeatMatch();
+        };
         var details = Card(right, "What will run");
         details.Children.Add(description);
         details.Children.Add(PlayerList());
@@ -132,8 +142,10 @@ public sealed partial class SetupView
         }
         blocked.IsVisible = errors > 0;
         blocked.Text = $"{Count((ulong)errors, "error")} to fix before this can run.";
-        matchText.IsVisible = openMatch.IsVisible = model.Match != null && errors == 0;
-        matchText.Text = $"A saved result matches these inputs · {model.Match?.DealerRounds:N0} rounds.";
+        matchText.IsVisible = openMatch.IsVisible = repeatMatch.IsVisible = model.Match != null && errors == 0;
+        matchText.Text = $"A saved result matches these inputs · {model.Match?.DealerRounds:N0} rounds. " +
+            "Run deals new cards. Repeat exactly deals that result's cards again.";
+        repeatMatch.IsEnabled = !active;
         result.IsVisible = state.Phase != SetupRunPhase.Idle;
         progress.IsVisible = editing.IsVisible = active;
         bool shoes = frozenTarget.Kind == SimulationTargetKind.Shoes;

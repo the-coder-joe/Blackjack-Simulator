@@ -171,8 +171,8 @@ public sealed class StrategyEditor : SetupEditor
         {
             var answer = await AskAsync("Reset all squares?",
                 Paragraph("Every changed square returns to the built-in play. Nothing is saved until you save."),
-                ("Cancel", "cancel", null), ("Reset all", "ok", "primary"));
-            if (answer == "ok") Change(() => draft = SetupEditing.ResetAll(draft));
+                ("Cancel", 0, null), ("Reset all", 1, "primary"));
+            if (answer == 1) Change(() => draft = SetupEditing.ResetAll(draft));
         };
 
         chart.SelectionChanged += RefreshSide;
@@ -450,10 +450,10 @@ public sealed class StrategyEditor : SetupEditor
         if (!HasChanges) return () => Close();
         var builtIn = SetupLibrary.IsBuiltIn(original.Id);
         var answer = await AskAsync("Save changes?", Paragraph($"Your changes to “{draft.Name}” are not saved."),
-            ("Keep editing", "cancel", null), ("Discard changes", "discard", "danger"),
-            (builtIn ? "Save as new" : (string)save.Content!, "save", "primary"));
-        if (answer == "discard") return () => Close();
-        if (answer != "save") return null;
+            ("Keep editing", 0, null), ("Discard changes", 2, "danger"),
+            (builtIn ? "Save as new" : (string)save.Content!, 1, "primary"));
+        if (answer == 2) return () => Close();
+        if (answer != 1) return null;
         if (!builtIn) return Save;
         return await AskNameAsync("Save as new", $"{draft.Name} copy", "Save") is { } name ? () => SaveAsNew(name) : null;
     }
@@ -498,8 +498,8 @@ public sealed class StrategyEditor : SetupEditor
             }
         };
         var answer = await AskAsync($"“{original.Name}” is in use", body,
-            ("Cancel", "cancel", null), ("Replace and delete", "ok", "primary"));
-        if (answer != "ok") return;
+            ("Cancel", 0, null), ("Replace and delete", 1, "primary"));
+        if (answer != 1) return;
         var target = others[Math.Max(0, replacement.SelectedIndex)].Id;
         model.Update((setup, library) =>
         {

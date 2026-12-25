@@ -34,7 +34,7 @@ Use concrete classes and pass dependencies through constructors. Add an interfac
 
 ## Agreed changes
 
-Not built yet. The build plan says [when each is done](Game-Setup-Build-Plan.md#application-changes).
+Everything here is built except the queue runner. The build plan says [when each is due](Game-Setup-Build-Plan.md#application-changes).
 
 ### New cards for every run
 
@@ -46,30 +46,30 @@ Each new run gets its own range of random streams. The range must not overlap an
 
 ### Compact result for Outlook
 
-Outlook loads every shoe-depth row and then ignores depth. Add an operation that reads one player's archive in batches and keeps totals by statistical group and count. Outlook reprices from those totals.
+Outlook used to load every shoe-depth row and then ignore depth. `Pricing.CompactSample` reads one player's archive in batches and keeps totals by statistical group and count. Outlook reprices from those totals.
 
 - Prices, frequencies and error estimates must equal the full calculation.
 - Bets that vary by depth, and calculations that need the full distribution, still use the archive.
 - Discard the totals when another result or player opens.
 
-| Measured on 2026-12-24, one player | Now |
-|---|---|
-| 100 million rounds, Standard, each wager change | 500 to 760 ms. The [target](UI-Plan.md#responsiveness-and-live-resizing) is 50 ms |
-| 1 billion rounds, Standard, each wager change | 625 to 710 ms |
-| 500 million rounds, all recording options | Does not open. Reading from disk works but takes 4 to 5 s |
-| Rows in the 100 million result | 1,337,885, or 13,706 without depth |
+| Measured on 2026-12-24, one player | Before | Compact, 95th percentile |
+|---|---|---|
+| 100 million rounds, Standard, each wager change | 500 to 760 ms | 28 ms. The [target](UI-Plan.md#responsiveness-and-live-resizing) is 50 ms |
+| 1 billion rounds, Standard, each wager change | 625 to 710 ms | 42 ms, with a few calls over 50 ms on a busy machine |
+| 500 million rounds, all recording options | Does not open. Reading from disk takes 4 to 5 s | 16 ms, after 2.4 s to open |
+| Rows in the 100 million result | 1,337,885 | 13,706 |
 
-These used 16 workers and a warm process. The speed of the compact version is not yet known.
+Times are for pricing alone in a warm process, from [OutlookRepricing](benchmarks/OutlookRepricing/Program.cs). Prices matched the full calculation exactly in every case.
 
 ### One record per queued scenario
 
-Replace `Queue` and `QueueMetadata` with one list. Each entry holds the name, frozen inputs, seed, first stream and amount. Remove `SummaryMetrics`, `ChartMetric` and `ActivePlayer` in the same workspace format change. Workspaces saved by the current setup view model must still open.
+`Queue` and `QueueMetadata` are now one list. Each entry holds the name, frozen inputs, seed, first stream and amount. The unused `SummaryMetrics`, `ChartMetric` and `ActivePlayer` are gone. Workspaces in the earlier format still open.
 
-The application runs the queue: in order, one at a time, continuing after a failure and reporting which one failed. The page only shows it.
+Still to build: the application runs the queue, in order, one at a time, continuing after a failure and reporting which one failed. The page only shows it.
 
 ### Faster match lookup
 
-Every setup change loads the summary of every saved run, which took 161 ms with 200 runs. Filter by the game ID already indexed in the catalog first. This runs in the background, so it is not urgent.
+After each setup change the page calls `RunRepository.FindMatchAsync`, which filters by the indexed game ID. Loading the summary of every saved run took 161 ms with 200 runs.
 
 ## Failures and recovery
 
