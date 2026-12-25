@@ -1,6 +1,9 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 
@@ -42,7 +45,7 @@ public sealed record ComparePin
 
 public sealed record WorkspaceSnapshot
 {
-    internal const int CurrentVersion = 1;
+    internal const int CurrentVersion = 2;
     private SimulationConfig config = FreezeConfig(new());
     private BetRamp ramp = new(Enumerable.Repeat(10m, 41).ToArray(), Enumerable.Repeat(10m, 41).ToArray());
     private bool[] locked = new bool[41];
@@ -70,25 +73,13 @@ public sealed record WorkspaceSnapshot
     public ulong? BatchSize { get; init; }
     public ulong Shoes { get; init; } = 100;
     public ulong Seed { get; init; } = 42;
-    public int ActivePlayer { get; init; }
     public ulong FirstStream { get; init; }
-    public IReadOnlyList<int> SummaryMetrics { get; init; } = [0,1,2,3];
-    public int ChartMetric { get; init; }
     private IReadOnlyList<Guid> members=[];
     public IReadOnlyList<Guid> AdditionalRuns { get=>members; init=>members=Array.AsReadOnly(value.ToArray()); }
     public OptimizationSettings Solver { get; init; } = new();
-    private IReadOnlyList<SimulationConfig> queue = [];
-    public IReadOnlyList<SimulationConfig> Queue
-    {
-        get => queue;
-        init => queue = Array.AsReadOnly(value.Select(FreezeConfig).ToArray());
-    }
-    /// <summary>Aligned with Queue. Null or missing entries use the workspace's own seed and size.
-    /// Change both together through SetupRun.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ImmutableList<SetupQueueEntry?>? QueueMetadata { get; init; }
+    public ImmutableList<SetupQueueEntry> Queue { get; init; } = [];
 
-    private static SimulationConfig FreezeConfig(SimulationConfig config) => config with
+    internal static SimulationConfig FreezeConfig(SimulationConfig config) => config with
     {
         Players = Array.AsReadOnly(config.Players.ToArray()),
         Seats = Array.AsReadOnly(config.Seats.ToArray()),
@@ -125,13 +116,35 @@ public sealed class WorkspaceStore(string directory)
         if (document.RootElement.ValueKind != JsonValueKind.Object ||
             !document.RootElement.TryGetProperty(nameof(WorkspaceSnapshot.SchemaVersion), out var version) ||
             version.ValueKind != JsonValueKind.Number ||
-            !version.TryGetInt32(out var schemaVersion) || schemaVersion != WorkspaceSnapshot.CurrentVersion)
+            !version.TryGetInt32(out var schemaVersion) || schemaVersion is not (1 or WorkspaceSnapshot.CurrentVersion))
             throw new NotSupportedException($"Workspace {id:D} uses an unsupported snapshot version.");
 
-        var snapshot = document.Deserialize<WorkspaceSnapshot>();
+        var snapshot = schemaVersion == 1 ? Upgrade(document.RootElement) : document.Deserialize<WorkspaceSnapshot>();
         if (snapshot == null || snapshot.Id != id)
             throw new InvalidDataException($"Workspace {id:D} has an invalid identity.");
         return snapshot;
+    }
+
+    private sealed record LegacyQueueMetadata(string Name, ulong Seed, SimulationTarget Target);
+
+    private static WorkspaceSnapshot Upgrade(JsonElement root)
+    {
+        var properties = JsonNode.Parse(root.GetRawText())!.AsObject();
+        var scenarios = properties["Queue"]?.Deserialize<SimulationConfig[]>() ?? [];
+        var metadata = properties["QueueMetadata"]?.Deserialize<LegacyQueueMetadata?[]>() ?? [];
+        properties.Remove("Queue");
+        properties.Remove("QueueMetadata");
+        var snapshot = properties.Deserialize<WorkspaceSnapshot>()!;
+        var fallback = snapshot.Setup?.Target ?? new(SimulationTargetKind.Shoes, snapshot.Shoes);
+        var queue = scenarios.Select((config, index) =>
+        {
+            var saved = index < metadata.Length ? metadata[index] : null;
+            var name = string.IsNullOrWhiteSpace(saved?.Name) ? $"Scenario {index + 1}" : saved.Name;
+            var identity = Encoding.UTF8.GetBytes(FormattableString.Invariant($"{snapshot.Id:D}/{index}"));
+            var id = new Guid(SHA256.HashData(identity).AsSpan(0, 16));
+            return new SetupQueueEntry(id, name, config, saved?.Seed ?? snapshot.Seed, null, saved?.Target ?? fallback);
+        });
+        return snapshot with { SchemaVersion = WorkspaceSnapshot.CurrentVersion, Queue = queue.ToImmutableList() };
     }
 
     public WorkspaceSnapshot Save(WorkspaceSnapshot snapshot)
@@ -169,7 +182,15 @@ public sealed class WorkspaceStore(string directory)
                 write(stream);
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(stage, path, overwrite: true);
+            // Windows refuses to replace a file while anything has it open, such as a virus scanner.
+            for (var attempt = 1; ; attempt++)
+            {
+                try { File.Move(stage, path, overwrite: true); break; }
+                catch (Exception error) when (attempt < 10 && error is (IOException or UnauthorizedAccessException))
+                {
+                    Thread.Sleep(50);
+                }
+            }
         }
         finally
         {
@@ -287,12 +308,15 @@ public static class WorkspaceAnalysis
         return text.IndexOfAny([',', '"', '\r', '\n']) < 0 ? text : $"\"{text.Replace("\"", "\"\"")}\"";
     }
 
+    internal static bool CurrentGameVersions(RunHeader run) =>
+        run.SpecVersion == 1 && run.EngineVersion == 1 && run.RulesVersion == 1 &&
+        run.GeneratorVersion == 1 && run.ShuffleVersion == 1 && run.TemplateVersion == 1 &&
+        run.CountVersion == 1 && run.StrategyVersion == 1;
+
     private static bool CompatibleGame(SimulationConfig proposed, RunHeader run)
     {
         var actual = run.Config;
-        return run.SpecVersion == 1 && run.EngineVersion == 1 && run.RulesVersion == 1 &&
-            run.GeneratorVersion == 1 && run.ShuffleVersion == 1 && run.TemplateVersion == 1 &&
-            run.CountVersion == 1 && run.StrategyVersion == 1 &&
+        return CurrentGameVersions(run) &&
             run.Reason is "TargetReached" or "SavedEarly" && run.DealerRounds > 0 &&
             proposed.NaturalDenominator != 0 &&
             (ulong)proposed.NaturalNumerator * actual.NaturalDenominator ==

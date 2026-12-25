@@ -82,7 +82,7 @@ internal sealed record MomentFit(ulong Opportunities, MomentCell[] Cells, string
 internal readonly record struct MomentCell(double X, double Y, double XX, double XY, double YY,
     bool ActiveX, bool ActiveY);
 
-public static class Pricing
+public static partial class Pricing
 {
     public const int Version = 1;
     private const int Cells = 41;
@@ -253,10 +253,21 @@ public static class Pricing
         var basis = new Basis(header.Scale, player.Precision);
         bool higher = (coverage.Flags & CollectionFlags.Higher) != 0;
         var optional = new OptionalStats(coverage.Flags, histogramLimit);
+        return Finish(header, player, plan, template, basis, higher, optional, validLineage, retainGroups,
+            () => PriceGroups(data, plan, coverage, higher, optional, null, cancellationToken),
+            fromHistogram => PriceGroups(data, plan, coverage, false, null, fromHistogram, cancellationToken),
+            cancellationToken);
+    }
+
+    private static Evaluation Finish(RunHeader header, PlayerSchema player, RampPlan plan, PriceResult template,
+        Basis basis, bool higher, OptionalStats optional, bool validLineage, bool retainGroups,
+        Func<IEnumerable<PricedGroup>> priceGroups, Func<bool?, IEnumerable<PricedGroup>> errors,
+        CancellationToken cancellationToken)
+    {
         var counts = new Totals[Cells + 1];
         var groupSizes = new GroupSizes();
         Totals total = default;
-        foreach (var group in PriceGroups(data, plan, coverage, higher, optional, null, cancellationToken))
+        foreach (var group in priceGroups())
         {
             total += group.Total;
             groupSizes.Add(group.Shoes);
@@ -265,10 +276,10 @@ public static class Pricing
         }
 
         template = template with { Precision = player.Precision };
-        issue = groupSizes.Issue(header, validLineage);
+        var issue = groupSizes.Issue(header, validLineage);
         var metrics = optional.Apply(Metrics(template, total, basis, issue), total, basis, higher, cancellationToken);
         var byCount = new PriceResult?[Cells + 1];
-        if (coverage.Signal != CountKey.None && plan.ComparableSignal)
+        if (player.Coverage.Signal != CountKey.None && plan.ComparableSignal)
             for (int i = 0; i < Cells; i++)
                 byCount[i] = plan.Ambiguous[i] ? template with
                 {
@@ -289,8 +300,9 @@ public static class Pricing
             var winError = new JackknifeVariance();
             bool winDefined = signs != null && uncertainty != null;
             bool? positiveFromHistogram = winDefined ? optional.Histogram != null : null;
-            foreach (var group in PriceGroups(data, plan, coverage, false, null, positiveFromHistogram, cancellationToken))
+            foreach (var group in errors(positiveFromHistogram))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (retainGroups)
                     retained.Add(group.Id, group.Total);
                 uncertainty?.Add(group.Total);
@@ -467,7 +479,16 @@ public static class Pricing
             Played(row.Key) ? row.Rounds : 0, row.OriginalHands, row.SplitHands);
         if (x.IsZero && y.IsZero)
             return counts;
-        BigInteger m(int column) => Moment(batch, i, column);
+        return PriceMoments(counts, higher, x, y, row.Moments, batch.Legacy?[i], null);
+    }
+
+    private static Totals PriceMoments(Totals counts, bool higher, BigInteger x, BigInteger y,
+        Int128[]? ticks, double[]? legacy, BigInteger[]? compact)
+    {
+        if (x.IsZero && y.IsZero)
+            return counts;
+        BigInteger m(int column) => compact != null ? compact[column] :
+            legacy != null ? BinaryMoment(legacy[column]) : (BigInteger)ticks![column];
         var xx = x * x;
         var yy = y * y;
         var xy = x * y;
@@ -477,7 +498,7 @@ public static class Pricing
             P = x * m(0) + y * m(1),
             HandSquares = handSquares,
             Q = handSquares + 2 * xy * m(4),
-            I = row.Rounds * (x + y)
+            I = counts.Opportunities * (x + y)
         };
         if (!higher)
             return priced;
@@ -495,8 +516,13 @@ public static class Pricing
     {
         if (batch.Legacy == null)
             return (BigInteger)batch.Data.Rows[row].Moments[column];
+        return BinaryMoment(batch.Legacy[row][column]);
+    }
+
+    private static BigInteger BinaryMoment(double moment)
+    {
         // Every finite binary64 value is an integer multiple of 2^-1074.
-        long bits = BitConverter.DoubleToInt64Bits(batch.Legacy[row][column]);
+        long bits = BitConverter.DoubleToInt64Bits(moment);
         int exponent = (int)((bits >> 52) & 0x7ff);
         long mantissa = bits & ((1L << 52) - 1);
         if (exponent != 0)
@@ -1030,19 +1056,23 @@ public static class Pricing
 
         public void AddCounters(ResultRow row, BigInteger x, BigInteger y)
         {
-            var extras = row.Extras;
+            AddCounters(row.Key.Activity, row.Rounds, row.Extras, x, y);
+        }
+
+        public void AddCounters(int activity, ulong rounds, Counters? extras, BigInteger x, BigInteger y)
+        {
             if (signsIssue == null)
             {
                 if (x.IsZero && y.IsZero)
-                    signs = signs with { Zero = checked(signs.Zero + row.Rounds) };
+                    signs = signs with { Zero = checked(signs.Zero + rounds) };
                 else if ((flags & CollectionFlags.Signs) == 0 || extras == null)
                     signsIssue = "Winning, losing and zero-return frequencies need joint returns or equal-unit sign counters.";
-                else if (row.Key.Activity == 2 && x != y)
+                else if (activity == 2 && x != y)
                     signsIssue = "Equal-unit sign counters cannot price unequal wagers on two spots.";
                 else
                 {
                     var e = extras.Value;
-                    if (checked(e.Negative + e.Zero + e.Positive) != row.Rounds)
+                    if (checked(e.Negative + e.Zero + e.Positive) != rounds)
                         signsIssue = "Sign counts do not cover the saved played rounds.";
                     else
                         signs = new(checked(signs.Negative + e.Negative), checked(signs.Zero + e.Zero),
@@ -1078,16 +1108,32 @@ public static class Pricing
                     break;
                 }
                 remaining[row.Key] = expected - row.Frequency;
-                BigInteger value = price.X * row.X + price.Y * row.Y;
-                var histogram = Histogram!;
-                if (!histogram.TryGetValue(value, out ulong frequency) && histogram.Count == histogramLimit)
-                    throw new InvalidOperationException($"The priced histogram exceeds {histogramLimit:N0} distinct returns.");
-                histogram[value] = checked(frequency + row.Frequency);
+                AddReturn(price.X * row.X + price.Y * row.Y, row.Frequency);
             }
             if (histogramIssue == null && remaining.Values.Any(n => n != 0))
                 histogramIssue = "Joint-return frequencies do not cover the saved played rounds.";
             if (histogramIssue != null)
                 Histogram = null;
+        }
+
+        public void UseHistogramSigns(OutcomeSigns value)
+        {
+            signs = value;
+            signsIssue = null;
+        }
+
+        public void OmitHistogram(string reason)
+        {
+            histogramIssue = reason;
+            Histogram = null;
+        }
+
+        public void AddReturn(BigInteger value, ulong count)
+        {
+            var histogram = Histogram!;
+            if (!histogram.TryGetValue(value, out ulong frequency) && histogram.Count == histogramLimit)
+                throw new InvalidOperationException($"The priced histogram exceeds {histogramLimit:N0} distinct returns.");
+            histogram[value] = checked(frequency + count);
         }
 
         public PriceResult Apply(PriceResult result, Totals total, Basis basis, bool storedHigher,

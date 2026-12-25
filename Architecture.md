@@ -59,7 +59,7 @@ For example, changing a positive wager at +3 is an analysis edit when play is fi
 
 ## One application with four internal modules
 
-See the [C# architecture](CSharp-Architecture.md) for the proposed project references, service boundaries, ownership and migration from the desktop prototype.
+See the [C# architecture](CSharp-Architecture.md) for the project references, code areas and agreed changes.
 
 | Module | Owns | Main test |
 |---|---|---|

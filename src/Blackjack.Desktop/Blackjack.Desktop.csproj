@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <NativeDir Condition="'$(NativeDir)' == ''">../../build/native/$(Configuration)</NativeDir>
     <OutputType>WinExe</OutputType>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
@@ -10,10 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="../../build/native/$(Configuration)/blackjack_native.dll"
-          Condition="Exists('../../build/native/$(Configuration)/blackjack_native.dll')"
+    <None Include="$(NativeDir)/blackjack_native.dll"
+          Condition="Exists('$(NativeDir)/blackjack_native.dll')"
           Link="blackjack_native.dll" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Blackjack.Contracts/Blackjack.Contracts.csproj" />
     <ProjectReference Include="../Blackjack.Application/Blackjack.Application.csproj" />
+    <ProjectReference Include="../Blackjack.Prototype/Blackjack.Prototype.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,169 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Blackjack.Application;
+
+namespace Blackjack.Desktop.Views.Setup;
+
+public sealed partial class SetupView
+{
+    readonly Grid runColumns = new() { ColumnDefinitions = new("1.1*,*"), ColumnSpacing = 12 };
+    readonly TextBlock description = Small(), status = Heading(""), progressText = Small(), matchText = Small();
+    readonly Button openSaved = ActionButton("Open in Outlook", style: "primary");
+    readonly Button openMatch = ActionButton("Open existing result");
+    readonly Button repeatMatch = ActionButton("Repeat exactly");
+    readonly Button stop = ActionButton("Stop and save");
+    readonly Button discard = ActionButton("Cancel and discard");
+    readonly Button barStatus = ActionButton("");
+    readonly List<Button> starts = [];
+    readonly ProgressBar progress = new()
+    {
+        Maximum = 100, Height = 8, MinHeight = 8, CornerRadius = new(4), Foreground = Brush.Parse("#006b53"), Background = Line
+    };
+    readonly TextBlock editing = Small("You can keep editing. This run uses the inputs it started with.");
+    readonly TextBlock blocked = Small();
+    Border result = null!;
+    SimulationTarget frozenTarget;
+
+    Button RunButton(string name)
+    {
+        var button = ActionButton("Run", name, "primary");
+        starts.Add(button);
+        button.Click += (_, _) =>
+        {
+            if (!model.CanRun) { ShowProblems(); return; }
+            frozenTarget = model.Setup.Target;
+            model.StartRun();
+            Select(SetupSection.Run);
+        };
+        return button;
+    }
+
+    ulong Preset()
+    {
+        var target = model.Setup.Target;
+        return !customAmount && target.Kind == SimulationTargetKind.MinimumDealerRounds &&
+            target.Count is 10_000_000 or 100_000_000 or 1_000_000_000 ? target.Count : 0;
+    }
+
+    void ChooseAmount(ulong value)
+    {
+        customAmount = value == 0;
+        if (!customAmount)
+        {
+            model.ClearText(SetupInput.Amount);
+            model.Update(s => s with { Target = new(SimulationTargetKind.MinimumDealerRounds, value) });
+        }
+        Changed(SetupChange.Setup);
+    }
+
+    Control BuildRun()
+    {
+        var left = new StackPanel { Spacing = 12 };
+        var right = new StackPanel { Spacing = 12 };
+        Add(runColumns, left);
+        Add(runColumns, right, 1);
+        var amount = Card(left, "Amount");
+        amount.Children.Add(Choice("Amount", new[]
+        {
+            ("10 million", 10_000_000UL), ("100 million", 100_000_000UL), ("1 billion", 1_000_000_000UL), ("Custom", 0UL)
+        }, Preset, ChooseAmount));
+        var editor = Editor(SetupInput.Amount, "Custom amount", SetupField.Target);
+        var unit = Menu("Unit", 88, new[] { ("rounds", SimulationTargetKind.MinimumDealerRounds), ("shoes", SimulationTargetKind.Shoes) },
+            () => model.Setup.Target.Kind, v => model.Update(s => s with { Target = s.Target with { Kind = v } }));
+        editor.ColumnDefinitions = new("130,Auto,*");
+        Grid.SetColumn(editor.Children[1], 2);
+        Add(editor, unit, 1);
+        amount.Children.Add(editor);
+        var rounds = Small("Rounds dealt.");
+        amount.Children.Add(rounds);
+        refresh.Add(() => rounds.IsVisible = !(editor.IsVisible = Preset() == 0));
+
+        runAdvanced = Advanced(left, "Advanced run settings");
+        Typed(runAdvanced, "Seed", SetupInput.Seed, SetupField.Seed);
+        Typed(runAdvanced, "Workers", SetupInput.Workers, SetupField.Workers, Small($"blank = automatic ({model.AutomaticWorkers})"));
+        Row(runAdvanced, "Priority", Toggle("Run at low priority", () => model.LowPriority, v => model.LowPriority = v));
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        actions.Children.Add(RunButton("Start simulation"));
+        actions.Children.Add(openMatch);
+        actions.Children.Add(repeatMatch);
+        left.Children.Add(actions);
+        left.Children.Add(matchText);
+        blocked.Foreground = Loss;
+        left.Children.Add(blocked);
+
+        var state = Card(right);
+        result = (Border)state.Parent!;
+        state.Children.Add(status);
+        AutomationProperties.SetName(progress, "Simulation progress");
+        state.Children.Add(progress);
+        state.Children.Add(progressText);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        stop.Click += (_, _) => model.StopAndSave();
+        discard.Click += (_, _) => model.CancelAndDiscard();
+        discard.Foreground = Loss;
+        buttons.Children.Add(stop);
+        buttons.Children.Add(discard);
+        buttons.Children.Add(openSaved);
+        state.Children.Add(buttons);
+        state.Children.Add(editing);
+        openSaved.Click += (_, _) => OpenSaved();
+        openMatch.Click += (_, _) => { if (model.Match is { } match) OpenResultRequested?.Invoke(match.RunId, match.PlayerIndex); };
+        repeatMatch.Click += (_, _) =>
+        {
+            if (!model.CanRun || model.Match is not { } match) return;
+            frozenTarget = match.Target;
+            model.RepeatMatch();
+        };
+        var details = Card(right, "What will run");
+        details.Children.Add(description);
+        details.Children.Add(PlayerList());
+        details.Children.Add(Small("Bets are set later in Outlook."));
+        return runColumns;
+    }
+
+    void OpenSaved()
+    {
+        if (model.Run.RunId is Guid id) OpenResultRequested?.Invoke(id, model.Run.PlayerIndex);
+    }
+
+    void UpdateRun()
+    {
+        var state = model.Run;
+        var active = state.Phase is SetupRunPhase.Running or SetupRunPhase.Stopping;
+        var errors = model.Problems.Count(p => p.Issue.Severity == SetupSeverity.Error);
+        foreach (var button in starts)
+        {
+            button.IsEnabled = !active;
+            button.Opacity = model.CanRun ? 1 : .5;
+        }
+        blocked.IsVisible = errors > 0;
+        blocked.Text = $"{Count((ulong)errors, "error")} to fix before this can run.";
+        matchText.IsVisible = openMatch.IsVisible = repeatMatch.IsVisible = model.Match != null && errors == 0;
+        matchText.Text = $"A saved result matches these inputs · {model.Match?.DealerRounds:N0} rounds. " +
+            "Run deals new cards. Repeat exactly deals that result's cards again.";
+        repeatMatch.IsEnabled = !active;
+        result.IsVisible = state.Phase != SetupRunPhase.Idle;
+        progress.IsVisible = editing.IsVisible = active;
+        bool shoes = frozenTarget.Kind == SimulationTargetKind.Shoes;
+        ulong done = (shoes ? state.Progress?.Shoes : state.Progress?.DealerRounds) ?? 0;
+        progress.Value = frozenTarget.Count == 0 ? 0 : Math.Min(100, (double)done * 100 / frozenTarget.Count);
+        var finished = done >= frozenTarget.Count ? "Run finished" : "Stopped early";
+        status.Text = state.Phase == SetupRunPhase.Saved ? finished : state.Phase.ToString();
+        // Visible from every section, so a run is never out of sight.
+        barStatus.IsVisible = active || state.RunId != null;
+        barStatus.Content = active ? $"{state.Phase} {Math.Floor(progress.Value)}%" : $"{finished} · Open in Outlook";
+        AutomationProperties.SetName(barStatus, active ? "Show run progress" : "Open latest run in Outlook");
+        var unit = shoes ? "shoe" : "round";
+        progressText.Text = state.Phase switch
+        {
+            SetupRunPhase.Saved => $"{Count(done, unit)} saved.",
+            SetupRunPhase.Discarded => "Nothing was saved.",
+            SetupRunPhase.Failed => state.Error,
+            _ => $"{progress.Value:0.##}% · {done:N0} of {Count(frozenTarget.Count, unit)}"
+        };
+        stop.IsVisible = discard.IsVisible = state.Phase == SetupRunPhase.Running;
+        openSaved.IsVisible = state.Phase == SetupRunPhase.Saved && state.RunId != null;
+    }
+}

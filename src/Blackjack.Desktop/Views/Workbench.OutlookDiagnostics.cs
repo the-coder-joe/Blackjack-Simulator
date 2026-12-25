@@ -28,7 +28,7 @@ public partial class Workbench
         });
         static bool CloseTo(double a, double b) => Math.Abs(a - b) < 1e-9 * Math.Max(1, Math.Abs(b));
         (int Evaluations, int Prices, int Reads, int Submissions) Counters() =>
-            (outlook.EvaluationCount, outlook.PricingCount, materializedArchiveReads, simulationSubmissions);
+            (outlook.EvaluationCount, outlook.PricingCount, archiveReads, simulationSubmissions);
         async Task Capture(string name)
         {
             await Task.Delay(120);
@@ -45,11 +45,11 @@ public partial class Workbench
         await SelectOutlookRun(archive.Run.RunId);
         await WaitForOutlook(() => OutlookHost.IsVisible && outlook.Ready);
         var original = outlook.Display!;
-        Check(outlookRun?.Summary.Run.RunId == archive.Run.RunId && original.Header.RunId == archive.Run.RunId &&
+        Check(outlookRun?.Header.RunId == archive.Run.RunId && original.Header.RunId == archive.Run.RunId &&
             original.Header.Config.Decks == 6 && original.Price.Hands == 5575 && original.Inputs.Ramp.X[23] == 50 &&
             CloseTo(original.Price.Hourly, 53.00448430493273) && CloseTo(original.Price.HourlySd, 325.09422483677014) &&
             Counters() == (1, 1, 1, 0), "Opened the six-deck fixture at +3 $50 with the recorded hourly figures");
-        await OutlookStateChecks.VerifyAsync(outlookRun!, original.Inputs);
+        await OutlookStateChecks.VerifyAsync(await repo.OpenAsync(archive.Run.RunId), outlookRun!, original.Inputs);
         Check(true, "Recording and archive state checks passed");
         await Capture("outlook-baseline.png");
 
@@ -135,14 +135,14 @@ public partial class Workbench
         var beforeBankroll = Counters();
         await Edit(outlookView.BankrollEditor, "20000");
         Check(outlook.Ready && outlook.Display?.Inputs.Bankroll == 20000 && outlook.Display.Calculators.Ruin != edited.Calculators.Ruin &&
-            outlook.Display.Projection!.Points.SequenceEqual(fixedProjection!.Points) && materializedArchiveReads == beforeBankroll.Reads &&
+            outlook.Display.Projection!.Points.SequenceEqual(fixedProjection!.Points) && archiveReads == beforeBankroll.Reads &&
             outlook.PricingCount == beforeBankroll.Prices && simulationSubmissions == 0,
             "Bankroll refreshes modeled ruin and keeps the fixed-wager projection and price");
         await Edit(outlookView.PaceEditor, "125");
         Check(outlook.Ready && outlook.Display?.Inputs.HandsPerHour == 125 &&
             CloseTo(outlook.Display.Price.Hourly, edited.Price.Hourly * 1.25) &&
             CloseTo(outlook.Display.Cells.Sum(cell => cell.Contribution ?? 0), outlook.Display.Price.Hourly) &&
-            materializedArchiveReads == beforeBankroll.Reads && simulationSubmissions == 0,
+            archiveReads == beforeBankroll.Reads && simulationSubmissions == 0,
             "Pace updates the summary, chart and contributions from the same stored observations");
         await Edit(outlookView.BankrollEditor, "10000");
         await Edit(outlookView.PaceEditor, "100");
@@ -151,7 +151,7 @@ public partial class Workbench
         Click(ShowGameSetup);
         Check(GameSetupHost.IsVisible && !OutlookHost.IsVisible, "Game setup opens an empty page");
         Click(ShowOutlook);
-        Check(OutlookHost.IsVisible && outlook.Ready && Counters() == beforeNavigation && outlookRun?.Summary.Run.RunId == original.Header.RunId,
+        Check(OutlookHost.IsVisible && outlook.Ready && Counters() == beforeNavigation && outlookRun?.Header.RunId == original.Header.RunId,
             "Returning to Outlook preserves the selection and runs no analysis");
 
         field.Focus();
@@ -195,7 +195,7 @@ public partial class Workbench
             "Twenty warmed commits each reprice once and issue zero archive reads or submissions");
 
         var final = Counters();
-        File.AppendAllText(log, $"Evaluations {final.Evaluations}, repricings {final.Prices}, materialized archive reads {final.Reads}, simulation submissions {final.Submissions}{Environment.NewLine}");
+        File.AppendAllText(log, $"Evaluations {final.Evaluations}, repricings {final.Prices}, archive reads {final.Reads}, simulation submissions {final.Submissions}{Environment.NewLine}");
         Check(true, "PASS");
     }
 

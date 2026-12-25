@@ -118,6 +118,7 @@ Early surrender uses a fixed built-in policy that the chart cannot change yet. S
 
 - **Amount:** 10 million, **100 million** or 1 billion rounds, or a custom number of rounds or shoes. The 100 million default is a starting point to confirm against real precision and timing.
 - **Advanced:** seed, worker count and low priority.
+- **Running again** deals new cards, even with the same seed, so results can be combined for more precision. **Repeat exactly**, offered beside a matching saved result, deals that result's cards again.
 - **Run** freezes the resolved inputs. If a matching saved result exists, offer **Open existing result** beside Run.
 - During a run, show progress with **Stop and save** and **Cancel and discard**. The setup stays editable. On completion, offer **Open in Outlook** without leaving the page automatically.
 - **Add to queue** freezes the current setup as a scenario. The first version adds one at a time. Building a grid of rule combinations comes later.

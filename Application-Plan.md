@@ -6,7 +6,7 @@ The first question for `Blackjack.Application` is **which sample, if any, can an
 
 ## Where state lives
 
-The [C# architecture](CSharp-Architecture.md) maps these responsibilities to projects, service interfaces, lifetimes and integration tests.
+The [C# architecture](CSharp-Architecture.md) shows where these responsibilities live in the code and lists the agreed changes.
 
 | Owner | Responsibility |
 |---|---|

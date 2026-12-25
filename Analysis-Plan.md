@@ -2,7 +2,7 @@
 
 ## Start with the running backend
 
-The production code is in [Blackjack.Application/Analysis](src/Blackjack.Application/Analysis). The separate Blackjack.Analysis project still serves the synthetic prototype. Extend the existing saved-run path before moving assembly boundaries. No archive conversion or native simulation is needed for these changes.
+The production code is in [Blackjack.Application/Analysis](src/Blackjack.Application/Analysis). The separate Blackjack.Prototype project still serves the synthetic prototype. Extend the existing saved-run path before moving assembly boundaries. No archive conversion or native simulation is needed for these changes.
 
 | Backend input | Calculation | Output |
 |---|---|---|

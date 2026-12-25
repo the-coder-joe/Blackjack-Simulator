@@ -24,9 +24,44 @@ public static class SetupStateChecks
     {
         var repo = new RunRepository(Path.Combine(root, "runs"));
         await CheckEditing(Path.Combine(root, "editing"), repo);
+        await CheckRevalidatingDrafts(Path.Combine(root, "drafts"), repo);
         await CheckRecovery(Path.Combine(root, "recovery"), repo);
+        await CheckWorkspaceOrder(Path.Combine(root, "workspace-order"), repo);
+        await CheckThrowingSaveHandler(Path.Combine(root, "save-handler"), repo);
         await CheckRuns(Path.Combine(root, "run-state"), repo);
+        await CheckThrowingRunHandler(Path.Combine(root, "run-handler"));
         await CheckFrozenLibrary(Path.Combine(root, "frozen-library"));
+    }
+
+    private static async Task CheckRevalidatingDrafts(string folder, RunRepository repo)
+    {
+        await using var vm = new SetupViewModel(repo, folder, (_, _) => Task.FromResult<CatalogRun?>(null));
+        var events = new List<SetupChange>();
+        vm.Changed += events.Add;
+        vm.SetText(SetupInput.Cut, "350");
+        var originalCut = vm.Setup.Game.Cut;
+        vm.Update(setup => setup with { Game = setup.Game with { FixedRounds = 3, Decks = 8 } });
+        Check(vm.CanRun && vm.Setup.Game.Cut == originalCut && vm.Text(SetupInput.Cut) == "350",
+            "A cut draft is harmless while fixed rounds are active.");
+        events.Clear();
+        vm.Update(setup => setup with { Game = setup.Game with { FixedRounds = 0 } });
+        Check(vm.CanRun && vm.Setup.Game.Cut == 350 && vm.InputError(SetupInput.Cut) == null &&
+            events.SequenceEqual([SetupChange.Setup]),
+            "One update applies a newly active, valid cut without reporting transient issues.");
+
+        vm.SetText(SetupInput.Cut, "450");
+        var initialError = vm.InputError(SetupInput.Cut);
+        vm.Update(setup => setup with { Game = setup.Game with { Burns = 416 } });
+        Check(vm.Text(SetupInput.Cut) == "450" && vm.Setup.Game.Cut == 350 &&
+            initialError != null && vm.InputError(SetupInput.Cut) is { } error && error != initialError,
+            "A draft still blocked by a new prerequisite reports the current reason.");
+        vm.Update(setup => setup with { Game = setup.Game with { Burns = 0, Decks = 6 } });
+        vm.SetText(SetupInput.Cut, "351");
+        events.Clear();
+        vm.Update(setup => setup with { Game = setup.Game with { Decks = 8 } });
+        Check(vm.CanRun && vm.Setup.Game.Cut == 351 && vm.InputError(SetupInput.Cut) == null &&
+            events.SequenceEqual([SetupChange.Setup | SetupChange.Issues]),
+            "Increasing the deck count applies the cut draft.");
     }
 
     private static async Task CheckEditing(string folder, RunRepository repo)
@@ -111,6 +146,14 @@ public static class SetupStateChecks
             vm.LowPriority = true;
             vm.UpdateLibrary(library => library.Save(new BasicStrategy(Guid.NewGuid(), "Custom strategy")));
             await Until(() => store.Open(prior.Id).Setup?.Target.Count == 1234, "The debounce saves without a flush.");
+            // Something else reading the file briefly must not cost a save.
+            vm.SetText(SetupInput.Amount, "4321");
+            var reader = File.OpenRead(Path.Combine(folder, "workspaces", $"{prior.Id:D}.bjworkspace"));
+            var save = vm.SaveNowAsync();
+            await Task.Delay(120);
+            reader.Dispose();
+            await save;
+            Check(vm.StorageProblem == null && store.Open(prior.Id).Setup?.Target.Count == 4321, "A briefly locked file is still saved.");
             vm.Update(setup => setup with { Game = setup.Game with { Decks = 5 } });
             await vm.SaveNowAsync();
             var saved = store.Open(prior.Id);
@@ -187,6 +230,106 @@ public static class SetupStateChecks
         }
     }
 
+    private static async Task CheckWorkspaceOrder(string folder, RunRepository repo)
+    {
+        var workspaces = Path.Combine(folder, "workspaces");
+        var store = new WorkspaceStore(workspaces);
+        var older = store.Save(new() { Seed = 11 });
+        var newer = store.Save(new() { Seed = 12 });
+        var olderFile = Path.Combine(workspaces, $"{older.Id:D}.bjworkspace");
+        var badFile = Path.Combine(workspaces, $"{Guid.NewGuid():D}.bjworkspace");
+        var badBytes = "damaged"u8.ToArray();
+        File.WriteAllBytes(badFile, badBytes);
+        File.SetLastWriteTimeUtc(olderFile, DateTime.UtcNow.AddDays(1));
+        File.SetLastWriteTimeUtc(badFile, DateTime.UtcNow.AddDays(2));
+        await using (var vm = new SetupViewModel(repo, folder))
+        {
+            Check(vm.Text(SetupInput.Seed) == "12" && vm.StorageProblem?.Contains(badFile) == true,
+                "Report the unreadable newest file and recover the newest readable save timestamp.");
+            vm.SetText(SetupInput.Seed, "13");
+            await vm.SaveNowAsync();
+        }
+        Check(store.Open(newer.Id).Seed == 13 && File.ReadAllBytes(badFile).SequenceEqual(badBytes),
+            "Recovery saves back to the readable workspace and preserves the damaged file.");
+        File.SetLastWriteTimeUtc(badFile, DateTime.UtcNow.AddDays(-1));
+        await using (var vm = new SetupViewModel(repo, folder))
+            Check(vm.Text(SetupInput.Seed) == "13" && vm.StorageProblem == null,
+                "An older damaged workspace does not trigger storage feedback.");
+
+        var future = DateTimeOffset.UtcNow.AddDays(2);
+        var unsupported = System.Text.Encoding.UTF8.GetBytes($"{{\"SchemaVersion\":99,\"SavedAtUtc\":\"{future:O}\"}}");
+        File.WriteAllBytes(badFile, unsupported);
+        File.SetLastWriteTimeUtc(badFile, DateTime.UtcNow.AddDays(-1));
+        await using (var vm = new SetupViewModel(repo, folder))
+            Check(vm.Text(SetupInput.Seed) == "13" && vm.StorageProblem?.Contains(badFile) == true,
+                "An unreadable workspace with the latest saved timestamp is also reported.");
+    }
+
+    private static async Task CheckThrowingSaveHandler(string folder, RunRepository repo)
+    {
+        Directory.CreateDirectory(folder);
+        var blocked = Path.Combine(folder, "workspaces");
+        await using var vm = new SetupViewModel(repo, folder);
+        File.WriteAllText(blocked, "Blocks writing the workspace.");
+        var error = new InvalidOperationException("Storage handler failed.");
+        vm.Changed += ThrowOnStorage;
+        vm.SetText(SetupInput.Seed, "11");
+        await CheckFault(vm.SaveNowAsync(), error);
+        vm.Changed -= ThrowOnStorage;
+        File.Delete(blocked);
+        vm.SetText(SetupInput.Seed, "12");
+        await vm.SaveNowAsync();
+        var store = new WorkspaceStore(blocked);
+        Check(vm.StorageProblem == null && store.Open(store.List().Single().Id).Seed == 12,
+            "A throwing storage handler does not prevent subsequent saves.");
+
+        void ThrowOnStorage(SetupChange flags)
+        {
+            if (flags == SetupChange.Storage) throw error;
+        }
+    }
+
+    private static async Task CheckThrowingRunHandler(string folder)
+    {
+        var repo = new RunRepository(Path.Combine(folder, "runs"));
+        await using var vm = new SetupViewModel(repo, folder);
+        vm.SetText(SetupInput.Workers, "1");
+        vm.Update(setup => setup with { Game = setup.Game with { FixedRounds = 3 },
+            Target = new(SimulationTargetKind.Shoes, 1_000_000) });
+        var error = new InvalidOperationException("Progress handler failed.");
+        vm.Changed += ThrowOnProgress;
+        vm.StartRun();
+        await CheckFault(vm.RunFinished, error);
+        vm.Changed -= ThrowOnProgress;
+        Check(vm.Run.Phase == SetupRunPhase.Discarded && vm.CanRun,
+            "The run enters its terminal state before the progress error is surfaced.");
+
+        vm.StartRun();
+        Check(vm.Run.Phase == SetupRunPhase.Running, "A new run can start after a throwing progress handler.");
+        vm.CancelAndDiscard();
+        var notifications = 0;
+        vm.Changed += _ => notifications++;
+        await vm.DisposeAsync();
+        Check(vm.RunFinished.IsCompletedSuccessfully && vm.Run.Phase == SetupRunPhase.Discarded && notifications == 0,
+            "Disposal waits for the run's terminal state and suppresses pending notifications.");
+        vm.SetText(SetupInput.Seed, "*");
+        Check(notifications == 0, "No additional notifications are raised after disposal.");
+
+        void ThrowOnProgress(SetupChange flags)
+        {
+            if (flags != SetupChange.Run || vm.Run is not { Phase: SetupRunPhase.Running, Progress.Shoes: > 0 }) return;
+            vm.CancelAndDiscard();
+            throw error;
+        }
+    }
+
+    private static async Task CheckFault(Task task, Exception expected)
+    {
+        try { await task; }
+        catch (Exception error) when (ReferenceEquals(error, expected)) { return; }
+        throw new InvalidOperationException($"Expected the notification failure \"{expected.Message}\".");
+    }
+
     private static async Task CheckRuns(string folder, RunRepository repo)
     {
         await using var vm = new SetupViewModel(repo, folder);
@@ -244,13 +387,24 @@ public static class SetupStateChecks
         await vm.MatchLookup;
         Check(vm.Match?.RunId == vm.Run.RunId, "Publishing refreshes an existing match.");
 
+        var early = (await repo.OpenAsync(vm.Run.RunId!.Value)).Summary;
+        Check(vm.Match!.Target == new SimulationTarget(SimulationTargetKind.Shoes, early.Run.Shoes),
+            "Repeating an early result targets the shoes it finished.");
+        vm.RepeatMatch();
+        await vm.RunFinished;
+        var repeated = vm.Run.RunId is Guid repeatedId ? (await repo.OpenAsync(repeatedId)).Summary : null;
+        Check(repeated != null && repeated.Run.RunId != early.Run.RunId && repeated.Run.DealerRounds == early.Run.DealerRounds &&
+            repeated.Replay.Select(batch => batch.Identity).SequenceEqual(early.Replay.Select(batch => batch.Identity)),
+            $"Repeat exactly deals the same cards into a new result. {vm.Run.Error}");
+        await vm.MatchLookup;
+
         var canceledAfterProgress = false;
         vm.Changed += CancelWithProgress;
         vm.StartRun();
         await vm.RunFinished;
         vm.Changed -= CancelWithProgress;
         Check(canceledAfterProgress && vm.Run is { Phase: SetupRunPhase.Discarded, RunId: null } &&
-            (await repo.FindAsync()).Count == 2, "Cancel discards completed batches without publishing.");
+            (await repo.FindAsync()).Count == 3, "Cancel discards completed batches without publishing.");
 
         var failing = new RunRepository(Path.Combine(folder, "publication-failure"),
             beforeRename: () => throw new IOException("Publication blocked for check."));
@@ -285,11 +439,11 @@ public static class SetupStateChecks
         var started = new ConcurrentQueue<TaskCompletionSource<IReadOnlyList<CatalogRun>>>();
         var store = new WorkspaceStore(Path.Combine(folder, "workspaces"));
         store.Save(new() { Setup = setup });
-        await using var vm = new SetupViewModel(repo, folder, _ =>
+        await using var vm = new SetupViewModel(repo, folder, async (resolution, _) =>
         {
             var result = new TaskCompletionSource<IReadOnlyList<CatalogRun>>(TaskCreationOptions.RunContinuationsAsynchronously);
             started.Enqueue(result);
-            return result.Task;
+            return SetupRun.FindMatch(resolution, await result.Task);
         });
         var stale = vm.MatchLookup;
         await Until(() => started.Count == 1, "The first catalog request starts.");

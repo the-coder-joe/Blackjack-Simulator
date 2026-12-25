@@ -22,6 +22,18 @@ Gaps in the existing code that the page needs filled:
 | Saved players cannot be reordered | Add a move operation to `SetupEditing` | 3 |
 | Queued scenarios can be added and removed but not run | Let `SetupRun` start from a frozen queue entry | 6 |
 
+### Application changes
+
+Agreed on 2026-12-24 after reviewing the application code. Its structure stays as it is. [Details and measurements](CSharp-Architecture.md#agreed-changes)
+
+| Change | Status |
+|---|---|
+| Give every new run its own random streams, and add **Repeat exactly** | Done |
+| Store each queued scenario as one record and drop unused workspace fields | Done |
+| Reprice Outlook from a compact result | Done |
+| Filter match lookup by game | Done |
+| Run the queue from the application code | Stage 6 |
+
 ## Stage 0 · Protect the work
 
 The first commit holds the project as it stood when this plan was written. Build output is ignored. Work on a branch from then on and commit at the end of each stage.
@@ -46,6 +58,7 @@ The first real use: choose rules, run the default player and see the result in O
 | **Shell** | Section list, bottom bar, problem list and focus on the control that fixes a problem. Players shows a plain summary of the default player until stage 3. |
 | **Table** | Every field in the plan. Keep typed text visible while it is invalid, and block Run. |
 | **Run** | Amount, advanced options, progress, Stop and save, Cancel and discard, Open existing result, Open in Outlook. |
+| **Application** | The three stage 2 [application changes](#application-changes). |
 | **Saving** | Restore the last setup at startup. Save shortly after each change and on closing. Report a file that cannot be read and leave it untouched. |
 
 - **Decision:** the app keeps one current setup. Naming and switching between workspaces comes later.
@@ -53,7 +66,12 @@ The first real use: choose rules, run the default player and see the result in O
 - Look up matching results in the background and ignore answers for an older setup.
 - Pass the analyzed player's position when opening a result. Otherwise Outlook can show a different recorded player.
 
-**Done when** a run started from the page opens in Outlook with the right player, a changed setup during the run does not affect it, and the setup survives a restart.
+**Done when** a run started from the page opens in Outlook with the right player, a changed setup during the run does not affect it, the setup survives a restart, and:
+
+- Two runs of one setup deal different cards, can be combined, and give a comparison with an error estimate. **Repeat exactly** gives an identical result.
+- The compact result matches the full calculation, including error estimates. Changing a wager on a 100-million-round result meets the 50 ms target.
+- A one-player, 500-million-round result with every recording option on opens in Outlook.
+- A workspace saved in the earlier format still opens.
 
 ## Stage 3 · Players
 
@@ -86,11 +104,11 @@ The first real use: choose rules, run the default player and see the result in O
 
 ## Stage 6 · Queue and remaining limits
 
-1. List, remove and run queued scenarios. They run in order, one at a time, and a failure does not stop the rest. Show which one failed.
+1. List, remove and run queued scenarios, using a queue runner in the application code. They run in order, one at a time, and a failure does not stop the rest. Show which one failed.
 2. Done early: the fixed-rounds warning is in place and the cut warning held for 1 to 8 decks and a card-heavy strategy. See [Validation](Validation.md#cards-left-at-the-cut).
-3. Large results: some save but cannot be opened. Three Standard players fail at 1 billion rounds, and one player recording everything fails at 500 million. After stage 2, make Outlook load only the analyzed player. For the rest, use larger groups or warn before the run.
+3. Large results: some save but cannot be opened. Three Standard players fail at 1 billion rounds, and one player recording everything fails at 500 million. The compact result in stage 2 should fix both. Repeat these runs, and warn before a run only if some still cannot open.
 
-**Done when** a queued scenario gives the same result as running that setup directly, and each new warning has recorded evidence.
+**Done when** a queued scenario gives the same result as a direct run with the same seed, streams and batch size, and each new warning has recorded evidence.
 
 ## Stage 7 · Final checks
 
@@ -150,6 +168,8 @@ Also confirmed on 2026-12-24:
 | Workspaces | One current setup, saved automatically |
 | Closing during a run | Ask to save or discard |
 | Queue | Run in order, one at a time, and continue after a failure. Show which one failed |
+| Running again | Deals new cards, even with the same seed. **Repeat exactly** is a separate option |
+| Application structure | Keep one application project |
 | Run size | 100 million rounds by default, always adjustable |
 | Backup | A GitHub repository at some point. Ask before creating or pushing it |
 

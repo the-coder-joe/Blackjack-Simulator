@@ -1,6 +1,6 @@
 using Blackjack.Contracts;
 
-namespace Blackjack.Analysis;
+namespace Blackjack.Prototype;
 
 /// <summary>
 /// Synthetic data for UI prototyping. Assumes 100 independent rounds per hour
