@@ -1,16 +1,22 @@
 # Blackjack Simulator
 
-Game setup is [designed](Game-Setup-Plan.md) and has a [build plan](Game-Setup-Build-Plan.md), but its page is not built. Its navigation opens an empty page.
+A Windows app that simulates blackjack games and shows what a set of rules, players and bets is worth.
 
-**Results** is the planned view of a saved result. See the [Results plan](Results-Plan.md).
+## Install
 
-For UI scope see [UI notes](UI-Plan.md); simulator requirements are separate in [Blackjack requirements](Blackjack-Requirements.md).
+1. Download [BlackjackSimulator-Setup.exe](https://github.com/the-coder-joe/Blackjack-Simulator/releases/latest/download/BlackjackSimulator-Setup.exe).
+2. Open it. If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**. This appears because the installer is not signed.
+3. Start **Blackjack Simulator** from the Start menu.
 
-The simulator runs locally and saves batches and their statistical summaries, so changing a wager can reuse the same deals. A change that affects the cards dealt, such as opening a second spot, requires a compatible saved sample or an explicit new run.
+It needs 64-bit Windows 10 or 11. Nothing else has to be installed, and it does not ask for an administrator password.
 
-Previously packaged builds predate the current UI cleanup. Rebuild and verify the current source before using a package as evidence of current behavior.
+To update, download and run the newest installer. Your setups and results are kept. They are stored in `%LOCALAPPDATA%\BlackjackSimulator` and stay there if you uninstall.
 
-## Build and launch
+## First simulation
+
+Open **Game setup**, choose the table rules, click a seat to add a player, and run the simulation. The outcome opens in **Results**, where you can change bets without running it again.
+
+## Build from source
 
 Use Windows x64, Visual Studio 2022 with C++ tools, CMake and the .NET 10 SDK. Build the native DLL first so the desktop project can copy it into its output directory.
 
@@ -21,9 +27,11 @@ dotnet build BlackjackSimulator.slnx -c Release -m:1
 dotnet src/Blackjack.Desktop/bin/Release/net10.0/Blackjack.Desktop.dll
 ```
 
-## Results
+To build the installer, see [packaging](packaging/README.md).
 
-[Results](Results-Plan.md) is the planned page for examining saved results. Results currently has no save or workspace UI. UI features and controls outside Results should not be treated as approved designs.
+## Documents
+
+[Results](Results-Plan.md), [Game setup](Game-Setup-Plan.md), [UI notes](UI-Plan.md) and [simulator requirements](Blackjack-Requirements.md).
 
 ## Scope
 

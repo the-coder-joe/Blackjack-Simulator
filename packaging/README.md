@@ -1,13 +1,18 @@
-# Windows release package
+# Windows installer
 
-Run from an x64 Windows PowerShell or PowerShell 7 process with CMake, a C++20 compiler, and the .NET 10 SDK installed. The NuGet packages used by the solution must already be in the global package cache. Restore uses an empty local source to keep packaging offline.
+Run from x64 PowerShell with Visual Studio 2022 C++ tools, CMake and the .NET 10 SDK installed:
 
 ```powershell
-.\packaging\Package-Windows.ps1 -Name release-1
+.\packaging\Package-Windows.ps1
 ```
 
-The script builds the native DLL in Release with one build job, publishes the framework-dependent x64 desktop, and writes a ZIP and SHA-256 sidecar under `build/packages/release-1`. The ZIP contains a per-file checksum manifest. The script verifies the archived files and checks the executable and native DLL architecture. Names must be unique. Failed runs leave their output for inspection.
+The result is `build/packages/<version>/BlackjackSimulator-Setup.exe` and its SHA-256 sidecar. The .NET runtime and C++ runtime are included, so the destination needs nothing installed. The first run downloads the Inno Setup compiler into `build/tools`.
 
-Extract the ZIP and launch `Blackjack.Desktop.exe`. The destination needs the x64 .NET 10 desktop runtime and the Visual C++ runtime required by the compiler. Keep all extracted files together. Verify the ZIP with `Get-FileHash -Algorithm SHA256` against its sidecar before extraction.
+The version comes from `<Version>` in `src/Blackjack.Desktop/Blackjack.Desktop.csproj`.
 
-This is a portable application folder, not an installer. A clean-machine launch and the desktop workflow still need separate testing.
+## Publish a release
+
+1. Raise `<Version>`, commit, and run the script.
+2. On GitHub, create a release tagged `v<version>` and attach `BlackjackSimulator-Setup.exe`. Keep that file name, because the README's download link depends on it.
+
+The installer is not signed, so Windows warns the first time it is opened.
