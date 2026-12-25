@@ -1,6 +1,6 @@
 # Engine speed plan
 
-Status: stages 1 and 2 were built on 2026-12-25 on the `fast-engine` branch. Stage 3 is next.
+Status: stages 1–3 were built on 2026-12-25 on the `fast-engine` branch. Stage 4 is next.
 
 **Goal.** Make large runs about 5–8× faster on the CPU with identical results, using code that a GPU version can later share. Every stage is useful on its own, so the work can stop after any of them.
 
@@ -31,6 +31,19 @@ Stages 1 and 2, same machine and default player. Rates vary by about 15% between
 
 The shared round is `fast_round.hpp`. `fast.cpp` builds its tables, and `Collector` picks the engine. `tests/fast_test.cpp` plays 120 random setups through both engines and compares card order, spot results, the random stream and all totals. Burned cards and separate betting and insurance counts were included because they needed little extra work.
 
+Stage 3, one thread. "Before" is the general engine in the same build.
+
+| Setup | Before | After |
+|---|---:|---:|
+| Second spot by count | 2.5M rounds/s | 13.2M rounds/s |
+| Two players, one entering and leaving by count | 2.2M rounds/s | 11.4M rounds/s |
+| Second spot, with all extra recording except histograms | 2.0M rounds/s | 10.4M rounds/s |
+| 30 fixed rounds per shoe | 2.7M rounds/s | about 16M rounds/s |
+
+A 300-million-round run with two players, a second spot, entry and exit by count, and that extra recording went from 39.9 s to 5.6 s, including saving. In the same session the default billion-round run went from 68.7 s to 9.0 s.
+
+The loop is compiled twice, once for games where everyone always plays one spot and once for everything else, so the default setup stayed at its stage 2 speed. `tests/fast_test.cpp` now covers 200 random setups with these features. Eight bugs planted on purpose were all caught.
+
 ## Rules for the fast engine
 
 These keep the GPU option open. Rules 1–3 also make the CPU version fast.
@@ -49,7 +62,7 @@ These keep the GPU option open. Rules 1–3 also make the CPU version fast.
 |---|---|---|---|
 | 1 · Stop repeating batches (done) | No batch is simulated twice | About 1.15× on large runs | 15 minutes |
 | 2 · Fast engine, common setups (done) | Default setups use the fast loop | About 8× | 1–2 hours |
-| 3 · Fast engine, more setups | Most setups use the fast loop | About 8× for those setups | 1–2 hours |
+| 3 · Fast engine, more setups (done) | Most setups use the fast loop | About 5–7× for those setups | 1–2 hours |
 | 4 · Compiler training | Release builds are tuned from a recorded run | About 1.1–1.2× more | 30 minutes |
 | 5 · GPU trial | A measured answer on whether a GPU is worth it | Unknown | 1–2 hours |
 | 6 · GPU in the app | GPU option with CPU fallback | Set by stage 5 | Several hours |

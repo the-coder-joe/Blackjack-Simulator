@@ -4,6 +4,7 @@
 #include "table.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -22,7 +23,8 @@ public:
         std::copy(cards, cards + game_.size, cards_);
         prepared_ = dealt_ = 0;
         exhausted_ = false;
-        while (prepared_ < game_.stop) prepare();
+        const int ready = game_.fixed_rounds ? 0 : game_.stop;
+        while (prepared_ < ready) prepare();
     }
     int draw() {
         if (dealt_ == prepared_) [[unlikely]] {
@@ -70,46 +72,60 @@ private:
     std::vector<std::uint64_t> words_;
 };
 
+// Calls play<Counts, Full>() with the narrowest loop that covers the game.
+template<class Play>
+decltype(auto) dispatch(const Game& game, Play&& play) {
+    const auto choose = [&]<bool Full>() -> decltype(auto) {
+        switch (game.counts) {
+        case 1: return play.template operator()<1, Full>();
+        case 2: return play.template operator()<2, Full>();
+        case 4: return play.template operator()<4, Full>();
+        default: return play.template operator()<8, Full>();
+        }
+    };
+    return game.full ? choose.template operator()<true>() : choose.template operator()<false>();
+}
+
 struct RecordPlan {
     int player;
-    bool counting;
-    std::uint32_t rows;
-    // Row for a one-spot bet at this depth and count snapshot.
-    std::function<std::uint32_t(int depth, const std::optional<CountSnapshot>&)> row;
+    bool counting, two_spots, higher, signs, actions;
+    std::uint32_t slots; // by count and depth
+    std::function<std::uint32_t(int depth, const std::optional<CountSnapshot>&)> slot;
 };
 
 // Empty when the game needs the general engine. Never an error for a valid table.
 std::shared_ptr<const Block> compile(const TablePlan& table, const std::vector<RecordPlan>& records);
-
-struct Row {
-    std::uint64_t rounds, splits;
-    std::int64_t x, xx;
-};
 
 // Worker-local totals. The caller must have checked that every total fits.
 class Tally {
 public:
     explicit Tally(std::shared_ptr<const Block> block);
     std::uint64_t run(Stream& stream, std::uint64_t shoes);
-    // Calls visit(row, totals) in row order, then clears that record.
+    // Calls visit(row, values by Field) in row order, then clears that record.
     template<class Visit>
     void take(int record, Visit&& visit) {
         const auto& r = block_->game().record[record];
-        for (std::uint32_t i = 0; i < r.rows; ++i) {
-            auto& row = rows_[r.first_row + i];
-            if (!row.rounds) continue;
-            visit(i, row);
-            row = {};
+        auto& used = used_[record];
+        for (std::size_t word = 0; word < used.size(); ++word) {
+            for (; used[word]; used[word] &= used[word] - 1) {
+                const auto row = static_cast<std::uint32_t>(word * 64 + std::countr_zero(used[word]));
+                auto* values = values_.data() + r.first + std::size_t{row} * r.fields;
+                visit(row, static_cast<const std::int64_t*>(values));
+                std::fill_n(values, r.fields, 0);
+            }
         }
     }
-    void reset() { std::fill(rows_.begin(), rows_.end(), Row{}); }
+    void reset() {
+        for (int i = 0; i < block_->game().records; ++i) take(i, [](std::uint32_t, const std::int64_t*) {});
+    }
 
 private:
-    template<int Counts>
-    std::uint64_t run(Stream& stream, std::uint64_t shoes);
+    template<bool Full>
+    struct Recorder;
 
     std::shared_ptr<const Block> block_;
-    std::vector<Row> rows_;
+    std::vector<std::int64_t> values_;
+    std::vector<std::vector<std::uint64_t>> used_; // one bit per row
 };
 
 [[noreturn]] void fail(Status status);

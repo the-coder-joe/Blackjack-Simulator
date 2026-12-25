@@ -246,18 +246,20 @@ Wide Moment::at(size_t row) const {
     return width == 64 ? widen(std::get<0>(sums).at(row)) : std::get<1>(sums).at(row);
 }
 
-// The fast engine covers standard recording when every total fits in 64 bits.
+// The fast engine records everything except histograms when every total fits in 64 bits.
 std::shared_ptr<const fast::Block> compile_fast(const TablePlan& table, const std::vector<Layout>& layouts,
                                                 const std::vector<CollectionInfo>& metadata) {
     std::vector<fast::RecordPlan> records;
     for (size_t i = 0; i < layouts.size(); ++i) {
         const auto& layout = layouts[i];
-        const U rows = U(layout.counts) * layout.depths;
-        if (layout.coverage.flags || layout.two || rows > UINT16_MAX ||
+        const auto flags = layout.coverage.flags;
+        const U slots = U(layout.counts) * layout.depths;
+        if ((flags & distribution) || slots > UINT16_MAX ||
             std::ranges::any_of(metadata[i].widths, [](int width) { return width != 64; })) return nullptr;
-        records.push_back({layout.coverage.player, layout.coverage.signal.has_value(), static_cast<Index>(rows),
-            [&layout, rows](int depth, const std::optional<CountSnapshot>& count) {
-                return layout.index(depth, {Mode::playing, Mode::playing, 1, 0, 0, false, count}) - static_cast<Index>(rows);
+        records.push_back({layout.coverage.player, layout.coverage.signal.has_value(), layout.two,
+            (flags & higher) != 0, (flags & signs) != 0, (flags & actions) != 0, static_cast<Index>(slots),
+            [&layout](int depth, const std::optional<CountSnapshot>& count) {
+                return layout.index(depth, {Mode::watching, Mode::watching, 0, 0, 0, false, count});
             }});
     }
     return fast::compile(table, records);
@@ -390,21 +392,32 @@ struct Collector::Impl final : TableSink {
         }
         for (size_t i = 0; i < layouts.size(); ++i) {
             const auto& layout = layouts[i];
-            const Index first = layout.counts * layout.depths;
+            const auto& record = game->game().record[i];
             PlayerRows out;
             out.coverage = layout.coverage;
-            std::vector<I> x, xx;
-            tally->take(static_cast<int>(i), [&](Index row, const fast::Row& totals) {
-                out.rows.push_back({layout.key(first + row), totals.rounds, totals.rounds, totals.splits});
-                x.push_back(totals.x);
-                xx.push_back(totals.xx);
+            std::vector<std::vector<I>> sums(metadata[i].widths.size());
+            tally->take(static_cast<int>(i), [&](Index row, const I* values) {
+                const auto key = layout.key(row);
+                const U rounds = values[fast::rounds_field];
+                const U hands = key.activity == 1 || key.activity == 2 ? key.activity * rounds : 0;
+                out.rows.push_back({key, rounds, hands, U(values[fast::splits_field])});
+                constexpr int standard[]{fast::x_field, fast::y_field, fast::xx_field, fast::yy_field, fast::xy_field};
+                Index next = record.higher;
+                for (size_t m = 0; m < sums.size(); ++m) {
+                    if (powers[m].second && !layout.two) sums[m].push_back(0);
+                    else sums[m].push_back(values[m < std::size(standard) ? standard[m] : next++]);
+                }
+                if (record.signs) {
+                    auto& counts = out.sign_counts.emplace_back();
+                    std::copy_n(values + record.signs, counts.size(), counts.begin());
+                }
+                if (record.actions) {
+                    auto& counts = out.action_counts.emplace_back();
+                    std::copy_n(values + record.actions, counts.size(), counts.begin());
+                }
             });
-            for (size_t m = 0; m < metadata[i].widths.size(); ++m) {
-                const auto [a,b] = powers[m];
-                auto moment = column(a, b, 64, b ? out.rows.size() : 0);
-                if (!b) moment.sums = std::move(a == 1 ? x : xx);
-                out.moments.push_back(std::move(moment));
-            }
+            for (size_t m = 0; m < sums.size(); ++m)
+                out.moments.push_back({powers[m].first, powers[m].second, 64, std::move(sums[m])});
             result.players.push_back(std::move(out));
         }
         return result;
