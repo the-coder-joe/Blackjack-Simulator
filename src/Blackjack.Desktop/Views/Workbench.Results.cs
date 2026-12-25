@@ -37,6 +37,7 @@ public partial class Workbench
         resultsView.PaceReverted += () => RevertResultsDraft(ResultsViewModel.PaceKey);
         resultsView.HorizonRequested += results.SetHorizon;
         resultsView.UndoRequested += UndoResultsRamp;
+        resultsView.PlayerRequested += id => Guard(() => evaluation = SwitchResultsPlayer(id));
         results.Changed += RefreshResults;
     }
 
@@ -60,6 +61,8 @@ public partial class Workbench
     AnalysisInputs? resultsInputs;
     CancellationTokenSource? resultsPending;
     readonly Stack<BetRamp> resultsHistory = new();
+    // Bets and their undo history for the open result's other players.
+    readonly Dictionary<Guid, (BetRamp Ramp, BetRamp[] History)> resultsBets = [];
     int resultsRequest;
 
     bool CanEditResults => resultsCanEdit && resultsRun != null && resultsInputs != null &&
@@ -194,8 +197,38 @@ public partial class Workbench
         resultsRun = new(run, sample, limits);
         resultsInputs = new(player.PlayerId, SetupRun.DefaultResultsRamp(run, player.PlayerId, limits), 100, 10000, 100, 2000, .05);
         resultsHistory.Clear();
+        resultsBets.Clear();
         results.ClearDrafts();
         resultsCanEdit = false;
+        await EvaluateResults();
+    }
+
+    /// <summary>Shows another player of the open result. Bankroll and pace carry over. Each player keeps their own bets.</summary>
+    async Task SwitchResultsPlayer(Guid playerId)
+    {
+        if (resultsRun is not { } run || resultsInputs is not { } current || playerId == current.PlayerId && results.Ready) return;
+        var request = ++selection;
+        resultsPending?.Cancel();
+        results.ClearDrafts();
+        if (playerId == current.PlayerId) { await EvaluateResults(); return; }
+        resultsCanEdit = false;
+        results.Invalidate("Opening player…");
+        Pricing.CompactSample sample;
+        try { sample = await LoadResultsSample(run.Header.RunId, playerId); }
+        catch when (request != selection) { return; }
+        catch
+        {
+            await EvaluateResults();
+            throw;
+        }
+        if (request != selection) return;
+        resultsBets[current.PlayerId] = (current.Ramp, resultsHistory.Reverse().ToArray());
+        var (ramp, history) = resultsBets.TryGetValue(playerId, out var bets) ? bets :
+            (SetupRun.DefaultResultsRamp(run.Header, playerId, run.BetLimits), []);
+        resultsRun = new(run.Header, sample, run.BetLimits);
+        resultsInputs = current with { PlayerId = playerId, Ramp = ramp };
+        resultsHistory.Clear();
+        foreach (var earlier in history) resultsHistory.Push(earlier);
         await EvaluateResults();
     }
 

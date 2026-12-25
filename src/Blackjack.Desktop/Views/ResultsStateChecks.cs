@@ -58,6 +58,16 @@ internal static class ResultsStateChecks
             "The score margin must be hidden when the win rate could be zero.");
         Check(ResultsMargins.From(first.Price with { HourlyStandardError = null, EdgeStandardError = null,
             ComparativeScoreStandardError = null }) == default, "Missing sampling errors must not become margins.");
+        var rows = ResultsCountRow.From(first);
+        Check(rows.Sum(row => (double)row.Hands) == first.Price.Hands && !rows[0].Empty && !rows[^1].Empty &&
+            Math.Abs(rows.Sum(row => row.Hourly ?? 0) - first.Price.Hourly) < 1e-9 && rows.All(row => row.Empty == (row.Edge == null)),
+            "The breakdown must account for every hand and dollar, and must not give an empty count an edge.");
+        var figures = ResultsFigures.From(first);
+        double tolerance = 1e-9 * first.Price.Hourly, hourlyVariance = first.Price.HourlySd * first.Price.HourlySd;
+        Check(figures.Unit == 10 && Math.Abs(figures.UnitsPerHour!.Value - first.Price.Hourly / 10) < tolerance &&
+            Math.Abs(figures.CertaintyPerHour!.Value - (first.Price.Hourly - hourlyVariance / (2 * inputs.Bankroll))) < 1e-6 &&
+            Math.Abs(figures.N0Hours!.Value - hourlyVariance / (first.Price.Hourly * first.Price.Hourly)) < 1e-6,
+            "Units, certainty equivalent and N0 must agree with the hourly win and risk.");
         await ReversedReplies(run, inputs, baseline);
     }
 
