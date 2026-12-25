@@ -52,6 +52,12 @@
  </Style>
  <Style Selector=".felt Button:pointerover"><Setter Property="Background" Value="#1CFFFFFF"/></Style>
  <Style Selector=".felt Button:disabled"><Setter Property="Opacity" Value=".45"/></Style>
+ <!-- The theme's disabled colours are made for a light page. -->
+ <Style Selector=".felt Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="BorderBrush" Value="#55FFFFFF"/>
+  <Setter Property="Foreground" Value="#EEF7F2"/>
+ </Style>
  <Style Selector=".felt Button:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="0 0 0 2 #F3DFA9"/></Style>
 
  <!-- Segmented choices -->
@@ -104,8 +110,9 @@
   <Setter Property="BorderBrush" Value="#30FFFFFF"/>
   <Setter Property="FontFamily" Value="Segoe UI"/>
   <Setter Property="FontSize" Value="12.5"/>
-  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="FontWeight" Value="Bold"/>
   <Setter Property="MinHeight" Value="0"/>
+  <Setter Property="ClipToBounds" Value="False"/>
   <Setter Property="MinWidth" Value="0"/>
   <Setter Property="Cursor" Value="Hand"/>
  </Style>

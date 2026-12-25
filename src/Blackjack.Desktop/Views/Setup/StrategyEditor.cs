@@ -31,7 +31,8 @@ public sealed class StrategyEditor : SetupEditor
     readonly Button back = Action("← Back", "Back"), rename = Action("Rename"), delete = Action("Delete"),
         saveAs = Action("Save as new"), save = Action("Save"), undo = Action("↶ Undo", "Undo"),
         resetSquare = Action("Reset square"), resetAll = Action("Reset all");
-    readonly TextBlock title = new() { FontSize = 17, FontWeight = FontWeight.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock title = new() { FontSize = 17, FontWeight = FontWeight.Bold, LineHeight = 20,
+        TextTrimming = TextTrimming.CharacterEllipsis };
     readonly TextBlock unsaved = Text("small", "Unsaved changes · "), reach = Text("small");
     readonly CheckBox paint = new() { Content = "Paint", Classes = { "switch" } };
     readonly RadioButton showStands, showHits;
@@ -141,6 +142,7 @@ public sealed class StrategyEditor : SetupEditor
             details.Spacing = low ? 8 : 10;
             chart.Margin = low ? new(16, 8, 16, 6) : new(16, 10, 16, 9);
             actions.Spacing = narrow ? 7 : 10;
+            header.Padding = new(14, low ? 6 : 8);
         };
 
         back.Click += (_, _) => _ = LeaveAsync();
@@ -308,7 +310,17 @@ public sealed class StrategyEditor : SetupEditor
         else if (actions != null)
             foreach (var square in squares)
                 draft = SetupEditing.SetPlays(draft, square, actions, scope, standsBuiltIn, hitsBuiltIn);
-        Refresh();
+        // Only what a pointer move can change, to keep up with it. The rest follows when the stroke ends.
+        shown = Chart(hitSoft17);
+        chart.Refresh(squares);
+        ShowChanges();
+        RefreshSide();
+    }
+
+    void ShowChanges()
+    {
+        SetChanges(!SetupEditing.SameStrategy(original, draft));
+        unsaved.IsVisible = HasChanges;
     }
 
     void SetPaint(bool on)
@@ -339,10 +351,9 @@ public sealed class StrategyEditor : SetupEditor
     {
         shown = Chart(hitSoft17);
         chart.Refresh();
-        SetChanges(!SetupEditing.SameStrategy(original, draft));
+        ShowChanges();
         title.Text = draft.Name;
         AutomationProperties.SetName(title, $"{draft.Name} · Basic strategy chart");
-        unsaved.IsVisible = HasChanges;
         var users = SetupEditing.StrategyUsers(model.Setup, model.Library, original.Id);
         var placed = users.Count(u => !u.IsSavedPlayer);
         var total = SetupEditing.Reach(model.Setup, model.Library, original.Id);

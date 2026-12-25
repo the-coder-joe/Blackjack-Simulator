@@ -73,7 +73,8 @@ public sealed class ChartGrid : UserControl
     public WrapPanel Legend { get; } = new()
         { ItemSpacing = 13, LineSpacing = 3, HorizontalAlignment = HorizontalAlignment.Center };
 
-    /// <summary>The cursor or selection moved, including to another tab.</summary>
+    /// <summary>The cursor or selection moved, including to another tab. A stroke reports through Stroked alone, so
+    /// an editor updates once for each move; CursorSquare is already current then.</summary>
     public event Action? SelectionChanged;
     public event Action? StrokeStarted;
     /// <summary>Squares the brush has just crossed, in order. Raised between StrokeStarted and StrokeEnded.</summary>
@@ -131,6 +132,13 @@ public sealed class ChartGrid : UserControl
                 board.Squares[row * 10 + column].Show(At((row, column)), describe(At((row, column))));
     }
 
+    /// <summary>The same for squares of the shown hand that are known to be the only ones affected.</summary>
+    public void Refresh(IReadOnlyList<StrategySquare> squares)
+    {
+        foreach (var square in squares)
+            if (square.Hand == Hand) SquareFor(square).Show(square, describe(square));
+    }
+
     void Show(HandKind hand)
     {
         EndDrag();
@@ -164,7 +172,8 @@ public sealed class ChartGrid : UserControl
 
     void Stroke(IReadOnlyList<StrategySquare> squares)
     {
-        Move(cursor, extend: false);
+        anchor = cursor;
+        UpdateSelection();
         Stroked?.Invoke(squares);
     }
 
@@ -413,6 +422,8 @@ public sealed class ChartSquare : TemplatedControl
     {
         this.grid = grid;
         Focusable = true;
+        // The selection ring is drawn just outside the square.
+        ClipToBounds = false;
         Cursor = new(StandardCursorType.Hand);
         FontFamily = new("Segoe UI");
     }
