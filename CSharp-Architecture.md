@@ -8,11 +8,9 @@ How the C# code is organized, as of 2026-12-24. [Application workflows](Applicat
 
 | Project | References | Owns |
 |---|---|---|
-| Blackjack.Application | Contracts, Analysis (unused, can be removed) | All rules, runs, storage and calculations. No Avalonia types |
-| Blackjack.Desktop | Application, Contracts | Views, view models, typed text and startup |
-| Blackjack.Contracts, Blackjack.Analysis | Contracts has none. Analysis uses Contracts | The synthetic `--prototype` benchmark only. Production analysis is in `Blackjack.Application/Analysis` |
-
-If the unused Analysis reference is removed, give Desktop a direct one so the prototype still builds.
+| Blackjack.Application | Contracts | All rules, runs, storage and calculations. No Avalonia types |
+| Blackjack.Desktop | Application, Contracts, Prototype | Views, view models, typed text and startup |
+| Blackjack.Contracts, Blackjack.Prototype | Contracts has none. Prototype uses Contracts | The synthetic `--prototype` benchmark only. Production analysis is in `Blackjack.Application/Analysis` |
 
 ## Inside the application project
 

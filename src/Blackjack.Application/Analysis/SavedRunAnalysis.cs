@@ -35,6 +35,17 @@ public sealed record SavedRunAnalysis(PriceResult Price, CalculatorResult Calcul
         return Complete(price, inputs, cancellationToken);
     }
 
+    public static Task<SavedRunAnalysis> EvaluateAsync(Pricing.CompactSample sample, AnalysisInputs inputs,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (sample.PlayerId != inputs.PlayerId)
+            throw new ArgumentException("The compact sample belongs to another player.", nameof(inputs));
+        var ramp = ComparePin.CopyRamp(inputs.Ramp);
+        return Task.Run(() => Complete(sample.Evaluate(ramp, inputs.HandsPerHour, cancellationToken),
+            inputs, cancellationToken), cancellationToken);
+    }
+
     /// <summary>Changes only pace and calculator settings. No wagers or observations are read.</summary>
     public Task<SavedRunAnalysis> RecalculateAsync(double handsPerHour, double bankroll, double hours,
         double goal, double targetRisk, CalculatorOptions? options = null, CancellationToken cancellationToken = default) =>
