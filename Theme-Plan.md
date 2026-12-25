@@ -27,7 +27,7 @@ Make a dark version of the Game setup mockup and a Results page mockup. Settle t
 - The felt, playing cards and strategy chart keep their colors. The felt gets a visible edge so it does not merge into the dark page.
 - The current green, `#006B53`, is too dark to read as text or lines on a dark page. It becomes two colors: a fill for buttons and a lighter green for text, lines and focus rings.
 - Warnings and losses stay amber and red, with dark backgrounds and lighter text.
-- Outlines stay quiet in dark mode. Selection and focus rings on the felt are thin, muted gold (`#A8905A`), not the bright gold used in light mode. Control and seat borders are dimmed too. No bright outlines anywhere.
+- Outlines stay quiet in dark mode. Selection and focus rings on the felt are a softer gold (`#CEB882`) and slightly thinner than in light mode. Control and seat borders are dimmed to match. Outlines should be easy to spot without glaring.
 
 **Approved** on 2026-12-25, with the bright outlines toned down.
 
