@@ -6,8 +6,11 @@ namespace Blackjack.Application;
 
 public enum SetupSeverity { Note, Warning, Error }
 public enum SetupSection { Table, Players, Strategy, Counting, Entry, Run }
+public enum SetupField { Decks, Burns, Cut, FixedRounds, MaxHands, Payout, SurrenderUpcards, SurrenderOptions, Liability,
+    DealerSequence, Seats, AnalyzePlayer, SavedPlayer, Strategy, CountingSystem, EntryRules, LeaveAt, CardTags,
+    CountMode, CountRounding, DeckEstimate, StrategySquare, Deviations, Target, Seed, Workers }
 public sealed record SetupIssue(SetupSeverity Severity, SetupSection Section, string Message, Guid? PlayerId = null,
-    StrategySquare? Square = null);
+    StrategySquare? Square = null, Guid? ItemId = null, SetupField? Field = null);
 
 /// <summary>Config is null while any issue is an error.</summary>
 public sealed record SetupResolution(SimulationConfig? Config, ImmutableList<SetupIssue> Issues);
@@ -22,7 +25,7 @@ public static class SetupResolver
     {
         var issues = ImmutableList.CreateBuilder<SetupIssue>();
         void Add(SetupSeverity severity, SetupSection section, string message, Guid? player = null,
-            StrategySquare? square = null) => issues.Add(new(severity, section, message, player, square));
+            StrategySquare? square = null, Guid? item = null, SetupField? field = null) => issues.Add(new(severity, section, message, player, square, item, field));
 
         CheckTable(setup, Add);
         var game = setup.Game;
@@ -44,7 +47,8 @@ public static class SetupResolver
             var count = settings?.CountId is Guid countId ? library.Count(countId) : null;
             if (settings == null || strategy == null || (settings.CountId != null && count == null))
             {
-                Add(SetupSeverity.Error, SetupSection.Players, $"{player.Name} uses a saved item that no longer exists.", id);
+                Add(SetupSeverity.Error, SetupSection.Players, $"{player.Name} uses a saved item that no longer exists.", id, item: settings == null ? player.SavedPlayerId : strategy == null ? settings.StrategyId : settings.CountId,
+                    field: settings == null ? SetupField.SavedPlayer : strategy == null ? SetupField.Strategy : SetupField.CountingSystem);
                 continue;
             }
 
@@ -65,7 +69,7 @@ public static class SetupResolver
 
         // The engine needs an occupied seat on the first round of every shoe.
         if (players.Count > 0 && !opens)
-            Add(SetupSeverity.Error, SetupSection.Entry, "Someone must play the first round. Add a player who plays every round.");
+            Add(SetupSeverity.Error, SetupSection.Entry, "Someone must play the first round. Add a player who plays every round.", field: SetupField.EntryRules);
         if (issues.Any(issue => issue.Severity == SetupSeverity.Error)) return new(null, issues.ToImmutable());
         var focal = order.IndexOf(setup.FocalPlayerId);
         var divisor = (uint)BigInteger.GreatestCommonDivisor(game.NaturalNumerator, game.NaturalDenominator);
@@ -80,46 +84,49 @@ public static class SetupResolver
     }
 
     private delegate void Report(SetupSeverity severity, SetupSection section, string message, Guid? player = null,
-        StrategySquare? square = null);
+        StrategySquare? square = null, Guid? item = null, SetupField? field = null);
 
     private static void CheckTable(GameSetup setup, Report add)
     {
         var game = setup.Game;
-        void Error(SetupSection section, string message) => add(SetupSeverity.Error, section, message);
-        if (game.Decks is not (1 or 2 or 4 or 6 or 8)) Error(SetupSection.Table, "Use 1, 2, 4, 6 or 8 decks.");
+        void Error(SetupSection section, string message, SetupField field) => add(SetupSeverity.Error, section, message, field: field);
+        if (game.Decks is not (1 or 2 or 4 or 6 or 8)) Error(SetupSection.Table, "Use 1, 2, 4, 6 or 8 decks.", SetupField.Decks);
         var available = game.Decks * 52 - game.Burns;
         var dealer = game.DealerSequence == DealerSequence.AmericanPeek ? 2 : 1;
-        if (game.Burns < 0 || available <= 2 + dealer) Error(SetupSection.Table, "Too many burn cards.");
+        if (game.Burns < 0 || available <= 2 + dealer) Error(SetupSection.Table, "Too many burn cards.", SetupField.Burns);
         else if (game.FixedRounds == 0 && (game.Cut < 0 || game.Cut >= available))
-            Error(SetupSection.Table, "The cut must leave at least one card to deal.");
+            Error(SetupSection.Table, "The cut must leave at least one card to deal.", SetupField.Cut);
         else if (game.FixedRounds < 0 || game.FixedRounds > available / (2 + dealer))
-            Error(SetupSection.Table, "That many rounds cannot fit in the shoe.");
+            Error(SetupSection.Table, "That many rounds cannot fit in the shoe.", SetupField.FixedRounds);
         // One exhausted shoe fails the whole run. Measured limits are in Validation.md.
         else if (game.FixedRounds == 0 && game.Cut < 20 + 5 * setup.Seats.Count)
             add(SetupSeverity.Warning, SetupSection.Table,
-                "At this cut, a round may run out of cards, which stops the run. Leave more cards undealt.");
-        if (game.MaxHands < 1) Error(SetupSection.Table, "Allow at least one hand per spot.");
+                "At this cut, a round may run out of cards, which stops the run. Leave more cards undealt.", field: SetupField.Cut);
+        else if (game.FixedRounds > Math.Max(0, (52L * game.Decks - game.Burns - 15) / (5 * setup.Seats.Count + 2)))
+            add(SetupSeverity.Warning, SetupSection.Table,
+                "With this many rounds, the shoe may run out of cards, which stops the run. Play fewer rounds per shoe.", field: SetupField.FixedRounds);
+        if (game.MaxHands < 1) Error(SetupSection.Table, "Allow at least one hand per spot.", SetupField.MaxHands);
         if (game.NaturalNumerator == 0 || game.NaturalDenominator == 0)
-            Error(SetupSection.Table, "Enter a blackjack payout.");
+            Error(SetupSection.Table, "Enter a blackjack payout.", SetupField.Payout);
         if ((game.EarlyUpcards & game.LateUpcards) != 0)
-            Error(SetupSection.Table, "Early and late surrender cannot cover the same dealer card.");
+            Error(SetupSection.Table, "Early and late surrender cannot cover the same dealer card.", SetupField.SurrenderUpcards);
         if ((game.SurrenderAfterSplit || game.SurrenderMulti) && game.LateUpcards == 0)
-            Error(SetupSection.Table, "Turn on late surrender to surrender after a split or extra card.");
+            Error(SetupSection.Table, "Turn on late surrender to surrender after a split or extra card.", SetupField.SurrenderOptions);
         if (dealer == 2 && game.Liability != Liability.All)
-            Error(SetupSection.Table, "Lost-bet rules only apply when the dealer takes the second card late.");
+            Error(SetupSection.Table, "Lost-bet rules only apply when the dealer takes the second card late.", SetupField.Liability);
         if (dealer == 1) add(SetupSeverity.Warning, SetupSection.Strategy,
-            "The built-in chart assumes the dealer checks for blackjack first.");
+            "The built-in chart assumes the dealer checks for blackjack first.", field: SetupField.DealerSequence);
 
-        if (setup.Players.IsEmpty) Error(SetupSection.Players, "Add at least one player.");
+        if (setup.Players.IsEmpty) Error(SetupSection.Players, "Add at least one player.", SetupField.Seats);
         if (setup.Players.Select(player => player.Id).Distinct().Count() != setup.Players.Count ||
             setup.Seats.Select(seat => seat.Position).Distinct().Count() != setup.Seats.Count ||
             setup.Seats.Select(seat => (seat.PlayerId, seat.Slot)).Distinct().Count() != setup.Seats.Count ||
             setup.Seats.Any(seat => seat.Slot is not (1 or 2) || !setup.Players.Any(player => player.Id == seat.PlayerId)) ||
             setup.Players.Any(player => !setup.Seats.Any(seat => seat.PlayerId == player.Id && seat.Slot == 1)))
-            Error(SetupSection.Players, "Each player needs one main seat and at most one second seat.");
+            Error(SetupSection.Players, "Each player needs one main seat and at most one second seat.", SetupField.Seats);
         if (setup.Players.Find(player => player.Id == setup.FocalPlayerId)?.Record == null)
-            Error(SetupSection.Players, "Choose a player to analyze and record their results.");
-        if (setup.Target.Count == 0) Error(SetupSection.Run, "Enter how much to simulate.");
+            Error(SetupSection.Players, "Choose a player to analyze and record their results.", SetupField.AnalyzePlayer);
+        if (setup.Target.Count == 0) Error(SetupSection.Run, "Enter how much to simulate.", SetupField.Target);
     }
 
     /// <summary>Returns whether the player is certain to be dealt the first round.</summary>
@@ -127,9 +134,9 @@ public static class SetupResolver
         bool twoSeats, Report add)
     {
         if (count == null && (settings.EnterAt != null || settings.LeaveAt != null || (twoSeats && settings.SecondSpotAt != null)))
-            add(SetupSeverity.Error, SetupSection.Entry, $"{player.Name} needs a counting system to enter, leave or add a spot by count.", player.Id);
+            add(SetupSeverity.Error, SetupSection.Entry, $"{player.Name} needs a counting system to enter, leave or add a spot by count.", player.Id, field: SetupField.CountingSystem);
         if (settings.LeaveAt is int leave && (settings.EnterAt ?? int.MinValue) <= leave)
-            add(SetupSeverity.Warning, SetupSection.Entry, $"{player.Name} can leave and re-enter at the same count.", player.Id);
+            add(SetupSeverity.Warning, SetupSection.Entry, $"{player.Name} can leave and re-enter at the same count.", player.Id, field: SetupField.LeaveAt);
 
         // A nonzero start converts differently by mode, so only a zero start is accepted here.
         return settings.StartsPlaying || settings.EnterAt == null ||
@@ -138,9 +145,10 @@ public static class SetupResolver
 
     private static void CheckCount(TablePlayer player, CountingSystem count, Report add)
     {
-        if (count.Tags.Count != 10) add(SetupSeverity.Error, SetupSection.Counting, $"{count.Name} needs ten card tags.", player.Id);
+        if (count.Tags.Count != 10) add(SetupSeverity.Error, SetupSection.Counting, $"{count.Name} needs ten card tags.", player.Id, item: count.Id, field: SetupField.CardTags);
         if (count.EstimateCards is < 1 or > 52 || !Enum.IsDefined(count.Rounding) || !Enum.IsDefined(count.Mode))
-            add(SetupSeverity.Error, SetupSection.Counting, $"{count.Name} has invalid true count settings.", player.Id);
+            add(SetupSeverity.Error, SetupSection.Counting, $"{count.Name} has invalid true count settings.", player.Id, item: count.Id, field: count.EstimateCards is < 1 or > 52 ? SetupField.DeckEstimate :
+                !Enum.IsDefined(count.Rounding) ? SetupField.CountRounding : SetupField.CountMode);
     }
 
     // Hi-Lo with default settings stays null so existing results keep matching.
@@ -164,10 +172,11 @@ public static class SetupResolver
         CountingSystem? count, StrategyChart builtIn, SimulationConfig game, Report add)
     {
         void Error(SetupSection section, string message, StrategySquare square) =>
-            add(SetupSeverity.Error, section, message, player.Id, square);
+            add(SetupSeverity.Error, section, message, player.Id, square, section == SetupSection.Strategy ? strategy.Id : count?.Id,
+                section == SetupSection.Strategy ? SetupField.StrategySquare : SetupField.Deviations);
 
         foreach (var edit in strategy.Edits)
-            if (!ValidActions(edit)) Error(SetupSection.Strategy, $"{strategy.Name} has a square without a playable action.", edit.Square);
+            if (!StrategyPlays.ValidActions(edit.Square, edit.Actions)) Error(SetupSection.Strategy, $"{strategy.Name} has a square without a playable action.", edit.Square);
         foreach (var repeated in strategy.Edits.GroupBy(edit => (edit.Square, edit.When)).Where(group => group.Count() > 1))
             Error(SetupSection.Strategy, $"{strategy.Name} sets the same square twice.", repeated.Key.Square);
 
@@ -191,35 +200,22 @@ public static class SetupResolver
                          .ThenBy(group => group.Key.Upcard))
             {
                 var square = group.Key;
-                if (!StrategyChart.Contains(square) || group.Any(item => !Enum.IsDefined(item.Action) ||
-                        (item.Action == PlayAction.Split && square.Hand != HandKind.Pair)))
+                if (group.Any(item => !StrategyPlays.ValidDeviation(square, item.Action)))
                 {
                     Error(SetupSection.Counting, $"{count.Name} has a deviation that cannot be played.", square);
                     continue;
                 }
-                // The most extreme threshold that is met wins in each direction.
-                var high = group.Where(item => !item.AtMost).OrderByDescending(item => item.Threshold).ToArray();
-                var low = group.Where(item => item.AtMost).OrderBy(item => item.Threshold).ToArray();
-                if (high.Select(item => item.Threshold).Distinct().Count() != high.Length ||
-                    low.Select(item => item.Threshold).Distinct().Count() != low.Length ||
-                    (high.Length > 0 && low.Length > 0 && high[^1].Threshold <= low[^1].Threshold))
+                if (StrategyPlays.Overlap(group))
                     Error(SetupSection.Counting, $"{count.Name} has deviations that overlap on one square.", square);
                 var basic = chart[square];
-                if (group.All(item => basic.Count > 0 && basic[0] == item.Action))
-                    add(SetupSeverity.Note, SetupSection.Counting, "This deviation has no effect with this strategy.", player.Id, square);
-                lines.AddRange(high.Concat(low).Select(item =>
+                var on = group.ToArray();
+                if (on.Any(item => StrategyPlays.NoEffect(item, on, basic)))
+                    add(SetupSeverity.Note, SetupSection.Counting, "This deviation has no effect with this strategy.", player.Id, square, count.Id, SetupField.Deviations);
+                lines.AddRange(StrategyPlays.InPriority(group).Select(item =>
                     $"+ {Cell(square)} {Letter(item.Action)} {(item.AtMost ? "<=" : ">=")}{item.Threshold}"));
             }
         }
         return lines.Count == 0 ? null : string.Join('\n', lines);
-    }
-
-    private static bool ValidActions(SquareEdit edit)
-    {
-        var (square, actions) = (edit.Square, edit.Actions);
-        return StrategyChart.Contains(square) && actions.All(Enum.IsDefined) && actions.Distinct().Count() == actions.Count &&
-            (square.Hand == HandKind.Pair || (!actions.Contains(PlayAction.Split) &&
-                actions.Any(action => action is PlayAction.Hit or PlayAction.Stand)));
     }
 
     private static string Cell(StrategySquare square) =>

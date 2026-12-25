@@ -2,7 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Blackjack.Desktop/Blackjack.Desktop.csproj" />
     <Project Path="src/Blackjack.Application/Blackjack.Application.csproj" />
-    <Project Path="src/Blackjack.Analysis/Blackjack.Analysis.csproj" />
+    <Project Path="src/Blackjack.Prototype/Blackjack.Prototype.csproj" />
     <Project Path="src/Blackjack.Contracts/Blackjack.Contracts.csproj" />
   </Folder>
 </Solution>

@@ -2,7 +2,7 @@
 
 [What the page does](Game-Setup-Plan.md) · [Approved look](Game-Setup-Plan.md#approved-look) · [Responsiveness targets](UI-Plan.md#responsiveness-and-live-resizing)
 
-This plan covers the remaining work, in order. **No coding starts until the user says so.** Each stage ends with something the user can open and try. Items marked **Decision** are proposals that have not been confirmed.
+This plan covers the remaining work, in order. The user approved the mockup layout on 2026-12-24, so stage 2 is under way. Each stage ends with something the user can open and try. Items marked **Decision** are proposals that have not been confirmed.
 
 ## Starting point
 
@@ -21,6 +21,18 @@ Gaps in the existing code that the page needs filled:
 | Adding a saved player with a second-spot count gives them one seat | Also take the next empty seat, or say that none is free | 3 |
 | Saved players cannot be reordered | Add a move operation to `SetupEditing` | 3 |
 | Queued scenarios can be added and removed but not run | Let `SetupRun` start from a frozen queue entry | 6 |
+
+### Application changes
+
+Agreed on 2026-12-24 after reviewing the application code. Its structure stays as it is. [Details and measurements](CSharp-Architecture.md#agreed-changes)
+
+| Change | Status |
+|---|---|
+| Give every new run its own random streams, and add **Repeat exactly** | Done |
+| Store each queued scenario as one record and drop unused workspace fields | Done |
+| Reprice Outlook from a compact result | Done |
+| Filter match lookup by game | Done |
+| Run the queue from the application code | Stage 6 |
 
 ## Stage 0 · Protect the work
 
@@ -46,6 +58,7 @@ The first real use: choose rules, run the default player and see the result in O
 | **Shell** | Section list, bottom bar, problem list and focus on the control that fixes a problem. Players shows a plain summary of the default player until stage 3. |
 | **Table** | Every field in the plan. Keep typed text visible while it is invalid, and block Run. |
 | **Run** | Amount, advanced options, progress, Stop and save, Cancel and discard, Open existing result, Open in Outlook. |
+| **Application** | The three stage 2 [application changes](#application-changes). |
 | **Saving** | Restore the last setup at startup. Save shortly after each change and on closing. Report a file that cannot be read and leave it untouched. |
 
 - **Decision:** the app keeps one current setup. Naming and switching between workspaces comes later.
@@ -53,7 +66,12 @@ The first real use: choose rules, run the default player and see the result in O
 - Look up matching results in the background and ignore answers for an older setup.
 - Pass the analyzed player's position when opening a result. Otherwise Outlook can show a different recorded player.
 
-**Done when** a run started from the page opens in Outlook with the right player, a changed setup during the run does not affect it, and the setup survives a restart.
+**Done when** a run started from the page opens in Outlook with the right player, a changed setup during the run does not affect it, the setup survives a restart, and:
+
+- Two runs of one setup deal different cards, can be combined, and give a comparison with an error estimate. **Repeat exactly** gives an identical result.
+- The compact result matches the full calculation, including error estimates. Changing a wager on a 100-million-round result meets the 50 ms target.
+- A one-player, 500-million-round result with every recording option on opens in Outlook.
+- A workspace saved in the earlier format still opens.
 
 ## Stage 3 · Players
 
@@ -86,12 +104,11 @@ The first real use: choose rules, run the default player and see the result in O
 
 ## Stage 6 · Queue and remaining limits
 
-1. List, remove and run queued scenarios. **Decision:** they run in order, one at a time, and a failure does not stop the rest.
-2. Measure how many fixed rounds fit safely in a shoe, using the method in [Validation](Validation.md#cards-left-at-the-cut), then add the missing warning.
-3. Repeat the cut measurement for 1, 4 and 8 decks and for strategies that draw more cards.
-4. Check the largest runs. A billion rounds with several recorded players may be too large for Outlook. Either read results in parts or warn before the run.
+1. List, remove and run queued scenarios, using a queue runner in the application code. They run in order, one at a time, and a failure does not stop the rest. Show which one failed.
+2. Done early: the fixed-rounds warning is in place and the cut warning held for 1 to 8 decks and a card-heavy strategy. See [Validation](Validation.md#cards-left-at-the-cut).
+3. Large results: some save but cannot be opened. Three Standard players fail at 1 billion rounds, and one player recording everything fails at 500 million. The compact result in stage 2 should fix both. Repeat these runs, and warn before a run only if some still cannot open.
 
-**Done when** a queued scenario gives the same result as running that setup directly, and each new warning has recorded evidence.
+**Done when** a queued scenario gives the same result as a direct run with the same seed, streams and batch size, and each new warning has recorded evidence.
 
 ## Stage 7 · Final checks
 
@@ -115,7 +132,24 @@ Rules stay in `Blackjack.Application`. The page never repeats a legality check, 
 - **Rules:** extend the Runner checks for every change to the application code.
 - **Page:** add a `--verify-setup` walkthrough beside the existing `--verify-outlook`. It drives the real window, saves screenshots at both sizes and uses a temporary data folder. Add a step with each stage.
 - **Speed:** record the response targets with the chart open during a real run, starting in stage 4. Fix a miss before moving on.
-- **Review:** compare each stage with the mockup and get an independent code review before the user tries it.
+- **Review:** compare each stage with the mockup and get one independent code review before the user tries it.
+
+## Who does the work
+
+OpenAI subagents do the delegated work, so that OpenAI usage runs out before Claude usage. The user prefers to work with a Claude model as the lead.
+
+| Who | Work |
+|---|---|
+| **Luna** | Small, clear jobs: repetitive edits, running checks and collecting results |
+| **Terra** | Visual work: Avalonia page layout and controls, visual fixes, screenshots and the `--verify-setup` walkthrough. Also routine code |
+| **Sol** | Main coding: application code, view model, saving, Runner checks and work across several parts of the app |
+| **Astra** | Takes over when Terra or Sol hands back weak work twice or gets stuck, or when a mistake could corrupt results. Approved by the user; say so when using it |
+| **Lead model (Claude)** | Short task briefs, decisions, combining the work, visual and final checks, and user updates |
+
+- Give each subagent a whole piece of a stage, the exact files it owns and the checks it must pass. Name the few files to read so it does not explore the whole project.
+- Run pieces in parallel only when they touch different files. Return problems to a subagent unless the fix is a few lines.
+- Use one independent review per stage, by a model that did not write the code: Sol reviews Terra's work and Terra reviews Sol's.
+- If OpenAI usage runs out, tell the user, then continue with Sonnet.
 
 ## Known limits to show clearly
 
@@ -125,12 +159,18 @@ Rules stay in `Blackjack.Application`. The page never repeats a legality check, 
 
 ## Decisions
 
-Confirmed on 2026-12-24: make the first Git commit, painting is a switch that starts off, and setting counting to None clears count-based settings with an Undo.
+Confirmed on 2026-12-24: make the first Git commit, painting is a switch that starts off, setting counting to None clears count-based settings with an Undo, and the full mockup's layout.
 
-Still to confirm:
+Also confirmed on 2026-12-24:
 
-| Decision | Proposal | Needed by |
-|---|---|---|
-| Workspaces | One current setup, saved automatically | Stage 2 |
-| Closing during a run | Ask to save or discard | Stage 2 |
-| Queue | Run in order, continue after a failure | Stage 6 |
+| Decision | Choice |
+|---|---|
+| Workspaces | One current setup, saved automatically |
+| Closing during a run | Ask to save or discard |
+| Queue | Run in order, one at a time, and continue after a failure. Show which one failed |
+| Running again | Deals new cards, even with the same seed. **Repeat exactly** is a separate option |
+| Application structure | Keep one application project |
+| Run size | 100 million rounds by default, always adjustable |
+| Backup | A GitHub repository at some point. Ask before creating or pushing it |
+
+The user knows basic Hi-Lo and wants to explore deviations and other counts. After stage 5, consider a sourced starter list of Hi-Lo deviations and a guided comparison of plain play, insurance, deviations and Knock-Out.

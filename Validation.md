@@ -6,6 +6,10 @@ The managed scripted tests compare Hi-Lo to neutral tags, then check hard 16 aga
 
 The short-deck variants use selected total-dependent adjustments from the [single- and double-deck reference charts](https://www.888casino.com/blog/blackjack-strategy-guide/blackjack-charts/) and [double-deck rule discussion](https://www.888casino.com/blog/blackjack-strategy/how-play-double-deck-blackjack-game/). A scripted hard eight against six distinguishes the single-deck decision from the two- and six-deck decisions. The three-deck game uses the shoe chart. These checks do not establish optimal play for every rule set.
 
+## Comparison with a second simulator
+
+The [reference simulator](tests/Reference/README.md) is a separate implementation of the rules. It deals the same shoes as the engine and compares every round, then compares long-run averages with its own shuffles. Its notes record results, the engine faults it found and what it does not cover.
+
 ## Phase 11B — count audit and production runner scaling
 
 [count_oracle_test](tests/count_oracle_test.cpp) is part of CTest. It replays 32 six-deck shoes with seed 42 and stream 54. Its own tag arithmetic uses only public reveals. The denominator uses all dealt cards, including unseen cards. It floors negative fractions using integer division and a remainder correction. Across 1,383 rounds and 19 occupied buckets it matched frequencies, total net ticks and squared ticks exactly, including +3. This checks the count and aggregation against a separate calculation using the same engine settlements. A second engine or a published, rule-matched per-count distribution would provide additional independent evidence.
@@ -62,9 +66,9 @@ Seed 20261223, first stream 54, one spot, 3:2, US peek, double on any two, up to
 | Disable double after split | 100,001,155 | 0.5641% | 0.0114 |
 | Allow late surrender | 100,002,544 | 0.3560% | 0.0114 |
 | Allow resplitting aces | 100,000,780 | 0.3487% | 0.0116 |
-| Baseline, first round only | 5,000,192 | 0.4670% | 0.0525 |
+| Baseline, first round only | 100,000,768 | 0.4215% | 0.0116 |
 
-The first-round check isolates the [cut-card effect](https://wizardofodds.com/games/blackjack/cut-card-effect/) by reshuffling every round. It caps the target at five million rounds, finishes the last 1,024-shoe group and checks that every prebet count is zero. The estimate was 1.16 SE from the [six-deck total-dependent reference of 0.4062%](https://wizardofodds.com/games/blackjack/appendix/15/). A deviation above five SE fails this smoke test. The other scenarios are diagnostics. The H17 and no-DAS variants retain the baseline strategy, so exact agreement with rule-optimized tables is not expected.
+The first-round check isolates the [cut-card effect](https://wizardofodds.com/games/blackjack/cut-card-effect/) by reshuffling every round. It always targets 100 million rounds, finishes the last 1,024-shoe group and checks that every prebet count is zero. The estimate was 1.32 SE from the [six-deck total-dependent reference of 0.4062%](https://wizardofodds.com/games/blackjack/appendix/15/). A deviation above four SE, about 0.046 percentage points, fails this smoke test. The other scenarios are diagnostics. The H17 and no-DAS variants retain the baseline strategy, so exact agreement with rule-optimized tables is not expected.
 
 The CLI prints all floored Hi-Lo count frequencies and conditional player returns. At TC 0 the baseline observed 26.2502% of rounds with −0.1793% player EV. At +3 it observed 3.3729% with +1.2594% EV. Independent per-count reference validation remains open. The analysis checks separately verify an eight-opportunity ledger with two correlated spots, unequal wager repricing, paired differences, DI, comparative score and modeled ruin. A benchmark stake scaling check verifies standardized SCORE at 13.5% modeled ruin on $10,000.
 
@@ -271,4 +275,64 @@ The engine checks the cut between rounds. A draw from an empty shoe during a rou
 | 4 | 26 / 28 | 30 / 32 | 40 |
 | 7 | 41 / 43 | 41 / 43 | 55 |
 
-The warning uses 20 cards plus 5 per seat. Longer runs, custom strategies that draw more, one, four and eight decks, and shoes ended by fixed rounds were not measured at this scale.
+The warning uses 20 cards plus 5 per seat. The additional trials below cover more decks, one card-heavy custom strategy and fixed-round shoes. Longer runs and other strategies and rules remain unmeasured.
+
+### Fixed-round shoes (2026-12-24)
+
+With zero burns, H17, DAS, resplit aces, no surrender, four hands and basic strategy, the table gives the largest tested fixed-round count that completed 4 million shoes without exhaustion. The next round failed before 4 million completed shoes in every case. Independent batches used 1,000 shoes and stopped issuing work on the first failing batch; already-running batches may finish. This is evidence, not a guarantee, especially for longer runs or other strategies.
+
+| Decks | 1 seat | 2 seats | 4 seats | 7 seats |
+|---|---:|---:|---:|---:|
+| 1 | 6 | 4 | 2 | 1 |
+| 2 | 14 | 9 | 5 | 3 |
+| 4 | 31 | 21 | 12 | 7 |
+| 6 | 49 | 32 | 19 | 11 |
+| 8 | 67 | 44 | 26 | 16 |
+
+A proposed conservative warning is `fixed rounds > floor((52 * decks - burns - 15) / (5 * seats + 2))`, with a minimum threshold of zero. It stays below every measured clean limit, leaving at least one full round of margin except one deck/seven seats, where it equals the one-round clean result. It accepts one round for each tested zero-burn table; for example, it accepts five rounds with one deck/one seat and three with one deck/two seats. Burns and custom strategies were not measured for this formula. It is a warning, not a safe maximum.
+
+### Further cut trials (2026-12-24)
+
+Same basic-strategy rules and method as above; failed / clean cuts step by two cards, with 4 million completed shoes at each clean cut. Failed batches stop the case early. With one deck and seven seats the first cut tested was 51, the highest legal value; all legal values are below the current warning line of 55.
+
+| Seats | 1 deck | 4 decks | 8 decks |
+|---|---|---|---|
+| 1 | 15 / 17 | 17 / 19 | 19 / 21 |
+| 2 | 20 / 22 | 24 / 26 | 24 / 26 |
+| 4 | 26 / 28 | 28 / 30 | 34 / 36 |
+| 7 | 35 / 37 | 39 / 41 | 39 / 41 |
+
+The custom chart hits hard totals below 17 and soft totals below 18 and prioritizes splitting all pairs when legal. It uses the same rules and sample size:
+
+| Seats | 2 decks: failed / clean | 6 decks: failed / clean | Current warning below |
+|---|---|---|---:|
+| 1 | 19 / 21 | 21 / 23 | 25 |
+| 2 | 28 / 30 | 26 / 28 | 30 |
+| 4 | 38 / 40 | 38 / 40 | 40 |
+| 7 | 49 / 51 | 49 / 51 | 55 |
+
+No case failed at the current `20 + 5 * seats` boundary, so retaining it is supported by these samples. The margin is narrow: for two and four seats the custom chart's first clean cut equals the boundary, with a failure just two cards below. Four million clean shoes do not prove that boundary safe, and other charts and rule combinations were not tested.
+
+
+### Large SetupRun results (2026-12-24)
+
+Using `GameSetup.Default`, automatic `BatchShoes`, the default Outlook ramp, 18 workers on a 20-logical-processor machine, and a new temporary repository for each run. All runs published. Sizes below are total repository footprints, including catalog files, because the first harness version did not separately report the archive size; they are upper bounds, not exact archive sizes. Times include opening and pricing when successful. On failures they end at the failed whole-run open. Temporary repositories were deleted.
+
+| Recorded players and flags | Target rounds | Groups | Repository bytes | Whole open / pricing | Seconds |
+|---|---:|---:|---:|---|---:|
+| 2 Standard | 1,000,000,000 | 335 | 23,874,813 | yes / yes | 130.8 |
+| 3 Standard | 1,000,000,000 | 333 | 35,470,969 | no / unavailable | 235.5 |
+| 1 all four flags | 1,000,000,000 | 333 | 60,952,329 | no / unavailable | 131.2 |
+| 4 all four flags | 100,000,000 | 34 | 25,875,042 | no / unavailable | 94.8 |
+| 3 Standard | 500,000,000 | 185 | 20,797,407 | yes / yes | 117.1 |
+| 3 Standard | 750,000,000 | 250 | 28,120,451 | yes / yes | 155.7 |
+| 1 all four flags | 100,000,000 | 70 | 12,335,133 | yes / yes | 22.7 |
+| 1 all four flags | 500,000,000 | 167 | 32,211,364 | no / unavailable | 78.5 |
+| 4 all four flags | 50,000,000 | 22 | 16,157,525 | yes / yes | 71.0 |
+| 4 all four flags | 75,000,000 | 25 | 18,987,619 | yes / yes | 116.1 |
+
+Each failed whole open raised `ArchiveReadLimitException` for the materialization budget. On the three-player billion and four-player 100-million runs, selecting one player opened and priced successfully; the one-player billion and 500-million all-flags runs still failed when selected. Pricing on the complete data was therefore unavailable in those failed cases. Exact archive sizes were measured for the last two midpoint runs only: 18,917,987 bytes for four players/75 million and 32,104,868 bytes for one player/500 million. Other exact archive sizes were not captured.
+
+These are observed brackets, not general round limits: three-player Standard opened at 750 million and failed at one billion; one-player all-flags opened at 100 million and failed at 500 million; four-player all-flags opened at 75 million and failed at 100 million. Data density, flags and automatic group sizes affect the boundary. A pre-run warning could estimate the materialized bytes from a pilot batch's row and histogram counts, recorded-player flags and the expected group count, and compare a conservative estimate with the reader's actual materialization budget. The compressed archive size alone is not that budget. This estimate and its margin were not validated here; streaming groups or selecting a player is preferable where available.
+
+Reproduce with `benchmarks/SetupLimits`, built using `-p:NativeDir=<native release directory>`; modes are `fixed [shoes]`, `cut [shoes]`, `custom [shoes]`, and `large <players> <true-for-all-flags> <rounds>`. The harness now reports both archive bytes and total repository bytes.

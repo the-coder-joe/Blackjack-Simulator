@@ -1,0 +1,134 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Style Selector="Button.mast, .setup Button">
+  <Setter Property="Template">
+   <ControlTemplate>
+    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+     <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+       HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center"/>
+    </Border>
+   </ControlTemplate>
+  </Setter>
+  <Setter Property="FontFamily" Value="Segoe UI"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="Foreground" Value="#15322B"/>
+  <Setter Property="Background" Value="White"/>
+  <Setter Property="BorderBrush" Value="#CEDEDA"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="CornerRadius" Value="6"/>
+  <Setter Property="Padding" Value="10,3"/>
+  <Setter Property="MinHeight" Value="31"/>
+  <Setter Property="VerticalAlignment" Value="Center"/>
+  <Setter Property="HorizontalContentAlignment" Value="Center"/>
+  <Setter Property="Cursor" Value="Hand"/>
+ </Style>
+ <Style Selector="Button.mast, .setup Button, .setup CheckBox, .setup ComboBox"><Setter Property="FocusAdorner" Value="{x:Null}"/></Style>
+ <Style Selector=".setup Button:pointerover"><Setter Property="Background" Value="#E9F5ED"/></Style>
+ <Style Selector="Button.mast">
+  <Setter Property="BorderThickness" Value="0"/>
+  <Setter Property="Padding" Value="12,0"/>
+  <Setter Property="MinHeight" Value="28"/>
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="Foreground" Value="#C9DED2"/>
+ </Style>
+ <Style Selector="Button.mast:pointerover"><Setter Property="Background" Value="#24483F"/></Style>
+ <Style Selector="Button.mast.primary">
+  <Setter Property="Background" Value="#F2FAF4"/>
+  <Setter Property="Foreground" Value="#173730"/>
+ </Style>
+ <Style Selector=".setup Button.primary">
+  <Setter Property="Background" Value="#006B53"/>
+  <Setter Property="BorderBrush" Value="#006B53"/>
+  <Setter Property="Foreground" Value="White"/>
+ </Style>
+ <Style Selector=".setup Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+  <Setter Property="Foreground" Value="White"/>
+ </Style>
+ <Style Selector=".setup Button.primary:pointerover"><Setter Property="Background" Value="#00553F"/></Style>
+ <Style Selector=".setup Button.segment, .setup Button.section, .setup Button.disclosure">
+  <Setter Property="BorderThickness" Value="0"/>
+  <Setter Property="Padding" Value="11,0"/>
+  <Setter Property="MinHeight" Value="25"/>
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="Foreground" Value="#526860"/>
+ </Style>
+ <Style Selector=".setup Button.section, .setup Button.disclosure">
+  <Setter Property="HorizontalAlignment" Value="Stretch"/>
+  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  <Setter Property="FontSize" Value="14"/>
+  <Setter Property="Padding" Value="10,0"/>
+  <Setter Property="CornerRadius" Value="7"/>
+  <Setter Property="MinHeight" Value="36"/>
+ </Style>
+ <Style Selector=".setup Button.disclosure">
+  <Setter Property="MinHeight" Value="20"/>
+  <Setter Property="Padding" Value="0"/>
+  <Setter Property="Foreground" Value="#15322B"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+ </Style>
+ <Style Selector=".setup Button.section:pointerover, .setup Button.segment:pointerover">
+  <Setter Property="Background" Value="#E9F5ED"/>
+ </Style>
+ <Style Selector=".setup Button.selected">
+  <Setter Property="Background" Value="White"/>
+  <Setter Property="Foreground" Value="#006B53"/>
+ </Style>
+ <Style Selector=".setup Button.selected /template/ Border"><Setter Property="BoxShadow" Value="0 1 3 #26173730"/></Style>
+ <Style Selector=".setup TextBox, .setup ComboBox">
+  <Setter Property="MinHeight" Value="31"/>
+  <Setter Property="Height" Value="31"/>
+  <Setter Property="MinWidth" Value="0"/>
+  <Setter Property="Foreground" Value="#15322B"/>
+  <Setter Property="Background" Value="White"/>
+  <Setter Property="BorderBrush" Value="#CEDEDA"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="CornerRadius" Value="6"/>
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="Padding" Value="7,0"/>
+
+  <Setter Property="HorizontalAlignment" Value="Left"/>
+ </Style>
+ <Style Selector=".setup TextBox">
+  <Setter Property="VerticalContentAlignment" Value="Center"/>
+  <Setter Property="TextAlignment" Value="Right"/>
+  <Setter Property="Width" Value="74"/>
+ </Style>
+ <Style Selector=".setup TextBox.invalid"><Setter Property="BorderBrush" Value="#A74234"/></Style>
+ <Style Selector=".setup CheckBox">
+  <Setter Property="MinHeight" Value="26"/>
+  <Setter Property="MinWidth" Value="15"/>
+  <Setter Property="Foreground" Value="#15322B"/>
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template">
+   <ControlTemplate>
+    <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
+     <Border Name="Mark" Background="Transparent" BorderThickness="1" BorderBrush="#777" CornerRadius="2" Width="15" Height="15" VerticalAlignment="Center">
+      <Path Name="Tick" Stroke="White" StrokeThickness="2" Data="M2,6 L5,9 L11,2" IsVisible="False"/>
+     </Border>
+     <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+    </StackPanel>
+   </ControlTemplate>
+  </Setter>
+ </Style>
+ <Style Selector=".setup CheckBox:checked /template/ Border#Mark">
+  <Setter Property="Background" Value="#006B53"/><Setter Property="BorderBrush" Value="#006B53"/>
+ </Style>
+ <Style Selector=".setup CheckBox:checked /template/ Path#Tick"><Setter Property="IsVisible" Value="True"/></Style>
+ <Style Selector=".setup Button:focus-visible /template/ Border, .setup CheckBox:focus-visible /template/ Border#Mark">
+  <Setter Property="BoxShadow" Value="0 0 0 2 #006B53"/>
+ </Style>
+ <Style Selector=".setup Button.primary:focus-visible /template/ Border">
+  <Setter Property="BoxShadow" Value="0 0 0 4 #006B53, 0 0 0 2 White"/>
+ </Style>
+ <Style Selector="Button.mast:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="0 0 0 2 #A2D9BE"/></Style>
+ <Style Selector=".setup TextBox:focus /template/ Border#PART_BorderElement, .setup ComboBox:focus-visible /template/ Border">
+  <Setter Property="BorderBrush" Value="#006B53"/>
+  <Setter Property="BoxShadow" Value="0 0 0 1 #006B53"/>
+ </Style>
+ <!-- Focus shows as the green ring only, not a fill in the Windows accent colour. -->
+ <Style Selector=".setup ComboBox:focus-visible /template/ Border#HighlightBackground">
+  <Setter Property="Background" Value="Transparent"/>
+ </Style>
+</Styles>

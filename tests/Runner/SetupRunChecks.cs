@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Blackjack.Application;
+using Microsoft.Data.Sqlite;
 using System.Diagnostics;
 
 internal static class SetupRunChecks
@@ -60,19 +62,89 @@ internal static class SetupRunChecks
                     { Tags = library.Counts[0].Tags.SetItem(0, 0) })), candidates) == null,
                 "missing coverage and changed count or strategy do not match");
 
-            var legacy = new WorkspaceSnapshot { Queue = [new()] };
-            var queued = SetupRun.AppendToQueue(legacy, setup, library, 99, "Knock-Out");
-            Check(queued.Queue.Count == 2 && legacy.Queue.Count == 1 &&
-                queued.Queue[1].Players.SequenceEqual(run.Config.Players) &&
-                !queued.Queue[1].Players.SequenceEqual(SetupResolver.Resolve(setup, edited).Config!.Players) &&
-                queued.QueueMetadata!.SequenceEqual([null, new("Knock-Out", 99, setup.Target)]), "frozen queue and legacy defaults");
-            var shorter = SetupRun.RemoveFromQueue(queued, 0);
-            Check(shorter.Queue.Count == 1 && shorter.QueueMetadata!.Single()?.Name == "Knock-Out", "queue removal keeps names aligned");
+            foreach (var resolution in new[] { SetupResolver.Resolve(equivalent, renamed),
+                SetupResolver.Resolve(expanded, library), SetupResolver.Resolve(setup, edited) })
+            {
+                var expected = SetupRun.FindMatch(resolution, candidates, result.RunId);
+                var indexed = await repository.FindMatchAsync(resolution, result.RunId);
+                Check(expected?.Summary.Run.RunId == indexed?.Summary.Run.RunId, "indexed match agrees with catalog scan");
+            }
+
+            using (var database = new SqliteConnection($"Data Source={Path.Combine(path, "catalog.sqlite3")};Pooling=False"))
+            {
+                database.Open();
+                using var reset = database.CreateCommand();
+                reset.CommandText = "UPDATE archives SET specification = 'old-unnormalized-id'; PRAGMA user_version = 0;";
+                reset.ExecuteNonQuery();
+            }
+            var migratedMatch = await new RunRepository(path).FindMatchAsync(SetupResolver.Resolve(equivalent, renamed));
+            Check(migratedMatch?.Summary.Run.RunId == result.RunId, "indexed lookup upgrades existing game IDs");
+
+            var fractionRun = await repository.PublishAsync(saved with
+            {
+                Summary = saved.Summary with
+                {
+                    ArchiveId = Guid.NewGuid(),
+                    Run = run with
+                    {
+                        RunId = Guid.NewGuid(), JobId = Guid.NewGuid(), SampleId = Guid.NewGuid(),
+                        Config = run.Config with { NaturalNumerator = 9, NaturalDenominator = 6 }
+                    }
+                }
+            });
+            var fractionResolution = SetupResolver.Resolve(setup, library);
+            var fractionCandidates = await repository.FindAsync();
+            Check(SetupRun.FindMatch(fractionResolution, fractionCandidates, fractionRun.Run.RunId)?.Summary.Run.RunId ==
+                fractionRun.Run.RunId &&
+                (await repository.FindMatchAsync(fractionResolution, fractionRun.Run.RunId))?.Summary.Run.RunId ==
+                fractionRun.Run.RunId, "indexed lookup matches archives with a different payout fraction");
+
             var workspaces = new WorkspaceStore(Path.Combine(path, "workspaces"));
-            var stored = workspaces.Open(workspaces.Save(queued).Id);
-            Check(stored.QueueMetadata!.SequenceEqual(queued.QueueMetadata!) &&
-                stored.Queue[1].Players.SequenceEqual(queued.Queue[1].Players) &&
-                workspaces.Open(workspaces.Save(legacy).Id).QueueMetadata == null, "queue metadata round trip");
+            foreach (var metadata in new[] { "", ",\"QueueMetadata\":null",
+                ",\"QueueMetadata\":[null,{\"Name\":\"Named\",\"Seed\":9,\"Target\":{\"Kind\":0,\"Count\":3}}]" })
+            {
+                var id = Guid.NewGuid();
+                Directory.CreateDirectory(Path.Combine(path, "workspaces"));
+                var file = Path.Combine(path, "workspaces", $"{id:D}.bjworkspace");
+                var config = JsonSerializer.Serialize(run.Config);
+                var json = $$"""{"SchemaVersion":1,"Id":"{{id:D}}","Seed":99,"Shoes":2,"Queue":[{{config}},{{config}}],"SummaryMetrics":[0],"ChartMetric":1,"ActivePlayer":2{{metadata}}}""";
+                File.WriteAllText(file, json);
+                var legacy = workspaces.Open(id);
+                Check(legacy.SchemaVersion == 2 && legacy.Queue.Count == 2 &&
+                    legacy.Queue[0] is { Name: "Scenario 1", Seed: 99, FirstStream: null } &&
+                    legacy.Queue[0].Target == new SimulationTarget(SimulationTargetKind.Shoes, 2) &&
+                    legacy.Queue[1].Seed == (metadata.Contains("Named") ? 9UL : 99UL) &&
+                    legacy.Queue[0].Id == workspaces.Open(id).Queue[0].Id && File.ReadAllText(file) == json,
+                    "legacy queue defaults, stable identities and read-only migration");
+                if (metadata.Length == 0)
+                {
+                    var migrated = await Task.WhenAll(legacy.Queue.Select(entry =>
+                        SetupRun.Start(repository, entry, Options, legacy.Queue).Completion));
+                    var entries = await Task.WhenAll(migrated.Select(item => repository.OpenAsync(item.RunId!.Value)));
+                    Check(!Streams(entries[0]).Intersect(Streams(entries[1])).Any(),
+                        "legacy entries receive disjoint streams when started");
+                }
+            }
+
+            var queued = await SetupRun.AppendToQueueAsync(repository, new(), setup, library, 99, "Knock-Out");
+            var entry = queued.Queue.Single();
+            Check(entry.Config.Players.SequenceEqual(run.Config.Players) &&
+                !entry.Config.Players.SequenceEqual(SetupResolver.Resolve(setup, edited).Config!.Players),
+                "queued inputs are frozen");
+            var stored = workspaces.Open(workspaces.Save(queued).Id).Queue.Single();
+            Check(stored.Id == entry.Id && stored.FirstStream == entry.FirstStream &&
+                stored.Config.Players.SequenceEqual(entry.Config.Players) &&
+                SetupRun.RemoveFromQueue(queued, 0).Queue.IsEmpty, "queue round trip and removal");
+            var direct99 = await SetupRun.Start(repository, setup, library, 99, Options, queued.Queue).Completion;
+            var queued99 = await SetupRun.Start(repository, stored, Options).Completion;
+            var queuedSaved = await repository.OpenAsync(queued99.RunId!.Value);
+            var directSaved = await repository.OpenAsync(direct99.RunId!.Value);
+            Check(!Streams(directSaved).Intersect(Streams(queuedSaved)).Any(), "direct start avoids the queue reservation");
+            var directJob = Guid.NewGuid();
+            var explicitDirect = await repository.RunAndSaveAsync(new("explicit", run.Config, 99,
+                entry.FirstStream!.Value, entry.Target), Options, directJob);
+            CheckReplay(queuedSaved, await repository.OpenAsync(explicitDirect!.Run.RunId),
+                "queued and direct scenarios agree with identical replay inputs");
 
             var ramp = SetupRun.DefaultOutlookRamp(run, player.PlayerId);
             Check(ramp is { Signal: CountKey.Running, Rounding: CountRounding.Floor } &&
@@ -94,29 +166,49 @@ internal static class SetupRunChecks
                     "rounded ramps keep the wager schedule and uncounted ramps are flat");
             }
 
-            var repeat = await SetupRun.Start(repository, setup, library, 42, Options).Completion;
-            var repeated = await repository.OpenAsync(repeat.RunId!.Value);
-            Check(saved.Summary.Replay.Select(batch => batch.Identity).SequenceEqual(
-                    repeated.Summary.Replay.Select(batch => batch.Identity)) &&
-                Pricing.Compare(saved, player.PlayerId, ramp, repeated, repeated.Summary.Run.Players[0].PlayerId, ramp)
-                    .Relationship != SampleRelationship.Independent, "rerunning a seed reuses its stream prefix");
+            var fresh = await SetupRun.Start(repository, setup, library, 42, Options).Completion;
+            var independent = await repository.OpenAsync(fresh.RunId!.Value);
+            var compared = Pricing.Compare(saved, player.PlayerId, ramp, independent,
+                independent.Summary.Run.Players[0].PlayerId, ramp);
+            var pooled = await CombinedSample.OpenAsync(repository, run.RunId, [independent.Summary.Run.RunId]);
+            Check(!Streams(saved).Intersect(Streams(independent)).Any() &&
+                JsonSerializer.Serialize(saved.Data) != JsonSerializer.Serialize(independent.Data) &&
+                pooled.Summary.Run.Shoes == 4 && compared.Relationship == SampleRelationship.Independent &&
+                compared.StandardError.HasValue, "same seed has independent cards and uncertainty, and can be pooled");
+            var rejected = await SetupRun.Repeat(repository, pooled.Summary, Options).Completion;
+            Check(rejected.Error is NotSupportedException, "pooled replay is explicitly rejected");
+            await CheckRepeat(repository, saved);
+            var roundTarget = setup with { Target = new(SimulationTargetKind.MinimumDealerRounds, 3) };
+            var roundsRun = await SetupRun.Start(repository, roundTarget, library, 42,
+                Options with { ShoesPerBatch = 2 }).Completion;
+            var roundsSaved = await repository.OpenAsync(roundsRun.RunId!.Value);
+            Check(roundsSaved.Summary.Run.Shoes == 4, "round target overshoots in whole batches");
+            await CheckRepeat(repository, roundsSaved);
 
             var longSetup = setup with { Target = new(SimulationTargetKind.Shoes, 1_000_000) };
             var early = await StopAfterProgress(repository, longSetup, library);
-            Check(early is { Status: SimulationStatus.SavedEarly, RunId: not null } &&
-                (await repository.OpenAsync(early.RunId.Value)).Summary.Run.Reason == "SavedEarly",
+            Check(early is { Status: SimulationStatus.SavedEarly, RunId: not null },
                 $"stop and save publishes the accepted prefix: {early.Status} {early.Error}");
+            var earlySaved = await repository.OpenAsync(early.RunId!.Value);
+            Check(earlySaved.Summary.Run.Reason == "SavedEarly" && earlySaved.Summary.Run.Shoes < longSetup.Target.Count,
+                "saved early retains actual shoes");
+            await CheckRepeat(repository, earlySaved);
+            int savedCount = (await repository.FindAsync()).Count;
             var spillSetup = longSetup with { Game = longSetup.Game with { FixedRounds = 0 },
                 Players = [longSetup.Players[0] with { Record = CollectionFlags.Distribution }] };
             var discarded = await StopAfterProgress(repository, spillSetup, library, path);
             Check(discarded is { Status: SimulationStatus.Discarded, RunId: null } &&
-                (await repository.FindAsync()).Count == 3 && !Directory.EnumerateFiles(path, "*.tmp").Any(),
+                (await repository.FindAsync()).Count == savedCount && !Directory.EnumerateFiles(path, "*.tmp").Any(),
                 "discard publishes nothing and cleans staging");
 
-            var exhausted = setup with { Game = setup.Game with { Decks = 1, Burns = 47, Cut = 0 } };
+            var exhausted = setup with
+            {
+                Game = setup.Game with { Decks = 1, Burns = 47, Cut = 0 },
+                Target = new(SimulationTargetKind.Shoes, 128)
+            };
             var failure = await SetupRun.Start(repository, exhausted, library, 42, Options).Completion;
             Check(failure is { Status: SimulationStatus.Failed, RunId: null,
-                Error.InnerException: NativeSimulationException { Status: 4 } }, "native exhaustion surfaces");
+                Error.InnerException: NativeSimulationException { Status: 4 } }, $"native exhaustion surfaces: {failure.Status} {failure.Error}");
 
             var sized = await SetupRun.Start(repository, setup with { Target = new(SimulationTargetKind.MinimumDealerRounds, 3_000_000) },
                 library, 42, new()).Completion;
@@ -132,10 +224,107 @@ internal static class SetupRunChecks
             await foreach (var update in failedSave.ReadUpdatesAsync())
                 reportedFailure |= update.Terminal == failedResult;
             Check(reportedFailure, "the terminal update includes the publication failure");
+
+            await CheckReservations(path, repository, setup, library, run.Config);
+            await CheckFilteredPricing(repository, setup, library);
         }
         finally { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
         Console.WriteLine($"Setup run, queue, matching and Outlook checks passed in {elapsed.Elapsed.TotalSeconds:F2} s.");
     }
+
+    private static IEnumerable<ulong> Streams(SavedRun run) => run.Summary.Replay.Select(batch => batch.Identity.Stream);
+
+    private static void CheckReplay(SavedRun expected, SavedRun actual, string description)
+        => Check(expected.Summary.Replay.Select(batch => batch.Identity)
+            .SequenceEqual(actual.Summary.Replay.Select(batch => batch.Identity)) &&
+            JsonSerializer.Serialize(expected.Data) == JsonSerializer.Serialize(actual.Data), description);
+
+    private static async Task CheckRepeat(RunRepository repository, SavedRun saved)
+    {
+        var repeat = await SetupRun.Repeat(repository, saved.Summary,
+            Options with { WorkerCount = 3, ShoesPerBatch = 7 }).Completion;
+        Check(repeat is { Status: SimulationStatus.Completed, RunId: not null }, $"repeat publishes: {repeat.Error}");
+        CheckReplay(saved, await repository.OpenAsync(repeat.RunId!.Value), "repeat preserves all batches and data");
+    }
+
+    private static async Task CheckReservations(string path, RunRepository repository, GameSetup setup,
+        SetupLibrary library, SimulationConfig config)
+    {
+        var importSource = new RunRepository(Path.Combine(path, "source"));
+        const ulong high = (1UL << 63) - (1UL << 32);
+        foreach (var stream in new[] { 0UL, high })
+        {
+            var source = await importSource.RunAndSaveAsync(new("import", config, 700, stream, setup.Target),
+                Options, Guid.NewGuid());
+            var archive = (await importSource.FindAsync(new(RunId: source!.Run.RunId))).Single();
+            await repository.ImportAsync(archive.ArchivePath);
+            var occupied = new SetupQueueEntry(Guid.NewGuid(), "Occupied", config, 99, stream, setup.Target);
+            var blocked = await SetupRun.Start(repository, occupied, Options).Completion;
+            Check(blocked.Error is InvalidOperationException, "saved streams block queue reservations regardless of seed");
+        }
+
+        const ulong block = 1UL << 32;
+        var next = await SetupRun.AppendToQueueAsync(repository, new(), setup, library, 99, "Probe");
+        var reserved = next.Queue.Single();
+        ulong cursor = reserved.FirstStream!.Value + block;
+        var imported = await importSource.RunAndSaveAsync(new("import-at-cursor", config, 701, cursor,
+            setup.Target), Options, Guid.NewGuid());
+        var cursorArchive = (await importSource.FindAsync(new(RunId: imported!.Run.RunId))).Single();
+        await repository.ImportAsync(cursorArchive.ArchivePath);
+        // A previously saved workspace can reserve a block beyond the allocator's current cursor.
+        var future = new SetupQueueEntry(Guid.NewGuid(), "Future", config, 99, cursor + block, setup.Target);
+        var runs = await Task.WhenAll(Enumerable.Range(0, 4).Select(seed =>
+            SetupRun.Start(repository, setup, library, (ulong)seed, Options, [future]).Completion));
+        Check(runs.All(run => run.Status == SimulationStatus.Completed), "concurrent starts complete");
+        var saved = await Task.WhenAll(runs.Select(run => repository.OpenAsync(run.RunId!.Value)));
+        var streams = saved.SelectMany(Streams).ToArray();
+        Check(streams.Distinct().Count() == streams.Length && !streams.Contains(cursor) &&
+            !streams.Contains(cursor + 1) && streams.All(stream =>
+            stream < future.FirstStream || stream >= future.FirstStream + block),
+            "concurrent starts do not overlap each other or persisted queue reservations");
+
+        var unreadable = Path.Combine(path, "catalog-blocked");
+        File.WriteAllText(unreadable, "");
+        var failed = await SetupRun.Start(new RunRepository(unreadable), setup, library, 42, Options).Completion;
+        Check(failed is { Status: SimulationStatus.Failed, Error: IOException }, "an unreadable catalog blocks allocation");
+    }
+
+    private static async Task CheckFilteredPricing(RunRepository repository, GameSetup setup, SetupLibrary library)
+    {
+        var second = setup.Players[0] with { Id = Guid.NewGuid(), Name = "Second player" };
+        var twoPlayers = setup with
+        {
+            Players = [setup.Players[0], second],
+            Seats = [setup.Seats[0], new(2, second.Id)],
+            Target = new(SimulationTargetKind.Shoes, 32)
+        };
+        var result = await SetupRun.Start(repository, twoPlayers, library, 42, Options).Completion;
+        Check(result is { Status: SimulationStatus.Completed, RunId: not null }, $"two recorded players publish: {result.Error}");
+        var id = result.RunId!.Value;
+        var full = await repository.OpenAsync(id);
+        var catalog = (await repository.FindAsync(new RunQuery(RunId: id))).Single();
+        Check(catalog.Summary.Run.Players.Length == 2, "catalog lists both recorded players");
+        foreach (var player in catalog.Summary.Run.Players)
+        {
+            var filtered = await repository.OpenAsync(id, player.PlayerId);
+            Check(filtered.Data.Length > 0 && filtered.Data.All(entry => entry.Data.Coverage.Player == player.Coverage.Player),
+                "filtered open materializes only the selected player");
+            var ramp = SetupRun.DefaultOutlookRamp(full.Summary.Run, player.PlayerId);
+            var expected = Pricing.Evaluate(full, player.PlayerId, ramp);
+            var actual = Pricing.Evaluate(filtered, player.PlayerId, ramp);
+            Check(expected.UnavailableReason == null && expected.StandardError.HasValue &&
+                SameMetrics(expected, actual) && expected.Counts.Count == actual.Counts.Count &&
+                expected.Counts.Zip(actual.Counts).All(pair =>
+                    pair.First with { Metrics = pair.Second.Metrics } == pair.Second &&
+                    SameMetrics(pair.First.Metrics, pair.Second.Metrics)),
+                $"filtered pricing and uncertainty match exactly for configured player {player.Coverage.Player}");
+        }
+    }
+
+    private static bool SameMetrics(PriceResult expected, PriceResult actual)
+        => expected with { Counts = actual.Counts, Histogram = actual.Histogram } == actual &&
+            (expected.Histogram == null ? actual.Histogram == null :
+                actual.Histogram != null && expected.Histogram.SequenceEqual(actual.Histogram));
 
     private static async Task<SetupRunResult> StopAfterProgress(RunRepository repository, GameSetup setup,
         SetupLibrary library, string? spillDirectory = null)

@@ -30,7 +30,7 @@ public partial class MainWindow : Window
     private static readonly IBrush Positive = Brush.Parse("#087D72");
     private static readonly IBrush Negative = Brush.Parse("#AA4739");
 
-    public MainWindow() : this(new Blackjack.Analysis.PrototypeAnalysis()) { }
+    public MainWindow() : this(new Blackjack.Prototype.PrototypeAnalysis()) { }
 
     public MainWindow(IPrototypeAnalysis analysis)
     {

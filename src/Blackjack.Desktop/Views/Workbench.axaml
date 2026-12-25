@@ -1,17 +1,22 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- x:Class="Blackjack.Desktop.Views.Workbench" Title="Blackjack Simulator" Width="1210" Height="830" MinWidth="1010" MinHeight="680"
+ x:Class="Blackjack.Desktop.Views.Workbench" Title="Blackjack Simulator" Width="1210" Height="830" MinWidth="1010" MinHeight="600"
  WindowStartupLocation="CenterScreen" RequestedThemeVariant="Light" Background="#EFF3F8" Foreground="#142E48">
- <Window.Styles>
-  <Style Selector="Button.primary"><Setter Property="Background" Value="#08766C"/><Setter Property="Foreground" Value="White"/></Style>
- </Window.Styles>
- <Grid RowDefinitions="Auto,Auto,*,Auto">
-  <Border Background="#132E49" Padding="19,12"><TextBlock Foreground="White" FontWeight="SemiBold" FontSize="17" Text="♠   Blackjack Simulator"/></Border>
-  <Border Grid.Row="1" Background="White" Padding="19,6"><Grid ColumnDefinitions="*,Auto">
-   <StackPanel Orientation="Horizontal" Spacing="6"><Button x:Name="ShowOutlook" Content="Outlook"/><Button x:Name="ShowGameSetup" Content="Game setup"/></StackPanel>
-   <Button Grid.Column="1" x:Name="OpenResult" Content="Open result"/>
-  </Grid></Border>
-  <Border Grid.Row="2" x:Name="GameSetupHost" IsVisible="False" Background="White" Margin="14"/>
-  <ContentControl Grid.Row="2" x:Name="OutlookHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-  <Border Grid.Row="3" Background="#E1E9F3" Padding="18,8"><TextBlock x:Name="Notice" TextWrapping="Wrap" Text="Open a saved result to begin."/></Border>
+ <Grid RowDefinitions="46,*,Auto">
+  <Grid Background="#173730" ColumnDefinitions="Auto,*,Auto">
+   <StackPanel Orientation="Horizontal" Spacing="8" Margin="18,0,22,0" VerticalAlignment="Center">
+    <TextBlock Foreground="#A2D9BE" FontFamily="Georgia" FontSize="23" Text="♠" VerticalAlignment="Center"/>
+    <TextBlock Foreground="#F2FAF4" FontWeight="Bold" FontSize="14" Text="Blackjack Simulator" VerticalAlignment="Center"/>
+   </StackPanel>
+   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+    <Button Classes="mast" x:Name="ShowOutlook" Content="Outlook" AutomationProperties.Name="Outlook"/>
+    <Button Classes="mast" x:Name="ShowGameSetup" Content="Game setup" AutomationProperties.Name="Game setup"/>
+   </StackPanel>
+   <Button Grid.Column="2" Classes="mast" Margin="0,0,6,0" x:Name="OpenResult" Content="Open result" AutomationProperties.Name="Open result"/>
+  </Grid>
+  <Border Grid.Row="1" x:Name="GameSetupHost" IsVisible="False" Background="White"/>
+  <ContentControl Grid.Row="1" x:Name="OutlookHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+  <Border Grid.Row="2" IsVisible="{Binding #OutlookHost.IsVisible}" Background="#E1E9F3" Padding="18,8">
+   <TextBlock x:Name="Notice" TextWrapping="Wrap" Text="Open a saved result to begin."/>
+  </Border>
  </Grid>
 </Window>

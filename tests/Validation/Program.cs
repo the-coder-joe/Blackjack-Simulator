@@ -21,10 +21,10 @@ foreach (var (name, config) in variants)
 {
     var bins = new SortedDictionary<int, (ulong N, double Sum)>();
     var groups = new List<(double N, double Sum)>();
-    // Avoid comparing a cut-card game to an off-the-top reference. Bound the
-    // separate fresh-shoe check because it needs a full shuffle per round.
+    // Avoid comparing a cut-card game to an off-the-top reference. The fresh-shoe check always plays enough
+    // rounds to notice an error the size of one rule. Late surrender, the smallest here, is worth about 0.06%.
     bool fresh = config.FixedRounds == 1;
-    ulong rounds = fresh ? Math.Min(target, 5_000_000UL) : target;
+    ulong rounds = fresh ? 100_000_000UL : target;
     var scenario = new SimulationScenario(name, config, seed, 54, new(SimulationTargetKind.MinimumDealerRounds, rounds));
     var result = (await new SimulationRunner().RunAsync([scenario], new(null, config.MaxShoes), (_, batch) => {
         double sum = 0; ulong count = 0;
@@ -51,8 +51,8 @@ foreach (var (name, config) in variants)
         if (bins.Count != 1 || !bins.ContainsKey(0)) throw new InvalidOperationException("Fresh shoe count must be zero.");
         // https://wizardofodds.com/games/blackjack/appendix/15/ (six decks, total dependent)
         double z = Math.Abs(-mean - 0.004062) / se;
-        Console.WriteLine($"Fresh shoe (1024 shoes/group) reference house edge 0.4062%, |difference|/group SE={z:F2}, {(z <= 5 ? "PASS" : "FAIL")}");
-        if (z > 5) Environment.ExitCode = 1;
+        Console.WriteLine($"Fresh shoe (1024 shoes/group) reference house edge 0.4062%, |difference|/group SE={z:F2}, {(z <= 4 ? "PASS" : "FAIL")}");
+        if (z > 4) Environment.ExitCode = 1;
     }
     if (name == variants[0].Name)
     {

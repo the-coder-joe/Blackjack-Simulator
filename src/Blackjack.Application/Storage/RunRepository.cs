@@ -69,6 +69,34 @@ public sealed partial class RunRepository
                     Path.Combine(directory, entry.FileName), entry.State, entry.Specification)).ToArray();
         }, cancellationToken);
 
+    public async Task<CatalogRun?> FindMatchAsync(SetupResolution resolution, Guid? selectedRunId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (resolution.Config is not { } config) return null;
+        var specification = SpecificationId(config, 1, 1, 1, 1, 1, 1, 1, 1);
+        var candidates = await FindAsync(new(SpecificationId: specification), cancellationToken).ConfigureAwait(false);
+        return SetupRun.FindMatch(resolution, candidates, selectedRunId);
+    }
+
+    internal Task<ulong[]> ReadStreamsAsync() => InBackground(() =>
+    {
+        using var db = OpenDatabase();
+        using var command = Command(db, "SELECT summary FROM archives;");
+        using var reader = command.ExecuteReader();
+        var streams = new HashSet<ulong>();
+        while (reader.Read())
+        {
+            var summary = DeserializeSummary(reader.GetString(0));
+            foreach (var batch in summary.Replay)
+            {
+                if (batch.Identity.Stream >= SetupStreams.Limit)
+                    throw new InvalidDataException("A saved stream exceeds the generator limit.");
+                streams.Add(batch.Identity.Stream);
+            }
+        }
+        return streams.ToArray();
+    }, CancellationToken.None);
+
     public Task<SavedRun> OpenAsync(Guid runId, Guid? playerId = null, ulong? statisticalGroupId = null,
         CancellationToken cancellationToken = default)
         => InBackground(() => Open(new(runId, playerId, StatisticalGroupId: statisticalGroupId),
@@ -260,6 +288,7 @@ public sealed partial class RunRepository
         using var writer = AcquireWriter(token);
         using var db = OpenDatabase();
         EnsureSchema(db);
+        UpdateSpecificationIndex(db, token);
         foreach (var path in Directory.EnumerateFiles(directory, StagePrefix + "*.tmp"))
             TryDeleteStage(path);
         RemoveAbandonedCollectionFiles();
@@ -426,18 +455,56 @@ public sealed partial class RunRepository
 
     private static string Id(Guid id) => id.ToString("D");
 
-    internal static string SpecificationId(RunHeader run)
+    internal static string SpecificationId(RunHeader run) => SpecificationId(run.Config, run.SpecVersion,
+        run.RulesVersion, run.TemplateVersion, run.CountVersion, run.StrategyVersion, run.EngineVersion,
+        run.GeneratorVersion, run.ShuffleVersion);
+
+    private static string SpecificationId(SimulationConfig inputs, int SpecVersion, int RulesVersion,
+        int TemplateVersion, int CountVersion, int StrategyVersion, int EngineVersion, int GeneratorVersion,
+        int ShuffleVersion)
     {
-        var config = run.Config with
+        uint numerator = inputs.NaturalNumerator, denominator = inputs.NaturalDenominator;
+        uint divisor = denominator;
+        for (uint remainder = numerator; remainder != 0;)
+            (divisor, remainder) = (remainder, divisor % remainder);
+        var config = inputs with
         {
-            Cut = run.Config.FixedRounds == 0 ? run.Config.Cut : 0,
-            MaxShoes = 0, BudgetBytes = 0, Coverage = []
+            Cut = inputs.FixedRounds == 0 ? inputs.Cut : 0,
+            MaxShoes = 0, BudgetBytes = 0, Coverage = [],
+            NaturalNumerator = divisor == 0 ? numerator : numerator / divisor,
+            NaturalDenominator = divisor == 0 ? denominator : denominator / divisor
         };
         return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            config, run.SpecVersion, run.RulesVersion, run.TemplateVersion, run.CountVersion, run.StrategyVersion,
-            run.EngineVersion, run.GeneratorVersion, run.ShuffleVersion
+            config, SpecVersion, RulesVersion, TemplateVersion, CountVersion, StrategyVersion,
+            EngineVersion, GeneratorVersion, ShuffleVersion
         })));
+    }
+
+    private static void UpdateSpecificationIndex(SqliteConnection db, CancellationToken token)
+    {
+        using var version = Command(db, "PRAGMA user_version;");
+        if ((long)version.ExecuteScalar()! >= 1) return;
+
+        using var tx = db.BeginTransaction();
+        var updates = new List<(string Archive, string Specification)>();
+        using (var read = Command(db, "SELECT archive_id, summary, specification FROM archives;"))
+        {
+            read.Transaction = tx;
+            using var rows = read.ExecuteReader();
+            while (rows.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                var specification = SpecificationId(DeserializeSummary(rows.GetString(1)).Run);
+                if (specification != rows.GetString(2))
+                    updates.Add((rows.GetString(0), specification));
+            }
+        }
+        foreach (var (archive, specification) in updates)
+            Execute(db, tx, "UPDATE archives SET specification = $spec WHERE archive_id = $archive;",
+                ("$spec", specification), ("$archive", archive));
+        Execute(db, tx, "PRAGMA user_version = 1;");
+        tx.Commit();
     }
 
     private sealed record Entry(RunSummary Summary, string FileName, string ManifestDigest, string Specification);
@@ -528,7 +595,8 @@ public sealed partial class RunRepository
     private static List<IndexEntry> Select(SqliteConnection db, RunQuery query, bool reportPayloadFailures = false,
         Guid? archiveId = null)
     {
-        using var cmd = Command(db, """
+        var specificationFilter = query.SpecificationId == null ? "1" : "a.specification = $spec";
+        using var cmd = Command(db, $$"""
             SELECT a.archive_id, a.run_id, a.file_name, a.manifest_digest, a.logical_hash,
                 CASE WHEN $report = 1 AND a.state IN (0, 1) AND EXISTS (
                     SELECT 1 FROM payload_failures f WHERE f.archive_id = a.archive_id
@@ -540,7 +608,7 @@ public sealed partial class RunRepository
                 AND ($run IS NULL OR $run = a.run_id)
                 AND ($cut IS NULL OR $cut = a.cut)
                 AND ($rounds IS NULL OR $rounds = a.fixed_rounds)
-                AND ($spec IS NULL OR $spec = a.specification)
+                AND {{specificationFilter}}
                 AND ($player IS NULL OR EXISTS (SELECT 1 FROM players p
                     WHERE p.archive_id = a.archive_id AND p.player_id = $player))
                 AND ($group IS NULL OR EXISTS (SELECT 1 FROM groups g
@@ -564,9 +632,12 @@ public sealed partial class RunRepository
     {
         using var command = Command(db, "SELECT summary FROM archives WHERE archive_id = $archive;",
             ("$archive", Id(archiveId)));
-        return command.ExecuteScalar() is string json && JsonSerializer.Deserialize<RunSummary>(json) is { } summary
-            ? summary : throw new InvalidDataException("Missing run catalog metadata.");
+        return DeserializeSummary(command.ExecuteScalar() as string);
     }
+
+    private static RunSummary DeserializeSummary(string? json)
+        => json == null ? throw new InvalidDataException("Missing run catalog metadata.") :
+            JsonSerializer.Deserialize<RunSummary>(json) ?? throw new InvalidDataException("Missing run catalog metadata.");
     private static void SetState(SqliteConnection db, IndexEntry entry, ArchiveState state)
     {
         if (entry.State != state)
