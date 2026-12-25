@@ -109,6 +109,7 @@ internal static class PricingChecks
         CheckLegacy();
         CheckHandLedger();
         CheckArchiveGroups(run, b).GetAwaiter().GetResult();
+        CheckCompactSamples().GetAwaiter().GetResult();
         Console.WriteLine("Exact repricing, coverage, optional metrics and grouped comparisons passed.");
     }
 
@@ -162,6 +163,10 @@ internal static class PricingChecks
             var inputs = new AnalysisInputs(Player, ramp, 100, 10_000, 1, 1_000, .135);
             var expected = await SavedRunAnalysis.EvaluateAsync(run, inputs);
             var actual = await SavedRunAnalysis.EvaluateAsync(reopened, summary.Run.RunId, inputs);
+            var sample = await Pricing.CompactSample.LoadAsync(reopened, summary.Run.RunId, Player);
+            var compact = await SavedRunAnalysis.EvaluateAsync(sample, inputs);
+            CheckPriceEquality(expected.Price, compact.Price);
+            Check(compact.Calculators == expected.Calculators, "compact calculator results match");
             Check((actual.Price with { Counts = expected.Price.Counts, Histogram = expected.Price.Histogram }) ==
                 expected.Price, "streamed point estimates and uncertainty match materialized pricing");
             Check(actual.Price.Counts.SequenceEqual(expected.Price.Counts) &&
@@ -175,6 +180,106 @@ internal static class PricingChecks
             if (Directory.Exists(directory))
                 Directory.Delete(directory, recursive: true);
         }
+    }
+
+    private static async Task CheckCompactSamples()
+    {
+        var all = new Coverage(Flags: (CollectionFlags)15, DepthWidth: 2);
+        var varied = Ramp(0.25m, 3.19m);
+        varied.X[23] = 5.09m;
+        var noCount = all with { Signal = CountKey.None };
+        var single = Played(new(1, null, 2), noCount, 0, [(2, 0), (-1, 0)]);
+        var none = Make(noCount, 2, false, ([[single]], [[new(single.Key, 2, 0, 1), new(single.Key, -1, 0, 1)]]));
+        var distribution = noCount with { Flags = CollectionFlags.Distribution };
+        var distributionRow = Played(single.Key, distribution, 0, [(2, 0), (-1, 0)]) with { Extras = null };
+        var distributionOnly = Make(distribution, 2, false, ([[distributionRow]], [none.Data[0].Data.Histogram]));
+        var running = all with { Signal = CountKey.Running, Steps = 2 };
+        var raw = all with { Signal = CountKey.Raw, Steps = 2 };
+        var legacyCoverage = new Coverage();
+        var legacy = Make(legacyCoverage, 1, false,
+            ([[new(new(1, 0, 0), 2, 2, 0, [], null)]], [[]]), "normalizedBinary64",
+            [[0.1, 0, 1.25, 0, 0]]);
+        long wideValue = 1L << 62;
+        // Nine individually representable squares exceed Int128 when depth is collapsed.
+        var wideRows = Enumerable.Range(0, 9).Select(i =>
+            Played(new(1, 0, i * 2), legacyCoverage, 0, [(wideValue + (i == 8 ? 1 : 0), 0)])
+                with { Extras = null }).ToArray();
+        var wide = Make(legacyCoverage, 1, false, ([wideRows], [[]]));
+        wide.Data[0] = wide.Data[0] with { Data = wide.Data[0].Data with { WideMask = 4 } };
+        wide.Summary.Run.Players[0] = wide.Summary.Run.Players[0] with { WideMask = 4 };
+        var uneven = Sample(all);
+        uneven.Summary.Replay[1] = uneven.Summary.Replay[1] with
+        {
+            Identity = uneven.Summary.Replay[1].Identity with { Group = 0 }
+        };
+        SavedRun[] runs = [Sample(all), Sample(all with { HistogramCountWidth = 2 }), Sample(raw, 7),
+            Sample(running, 7), Sample(raw with { Rounding = CountRounding.NearestUp }, 7),
+            Sample(all with { Maximum = 3 }), none, distributionOnly, legacy, wide, uneven];
+
+        string directory = Path.Combine(Path.GetTempPath(), $"blackjack-compact-pricing-{Guid.NewGuid():N}");
+        try
+        {
+            var repository = new RunRepository(directory);
+            foreach (var run in runs)
+            {
+                var summary = await repository.PublishAsync(run);
+                var sample = await Pricing.CompactSample.LoadAsync(repository, summary.Run.RunId, Player);
+                BetRamp[] ramps = [Ramp(0, 0), Ramp(7.02m, 7.02m), Ramp(decimal.MaxValue, 1), varied,
+                    varied with { Signal = CountKey.Running }, varied with { Signal = CountKey.Raw },
+                    Ramp(2.01m, 0) with { Signal = CountKey.None }];
+                foreach (var ramp in ramps)
+                    foreach (double pace in new[] { 0d, 100.125, double.MaxValue })
+                        CheckPriceEquality(Pricing.Evaluate(run, Player, ramp, pace), sample.Evaluate(ramp, pace));
+
+                Check(sample.Evaluate(varied with { Depth = [new(4, varied.X, varied.Y)] })
+                    .UnavailableReason?.Contains("Depth-dependent", StringComparison.Ordinal) == true,
+                    "compact rejects depth-dependent pricing");
+                using var canceled = new CancellationTokenSource();
+                await canceled.CancelAsync();
+                await ExpectAsync<OperationCanceledException>(() =>
+                    Pricing.CompactSample.LoadAsync(repository, summary.Run.RunId, Player, canceled.Token));
+                await ExpectAsync<OperationCanceledException>(() => Task.Run(() =>
+                    sample.Evaluate(varied, cancellationToken: canceled.Token)));
+            }
+
+            var incomplete = Sample(all);
+            await ExpectAsync<InvalidDataException>(() =>
+                repository.PublishAsync(incomplete with { Data = incomplete.Data[..^1] }));
+            var id = runs[0].Summary.Run.RunId;
+            var archive = (await repository.FindAsync(new RunQuery(RunId: id))).Single().ArchivePath;
+            using (var stream = File.OpenWrite(archive))
+                stream.SetLength(stream.Length / 2);
+            await ExpectAsync<InvalidDataException>(() => Pricing.CompactSample.LoadAsync(repository, id, Player));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static void CheckPriceEquality(PriceResult expected, PriceResult actual)
+    {
+        // Record equality covers internal fields and treats matching NaNs as equal.
+        Check(actual with { Counts = expected.Counts, Histogram = expected.Histogram } == expected,
+            "compact point estimates, reasons and grouped errors match");
+        Check(actual.Counts.SequenceEqual(expected.Counts), "compact count cells match");
+        Check(actual.Histogram == null ? expected.Histogram == null :
+            expected.Histogram != null && actual.Histogram.SequenceEqual(expected.Histogram),
+            "compact priced return histogram matches");
+    }
+
+    private static async Task ExpectAsync<T>(Func<Task> action) where T : Exception
+    {
+        try
+        {
+            await action();
+        }
+        catch (T)
+        {
+            return;
+        }
+        throw new InvalidOperationException($"Expected {typeof(T).Name}.");
     }
 
     private static void CheckStatistics(SavedRun run, BetRamp ramp, PriceResult price, double[][] groups)
