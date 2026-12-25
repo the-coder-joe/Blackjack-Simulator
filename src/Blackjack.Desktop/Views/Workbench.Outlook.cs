@@ -174,10 +174,10 @@ public partial class Workbench
         var catalog = (await repo.FindAsync(new RunQuery(RunId: id))).FirstOrDefault()
             ?? throw new KeyNotFoundException($"No saved run matches {id:D} and the requested coverage.");
         if (request != selection) return;
-        var players = catalog.Summary.Run.Players;
-        var player = players.FirstOrDefault(entry => entry.Coverage.Player == configuredPlayer)
-            ?? players.FirstOrDefault()
-            ?? throw new InvalidOperationException("The archive has no recorded player.");
+        // Showing a different player than the one asked for would be worse than an error.
+        var player = catalog.Summary.Run.Players
+            .FirstOrDefault(entry => configuredPlayer == null || entry.Coverage.Player == configuredPlayer)
+            ?? throw new InvalidOperationException("This result has no recorded results for that player.");
         var saved = await OpenMaterializedResult(id, [], player.PlayerId);
         if (request != selection) return;
         outlookRun = saved;
