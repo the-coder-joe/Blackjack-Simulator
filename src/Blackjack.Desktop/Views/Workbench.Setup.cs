@@ -1,5 +1,6 @@
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Automation;
+using Avalonia.Threading;
 using Avalonia.Layout;
 using Blackjack.Desktop.Views.Setup;
 
@@ -29,20 +30,27 @@ public partial class Workbench
             closePending = true;
             try
             {
+                // Let Avalonia finish the cancelled close before a synchronous save can re-enter Close.
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
                 if (setup.Run.Phase == SetupRunPhase.Running)
                 {
                     var choice = await AskCloseRun();
                     if (choice == 0) return;
                     if (choice == 1) setup.StopAndSave(); else setup.CancelAndDiscard();
-                    await setup.RunFinished;
                 }
-                else if (setup.Run.Phase == SetupRunPhase.Stopping) await setup.RunFinished;
+                IsEnabled = false;
+                await setup.RunFinished;
                 await setup.SaveNowAsync();
                 await setup.DisposeAsync();
                 closeReady = true;
                 Close();
             }
-            catch (Exception ex) { Notice.Text = ex.Message; }
+            catch (Exception ex)
+            {
+                IsEnabled = true;
+                SetOutlookVisible(true);
+                Notice.Text = ex.Message;
+            }
             finally { closePending = false; }
         };
     }
@@ -56,10 +64,11 @@ public partial class Workbench
         foreach (var (label, result) in new[] { ("Save partial result", 1), ("Discard", 2), ("Keep running", 0) })
         {
             var button = new Button { Content = label };
+            AutomationProperties.SetName(button, label);
             button.Click += (_, _) => dialog.Close(result);
             buttons.Children.Add(button);
         }
-        panel.Children.Add(buttons); dialog.Content = panel;
+        panel.Children.Add(buttons); dialog.Content = new UserControl { Content = panel, Classes = { "setup" } };
         return await dialog.ShowDialog<int>(this);
     }
 }

@@ -14,7 +14,9 @@ public partial class Workbench : Window
     Task evaluation = Task.CompletedTask;
     Func<Task>? replyGate;
 
-    public Workbench()
+    public Workbench() : this(null) { }
+
+    private Workbench(string? verificationRoot, RunRepository? repository = null)
     {
         InitializeComponent();
         var args = Environment.GetCommandLineArgs();
@@ -22,19 +24,27 @@ public partial class Workbench : Window
         int setupIndex = Array.IndexOf(args, "--verify-setup");
         verify = index >= 0 || setupIndex >= 0;
         if (setupIndex >= 0) index = setupIndex;
-        root = verify ? Path.GetFullPath(args[index + 1]) :
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlackjackSimulator");
+        root = verificationRoot ?? (verify ? Path.GetFullPath(args[index + 1]) :
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlackjackSimulator"));
         Directory.CreateDirectory(root);
-        repo = new(Path.Combine(root, "runs"));
+        repo = repository ?? new(Path.Combine(root, "runs"));
         SetupGame();
         SetupOutlook();
         SetOutlookVisible(true);
-        if (verify) Opened += async (_, _) =>
+        if (verify && verificationRoot == null) Opened += async (_, _) =>
         {
             int code = 0;
             try { if (setupIndex >= 0) await WalkthroughSetup(); else await WalkthroughOutlook(args[index + 2]); }
             catch (Exception ex) { code = 1; File.WriteAllText(Path.Combine(root, "failure.txt"), ex.ToString()); }
-            finally { if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown(code); }
+            finally
+            {
+                setup.CancelAndDiscard();
+                await setup.RunFinished;
+                await setup.DisposeAsync();
+                closeReady = true;
+                if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+                    desktop.Shutdown(code);
+            }
         };
     }
 
