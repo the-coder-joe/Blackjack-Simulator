@@ -48,11 +48,11 @@ After storage reuse the 1,000,002,035-round test took 54.901 s (18.21 million ro
 
 ## Phase 11A — six-deck regression checks
 
-Build native Release first. The argument is the minimum number of dealer rounds per cut-card scenario. Use 1000000 for a quick check or reproduce the recorded run below.
+Build native Release first. The program now runs only the 100-million-round fresh-shoe check. The cut-card variants recorded below were removed on 2026-12-25.
 
 ```powershell
 dotnet build tests/Validation -c Release -m:1
-dotnet tests/Validation/bin/Release/net10.0/Validation.dll 100000000
+dotnet tests/Validation/bin/Release/net10.0/Validation.dll fresh-shoe
 dotnet build tests/Analysis -c Release -m:1
 dotnet tests/Analysis/bin/Release/net10.0/Analysis.dll
 ```
@@ -84,7 +84,7 @@ cmake --build build/native --config Release
 ctest --test-dir build/native -C Release --output-on-failure
 ```
 
-Expect sixteen passes. The [smoke test](tests/native_smoke.c) checks ABI v2 and the [boundary test](tests/abi_test.cpp) compares DLL output against the C++ collector, including each undersized transfer buffer. Five [standalone fixtures](#existing-fixtures) remain independent reference cases. Nine native tests use the C++ engine objects built for the DLL. Rebuild after edits before rerunning CTest.
+Expect ten passes. The [boundary test](tests/abi_test.cpp) compares DLL output against the C++ collector, including each undersized transfer buffer. The other nine tests use the C++ engine objects built for the DLL. Rebuild after edits before rerunning CTest.
 
 ### Managed runner
 
@@ -92,10 +92,10 @@ After the native Release build, use the .NET 10 SDK on Windows x64. The test pro
 
 ```powershell
 dotnet build tests/Runner -c Release -m:1
-dotnet tests/Runner/bin/Release/net10.0/Runner.dll --benchmark
+dotnet tests/Runner/bin/Release/net10.0/Runner.dll
 ```
 
-Omit `--benchmark` for just the checks. The [test driver](tests/Runner/Program.cs) verifies scripted surrender and split/double settlement, signed 128-bit reconstruction, short-buffer replay, invalid inputs, ordered commits under forced out-of-order completion, minimum-round overshoot, per-scenario failure isolation, early stop and cancellation. The one-worker and four-worker replays compare every returned value except retry counts.
+The [test driver](tests/Runner/Program.cs) verifies scripted surrender and split/double settlement, signed 128-bit reconstruction, short-buffer replay, invalid inputs, ordered commits under forced out-of-order completion, minimum-round overshoot, per-scenario failure isolation, early stop and cancellation. The one-worker and four-worker replays compare every returned value except retry counts.
 
 For SIM-03–06, the Release run on an i9-13900H used seed 42, first stream 54 and 2,048 shoes in batches of 16. Both runs completed 89,128 dealer rounds. One worker reached 1.65 million rounds/s and four reached 5.92 million rounds/s. Median time from requesting cancellation at the first commit to returning after draining workers was 0.43 ms and 1.16 ms respectively over five trials. These local measurements include managed batch conversion and omit storage and rendering.
 
@@ -123,20 +123,7 @@ Windows x64 Release, .NET SDK 10.0.400, .NET 10.0.16, VS 2022 MSBuild 17.14.10, 
 
 The native regression retains the first batch and forces the rest to disk. It compares exact rows, joint outcomes, replay, coverage, profit, variance and grouped errors against the same inputs held in memory. It exercises stop-and-save, discard, injected spill I/O failure, sibling isolation and temporary file cleanup. The offline split-frame fixture uses 192-byte chunks and checks all five families, canonical hashes and duplicate keys across frame boundaries. Analysis also checks interleaved groups against materialized results.
 
-Run [the large fixture](tests/Storage/LargeArchive.cs) after the small checks. Use a fresh folder for each size. The first offline invocation included `import`, the second omitted it.
-
-```powershell
-$test = 'tests/Storage/bin/Release/net10.0/Storage.dll'
-foreach ($shoes in 122880,245760) {
-    $store = 'build/phase17-large-' + [guid]::NewGuid().ToString('N')
-    dotnet $test large-save $store build/native/Release/blackjack_native.dll $shoes 256
-    if ($LASTEXITCODE) { throw 'Large save failed' }
-    $extra = @()
-    if ($shoes -eq 122880) { $extra = @('import') }
-    dotnet $test large-offline $store @extra
-    if ($LASTEXITCODE) { throw 'Large offline check failed' }
-}
-```
+The large-file harness was removed on 2026-12-25. These are its recorded results.
 
 Both runs used seed 42, first stream 54, four workers, 256 shoes per batch, one two-spot player and all optional families. The save process replayed the first and last groups independently against the DLL. The offline process rejected simulator DLL loads, checked that refusing a whole-array read left the catalog verified, read a selected group, and repriced the full player with unequal X/Y wagers. Rounds and opportunities matched. The first archive also imported into a fresh verified catalog in 4.476 s.
 
@@ -166,15 +153,11 @@ Disk figures sample file lengths every 100 ms and may miss brief peaks. Working 
 | [round_test](tests/round_test.cpp) | Ordered exposure and action traces, both dealer sequences, surrender, insurance, split and resplit order, doubles, soft 17, exact spot settlement and all four delayed-natural liability policies | GAME-11–13, RULE-07–16, RULE-19, QA-01 |
 | [strategy_test](tests/strategy_test.cpp) | Exact tags, depth conventions, negative ties, conversion segments, side counts, ordered exceptions, pair fallback and legal masks | COUNT-04, COUNT-15, PLAY-03, PLAY-15 |
 | [table_test](tests/table_test.cpp) | Cut and fixed-round stops, burns, first exposure per observer, simultaneous entry and exit, cooldowns, X/Y outcome masks, residual search and storage order | GAME-04, GAME-06, GAME-08, GAME-10–13, SEAT-01–08, SEAT-11 |
-| [replay_test](tests/replay_test.cpp) | Six-deck replay, Hi-Lo reconstructed independently from public reveals, scripted split and double, second spot at +3, collection selection and stream continuity | COUNT-15, PLAY-15, SIM-06, SIM-09, QA-01 |
+| [count_oracle_test](tests/count_oracle_test.cpp) | Six-deck Hi-Lo reconstructed independently from public reveals, before every round and decision, and money by count | COUNT-15, PLAY-15, SIM-06, SIM-09, QA-01 |
 | [exact_test](tests/exact_test.cpp) | Signed limb arithmetic, carry, extrema, width transitions and rejection beyond 128 bits | SIM-02, SIM-08 |
 | [histogram_test](tests/histogram_test.cpp) | Exact signed pairs, page allocation, budget failure, ordered export and reuse against a map | SIM-08–11 |
 | [collection_test](tests/collection_test.cpp) | Mixed 64/128-bit columns, insufficient budgets, failed-batch reset, count tails, fractional keys and unavailable counts | SIM-02, SIM-08–11 |
 | [aggregation_test](tests/aggregation_test.cpp) | Rebuild occupied rows from ledger events, reconcile all activities and optional families, change the +3 wager, compare repeated batches and separate workers | SIM-08–11, BET-08–09, SEAT-11 |
-
-To see the six-deck regression run, use `ctest --test-dir build/native -C Release -R '^replay_test$' -V`. The first shoe uses seed 42, stream 54, S17, DAS, no RSA, late surrender, 3:2, insurance offered and declined, Hi-Lo and a cut at 78 remaining. It finishes 42 dealer rounds with two additional split hands. The first hand is a queen and four against seven. The jack drawn on a hit busts the player. The dealer's hidden five goes straight to discard, leaving the next pre-bet running count at −1. The multiplayer check replays twelve consecutive shoes under different collection settings.
-
-The first-card frequency check uses 13,312 six-deck samples from seed 20250317, stream 221. It checks a broad 144–368 range per face around 256 expected occurrences. It catches gross distribution failures. The independent mixed-radix calculation checks the actual bounded draws and rejection decisions.
 
 ### Optimized benchmarks
 
@@ -221,15 +204,7 @@ Timings include reset and exclude plan compilation. Memory figures cover [collec
 
 Run integrated cases through the production C# adapter and its versioned `LibraryImport` calls. Check sizes, alignment where relevant, field offsets, width metadata, signed value reconstruction from both limbs, capacities and schema validation on each supported target. Compare the same scripted inputs through C++ and C# against independently expected outcomes. Force short buffers, overflows, unsupported versions, failed compile validation and cancellation during calls. Verify ownership, retry identity, deterministic committed rows, absence of duplicate batches and correct plan lifetime. Round-trip narrow and wide moments, legacy precision and sample lineage through storage without calling C++ when reopening saved data. See the [contract register](Data-Contracts.md#simulator-contract-register).
 
-## Existing fixtures
-
-- [Round](tests/round_fixture.cpp), [table](tests/table_fixture.cpp) and [participation](tests/participation_fixture.cpp) use scripted or synthetic inputs for selected engine behavior.
-- [Aggregation](tests/aggregation_fixture.cpp) and [collection](tests/collection_fixture.cpp) compare supplied observations and repriced summaries with direct calculations.
-- [ExactInterop](tests/ExactInterop/README.md) verifies a scalar signed 128-bit limb transfer and managed widening on Windows x64. The production batch buffers, native wide multiplication, archives and other targets still require separate coverage.
-
-These fixtures provide starting evidence for their individual cases. Track production integration, end-to-end determinism and statistical coverage separately as their checks are implemented.
-
-## Outlook reference sample
+## Results reference sample
 
 A historical six-deck saved result used with 128 shoes, seed 42, first stream 0, 78 cards cut off, 5,575 original hands, $10,000 bankroll and 100 original hands/hour. The two rows come from its exported comparison, with 100-hour endpoints independently calculated from the unrounded hourly figures. Run IDs vary. Only the X wager at +3 changes.
 
@@ -251,15 +226,15 @@ dotnet build tests/Analysis -c Release -m:1
 dotnet tests/Analysis/bin/Release/net10.0/Analysis.dll
 ```
 
-The earlier Workbench and Outlook walkthroughs exercised the retired shell; their commands and reported timings do not verify the current UI. Recheck Outlook using the [plan](Outlook-Plan.md), a supported saved archive and the reference values above. Verify empty state, opening a result, wager edits and undo, the projection, stale replies, errors and resize behavior. Measure actual frame presentation separately from control updates.
+The earlier Workbench and Results walkthroughs exercised the retired shell; their commands and reported timings do not verify the current UI. Recheck Results using the [plan](Results-Plan.md), a supported saved archive and the reference values above. Verify empty state, opening a result, wager edits and undo, the projection, stale replies, errors and resize behavior. Measure actual frame presentation separately from control updates.
 
-For the current Outlook walkthrough, provide a compatible `.bjarchive` fixture and a fresh output folder. The historical values above apply only to the matching 128-shoe fixture.
+For the current Results walkthrough, provide a compatible `.bjarchive` fixture and a fresh output folder. The historical values above apply only to the matching 128-shoe fixture.
 
 ```powershell
 $fixture = 'C:\path\to\fixture.bjarchive'
-$outlook = Join-Path 'build' ('outlook-' + [guid]::NewGuid().ToString('N'))
-dotnet src/Blackjack.Desktop/bin/Release/net10.0/Blackjack.Desktop.dll --verify-outlook $outlook $fixture
-Get-Content (Join-Path $outlook 'outlook-walkthrough.txt')
+$results = Join-Path 'build' ('results-' + [guid]::NewGuid().ToString('N'))
+dotnet src/Blackjack.Desktop/bin/Release/net10.0/Blackjack.Desktop.dll --verify-results $results $fixture
+Get-Content (Join-Path $results 'results-walkthrough.txt')
 ```
 
 A successful log ends in `PASS`; a failed run writes `failure.txt`. The walkthrough tests the current shell against the supplied archive.
@@ -316,7 +291,7 @@ No case failed at the current `20 + 5 * seats` boundary, so retaining it is supp
 
 ### Large SetupRun results (2026-12-24)
 
-Using `GameSetup.Default`, automatic `BatchShoes`, the default Outlook ramp, 18 workers on a 20-logical-processor machine, and a new temporary repository for each run. All runs published. Sizes below are total repository footprints, including catalog files, because the first harness version did not separately report the archive size; they are upper bounds, not exact archive sizes. Times include opening and pricing when successful. On failures they end at the failed whole-run open. Temporary repositories were deleted.
+Using `GameSetup.Default`, automatic `BatchShoes`, the default Results ramp, 18 workers on a 20-logical-processor machine, and a new temporary repository for each run. All runs published. Sizes below are total repository footprints, including catalog files, because the first harness version did not separately report the archive size; they are upper bounds, not exact archive sizes. Times include opening and pricing when successful. On failures they end at the failed whole-run open. Temporary repositories were deleted.
 
 | Recorded players and flags | Target rounds | Groups | Repository bytes | Whole open / pricing | Seconds |
 |---|---:|---:|---:|---|---:|
@@ -338,9 +313,9 @@ These are observed brackets, not general round limits: three-player Standard ope
 Reproduce with `benchmarks/SetupLimits`, built using `-p:NativeDir=<native release directory>`; modes are `fixed [shoes]`, `cut [shoes]`, `custom [shoes]`, and `large <players> <true-for-all-flags> <rounds>`. The harness now reports both archive bytes and total repository bytes.
 
 
-### Large selected-player Outlook loads (2026-12-24/25)
+### Large selected-player Results loads (2026-12-24/25)
 
-Repeated the two previously failing cases and a larger case sequentially on the same 20-logical-processor machine, with `GameSetup.Default`, automatic `BatchShoes`, seed 20261224, 18 workers, and a fresh repository under `build/large-open-validation` for each case. A temporary adaptation of `benchmarks/SetupLimits` retrieved player IDs from the saved catalog and called `Pricing.CompactSample.LoadAsync` for every player, the streaming path used by Outlook. Publish time includes simulation and archive publication; each open time covers the compact load, not UI rendering or pricing. Peak working sets are process working sets sampled every 100 ms; open peaks include the baseline process and may miss short spikes. Disk peaks include temporary repository files and may also miss brief spikes. The harness stopped at 40,000,000,000 repository bytes or 31,916,759,040 bytes of process working set (75% of 42,555,678,720 bytes installed); neither limit was reached. Archives and temporary repositories were deleted after measurement.
+Repeated the two previously failing cases and a larger case sequentially on the same 20-logical-processor machine, with `GameSetup.Default`, automatic `BatchShoes`, seed 20261224, 18 workers, and a fresh repository under `build/large-open-validation` for each case. A temporary adaptation of `benchmarks/SetupLimits` retrieved player IDs from the saved catalog and called `Pricing.CompactSample.LoadAsync` for every player, the streaming path used by Results. Publish time includes simulation and archive publication; each open time covers the compact load, not UI rendering or pricing. Peak working sets are process working sets sampled every 100 ms; open peaks include the baseline process and may miss short spikes. Disk peaks include temporary repository files and may also miss brief spikes. The harness stopped at 40,000,000,000 repository bytes or 31,916,759,040 bytes of process working set (75% of 42,555,678,720 bytes installed); neither limit was reached. Archives and temporary repositories were deleted after measurement.
 
 | Recorded players and flags | Target rounds | Publish seconds | Archive bytes | Publish peak working set bytes | Peak repository bytes | Player open seconds | Player open peak working set bytes |
 |---|---:|---:|---:|---:|---:|---|---|
@@ -350,4 +325,4 @@ Repeated the two previously failing cases and a larger case sequentially on the 
 | 1 all four flags | 500,000,000 | 120.60 | 32,104,868 | 408,297,472 | 444,307,848 | 3.20 | 155,402,240 |
 | 3 all four flags | 1,000,000,000 | 557.36 | 180,379,319 | 1,064,243,200 | 2,674,327,128 | 4.21 / 4.12 / 4.12 | 132,218,880 / 111,058,944 / 109,404,160 |
 
-All selected players opened successfully through the current Outlook loader. The two million-round cases first verified the procedure. These results do not demonstrate that whole-run or selected-player `OpenAsync` materialization now fits its separate budget, nor do they guarantee other configurations will fit.
+All selected players opened successfully through the current Results loader. The two million-round cases first verified the procedure. These results do not demonstrate that whole-run or selected-player `OpenAsync` materialization now fits its separate budget, nor do they guarantee other configurations will fit.

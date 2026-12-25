@@ -4,7 +4,7 @@ The first target is the worked six-deck case in the [requirements](Blackjack-Req
 
 ## Running a native shoe
 
-The native entry point for Phases 2–5 is [TablePlan](src/Blackjack.Native/table.hpp). Construct it once from the resolved table, rules, strategy and counting definitions. Each call to `run` starts a fresh shoe. Keep the same stream across successive shoes of one logical batch. The [replay test](tests/replay_test.cpp) runs this example and independently checks the count before each decision.
+The native entry point for Phases 2–5 is [TablePlan](src/Blackjack.Native/table.hpp). Construct it once from the resolved table, rules, strategy and counting definitions. Each call to `run` starts a fresh shoe. Keep the same stream across successive shoes of one logical batch. The [count oracle](tests/count_oracle_test.cpp) runs this example and independently checks the count before each decision.
 
 ```cpp
 #include "table.hpp"
@@ -139,7 +139,7 @@ Compile the [playing strategy](Playing-Strategy.md) against the resolved rules a
 
 ## Table and hand ownership
 
-The [table model](Table-Model.md) separates player identity and observer state from seat order, original wager slots and split hands. Preserve each player's X and Y spot identities through settlement. See the [scripted fixture](tests/table_fixture.cpp) for deal order and resplit checks.
+The [table model](Table-Model.md) separates player identity and observer state from seat order, original wager slots and split hands. Preserve each player's X and Y spot identities through settlement. See the [round tests](tests/round_test.cpp) for deal order and resplit checks.
 
 ## Inside a round
 

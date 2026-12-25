@@ -7,13 +7,13 @@ namespace Blackjack.Desktop.Views;
 
 public partial class Workbench
 {
-    async Task WalkthroughOutlook(string fixturePath)
+    async Task WalkthroughResults(string fixturePath)
     {
-        string log = Path.Combine(root, "outlook-walkthrough.txt");
+        string log = Path.Combine(root, "results-walkthrough.txt");
         File.WriteAllText(log, "");
         void Check(bool passed, string step)
         {
-            if (!passed) throw new InvalidOperationException($"{step} | {outlook.Status} | {Notice.Text}");
+            if (!passed) throw new InvalidOperationException($"{step} | {results.Status} | {Notice.Text}");
             File.AppendAllText(log, step + Environment.NewLine);
         }
         static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -24,17 +24,17 @@ public partial class Workbench
         });
         static bool CloseTo(double a, double b) => Math.Abs(a - b) < 1e-9 * Math.Max(1, Math.Abs(b));
         var archive = await repo.ImportAsync(Path.GetFullPath(fixturePath));
-        await SelectOutlookRun(archive.Run.RunId);
-        await WaitForOutlook(() => OutlookHost.IsVisible && outlook.Ready);
-        var original = outlook.Display!;
-        Check(outlookRun?.Header.RunId == archive.Run.RunId && original.Header.RunId == archive.Run.RunId &&
+        await SelectResultsRun(archive.Run.RunId);
+        await WaitForResults(() => ResultsHost.IsVisible && results.Ready);
+        var original = results.Display!;
+        Check(resultsRun?.Header.RunId == archive.Run.RunId && original.Header.RunId == archive.Run.RunId &&
             original.Header.Config.Decks == 6 && original.Price.Hands == 5575 && original.Inputs.Ramp.X[23] == 50 &&
             CloseTo(original.Price.Hourly, 53.00448430493273) && CloseTo(original.Price.HourlySd, 325.09422483677014) &&
             archiveReads == 1, "Opened the fixture with the recorded hourly figures");
-        await OutlookStateChecks.VerifyAsync(await repo.OpenAsync(archive.Run.RunId), outlookRun!, original.Inputs);
-        await CapturePage("outlook");
+        await ResultsStateChecks.VerifyAsync(await repo.OpenAsync(archive.Run.RunId), resultsRun!, original.Inputs);
+        await CapturePage("results");
 
-        var field = outlookView.WagerEditor(3);
+        var field = resultsView.WagerEditor(3);
         async Task Edit(TextBox editor, string text, bool wait = true)
         {
             editor.Focus();
@@ -43,13 +43,13 @@ public partial class Workbench
             if (wait) await evaluation;
         }
         await Edit(field, "75");
-        var edited = outlook.Display!;
-        Check(outlook.Ready && edited.Header.RunId == original.Header.RunId && edited.Inputs.Ramp.X[23] == 75 &&
+        var edited = results.Display!;
+        Check(results.Ready && edited.Header.RunId == original.Header.RunId && edited.Inputs.Ramp.X[23] == 75 &&
             CloseTo(edited.Price.Hourly, 52.5560538116592) && CloseTo(edited.Price.HourlySd, 343.8237270661986) &&
             edited.Price.Hourly != original.Price.Hourly, "Changing the wager reprices the result");
-        Click(outlookView.UndoButton);
+        Click(resultsView.UndoButton);
         await evaluation;
-        Check(outlook.Ready && outlook.Display?.Inputs.Ramp.X[23] == 50 && outlook.Display.Price.Hourly == original.Price.Hourly,
+        Check(results.Ready && results.Display?.Inputs.Ramp.X[23] == 50 && results.Display.Price.Hourly == original.Price.Hourly,
             "Undo restores the $50 wager and original figures");
 
         var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -62,7 +62,7 @@ public partial class Workbench
             await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
             replyGate = null;
             await Edit(field, "75");
-            Check(outlook.Display?.Inputs.Ramp.X[23] == 75 && outlook.Ready,
+            Check(results.Display?.Inputs.Ramp.X[23] == 75 && results.Ready,
                 "Newer reply publishes while the older reply waits");
         }
         finally
@@ -71,13 +71,13 @@ public partial class Workbench
             release.TrySetResult();
         }
         await delayed;
-        Check(outlook.Display?.Inputs.Ramp.X[23] == 75 && outlook.Display.Price.Hourly == edited.Price.Hourly,
+        Check(results.Display?.Inputs.Ramp.X[23] == 75 && results.Display.Price.Hourly == edited.Price.Hourly,
             "Older reply cannot overwrite the display");
 
         Check(true, "PASS");
     }
 
-    static async Task WaitForOutlook(Func<bool> condition)
+    static async Task WaitForResults(Func<bool> condition)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         while (!condition()) await Task.Delay(20, timeout.Token);

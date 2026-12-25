@@ -194,6 +194,7 @@ void invalid_inputs() {
     Stream failed(42, 54), original(42, 54);
     rejects<std::runtime_error>([&] { TablePlan(c).run(failed); });
     check(failed.next() == original.next(), "failed shoe advanced the batch stream");
+    c = TableConfig{};
     auto short_script = script({8,6,9,5});
     rejects<std::out_of_range>([&] { TablePlan(c).run(short_script); });
 }

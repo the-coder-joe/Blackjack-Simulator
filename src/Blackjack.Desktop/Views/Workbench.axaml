@@ -8,15 +8,17 @@
     <TextBlock Foreground="#F2FAF4" FontWeight="Bold" FontSize="14" Text="Blackjack Simulator" VerticalAlignment="Center"/>
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-    <Button Classes="mast" x:Name="ShowOutlook" Content="Outlook" AutomationProperties.Name="Outlook"/>
+    <Button Classes="mast" x:Name="ShowResults" Content="Results" AutomationProperties.Name="Results"/>
     <Button Classes="mast" x:Name="ShowGameSetup" Content="Game setup" AutomationProperties.Name="Game setup"/>
    </StackPanel>
-   <Button Grid.Column="2" Classes="mast" Margin="0,0,6,0" x:Name="OpenResult" Content="Open result" AutomationProperties.Name="Open result"/>
+   <Button Grid.Column="2" Classes="mast" Margin="0,0,6,0" x:Name="OpenResult" Content="Open result file" AutomationProperties.Name="Open result file"/>
   </Grid>
   <Border Grid.Row="1" x:Name="GameSetupHost" IsVisible="False" Background="White"/>
-  <ContentControl Grid.Row="1" x:Name="OutlookHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-  <Border Grid.Row="2" IsVisible="{Binding #OutlookHost.IsVisible}" Background="#E1E9F3" Padding="18,8">
-   <TextBlock x:Name="Notice" TextWrapping="Wrap" Text="Open a saved result to begin."/>
-  </Border>
+  <ContentControl Grid.Row="1" x:Name="ResultsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+  <Panel Grid.Row="2" IsVisible="{Binding #ResultsHost.IsVisible}">
+   <Border IsVisible="{Binding #Notice.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Background="#E1E9F3" Padding="18,8">
+    <TextBlock x:Name="Notice" TextWrapping="Wrap" Text="Open a saved result to begin."/>
+   </Border>
+  </Panel>
  </Grid>
 </Window>

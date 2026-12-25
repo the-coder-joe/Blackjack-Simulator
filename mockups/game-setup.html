@@ -186,7 +186,7 @@ progress { width: 100%; height: 12px; accent-color: var(--jade); }
 .frozen li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding: 3px 0; }
 .sim-label { display: inline-block; font-size: 11px; font-weight: 700; color: var(--warn); background: var(--warn-bg); border: 1px dashed #c89d3c; border-radius: 4px; padding: 1px 7px; align-self: flex-start; }
 
-.outlook { flex: 1; overflow: auto; padding: 22px; }
+.results { flex: 1; overflow: auto; padding: 22px; }
 .welcome { max-width: 680px; background: #ecf7ee; border: 1px solid #b7d5c2; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .welcome h1 { font-size: 26px; }
 
@@ -489,7 +489,7 @@ const state = {
   ...data,
   view: "setup", section: "players",
   panel: null, editor: null, problemsOpen: false,
-  run: null, results: [], queue: [], outlook: null,
+  run: null, results: [], queue: [], results: null,
 };
 const mock = window.__mock = { state, runMs: 12000 };
 
@@ -569,7 +569,7 @@ function resolve() {
   const focal = playerById(focalId);
   if (!focal?.record) {
     const first = focal || order()[0];
-    add("error", "Choose a player to analyze and record their results.",
+    add("error", "Choose whose results to show. That player’s results must be recorded.",
       first ? { kind: "player", id: first.id, field: focal ? "record" : "analyze" } : { kind: "seat", pos: 1 });
   }
   if (!amountCount() || amountCount() < 1) add("error", "Enter how much to simulate.", { kind: "run", field: "custom" });
@@ -697,9 +697,9 @@ function render() {
   const focused = document.activeElement;
   const focusKey = focused?.dataset?.focus;
   issues = resolve();
-  patch($("#appnav"), [["outlook", "Outlook"], ["setup", "Game setup"]].map(([view, label]) =>
+  patch($("#appnav"), [["results", "Results"], ["setup", "Game setup"]].map(([view, label]) =>
     `<button type="button" data-act="view" data-arg="${view}" data-focus="nav-${view}" ${state.view === view ? 'aria-current="page"' : ""}>${label}</button>`).join(""));
-  patch($("#main"), state.view === "outlook" ? outlookHTML() : state.editor ? editorHTML() : setupHTML());
+  patch($("#main"), state.view === "results" ? resultsHTML() : state.editor ? editorHTML() : setupHTML());
   patch($("#bar"), barHTML());
   patch($("#problems"), state.problemsOpen ? problemsHTML() : "");
   syncSelects();
@@ -716,11 +716,11 @@ function barHTML() {
   const match = matching();
   const running = state.run?.status === "running";
   const blocked = errors || running || (state.editor && dirty());
-  return `<div class="summary" title="${esc(summary.join(" · "))}"><b>${summary.join(" · ")}</b>${focal ? ` · Analyzing ${esc(focal.name)}` : ""}</div>
+  return `<div class="summary" title="${esc(summary.join(" · "))}"><b>${summary.join(" · ")}</b>${focal ? ` · Results for ${esc(focal.name)}` : ""}</div>
     ${running ? `<button type="button" class="btn quiet" data-act="section" data-arg="run" data-focus="bar-progress">Simulated run <span data-progress-pct>${Math.floor(state.run.frac * 100)}%</span></button>` : ""}
-    ${state.run?.status === "done" ? `<button type="button" class="btn" data-act="open-result" data-arg="${state.run.result}" data-focus="bar-outlook">Run finished · Open in Outlook</button>` : ""}
+    ${state.run?.status === "done" ? `<button type="button" class="btn" data-act="open-result" data-arg="${state.run.result}" data-focus="bar-results">Run finished · View results</button>` : ""}
     <button type="button" class="btn count-btn ${sev}" data-act="problems" data-focus="problems-btn" aria-expanded="${state.problemsOpen}" aria-haspopup="true">${issueCount()}</button>
-    ${match && !errors && state.run?.status !== "done" ? `<button type="button" class="btn" data-act="open-result" data-arg="${match.id}" data-focus="bar-existing">Open existing result</button>` : ""}
+    ${match && !errors && state.run?.status !== "done" ? `<button type="button" class="btn" data-act="open-result" data-arg="${match.id}" data-focus="bar-existing">View saved result</button>` : ""}
     <button type="button" class="btn primary run" data-act="run" data-focus="bar-run" aria-disabled="${!!blocked}" title="${errors ? "Fix the errors first" : running ? "A run is in progress" : blocked ? "Save or cancel your changes first" : "Run this setup"}">Run</button>`;
 }
 const payoutText = () => { const g = state.setup.game; return g.payout === "custom" ? `${g.num ?? "?"}:${g.den ?? "?"}` : g.payout; };
@@ -816,7 +816,7 @@ function seatHTML(pos) {
   const s = settingsOf(p);
   const two = !!seatOf(p.id, 2);
   const analyzed = state.setup.focalId === p.id;
-  const marks = [isModified(p) && "modified", p.record && "recorded", analyzed && "analyzed"].filter(Boolean);
+  const marks = [isModified(p) && "modified", p.record && "recorded", analyzed && "results shown"].filter(Boolean);
   const label = `Seat ${pos}: ${p.name}${two ? `, spot ${seat.slot} of 2` : ""}, ${countName(s)}, ${strategyName(s)}${marks.length ? ", " + marks.join(", ") : ""}`;
   return `<div class="seat ${state.panel?.id === p.id ? "selected" : ""} ${analyzed ? "analyzed" : ""}" ${at} data-key="seat${pos}" data-pos="${pos}" draggable="true" data-drag="seat:${pos}">
     <button type="button" class="seat-main" data-act="open-seat" data-arg="${pos}" data-focus="seat-${pos}" aria-label="${esc(label)}">
@@ -824,7 +824,7 @@ function seatHTML(pos) {
       <span class="who">${esc(p.name)}</span>
       <span class="detail">${esc(countName(s))}</span>
       <span class="detail">${esc(strategyName(s))}</span>
-      <span class="chips">${isModified(p) ? '<span class="chip mod">Modified</span>' : ""}${p.record && !analyzed ? '<span class="chip rec">Recorded</span>' : ""}${analyzed ? '<span class="chip ana">Analyzed</span>' : ""}</span>
+      <span class="chips">${isModified(p) ? '<span class="chip mod">Modified</span>' : ""}${p.record && !analyzed ? '<span class="chip rec">Recorded</span>' : ""}${analyzed ? '<span class="chip ana">Results shown</span>' : ""}</span>
     </button>
     <button type="button" class="btn quiet icon menu-btn" data-act="seat-menu" data-arg="${pos}" data-focus="menu-${pos}" aria-label="Actions for seat ${pos}, ${esc(p.name)}" aria-haspopup="menu">⋯</button>
   </div>`;
@@ -872,7 +872,7 @@ function panelHTML(p) {
           <button type="button" class="btn" data-act="save-player" data-focus="save-player">Save as new player</button>
           <button type="button" class="btn" data-act="reset-player" data-focus="reset-player">Reset</button></div></div>` : ""}
       <div class="row" style="gap:5px">
-        <button type="button" class="btn analyze" data-act="analyze" data-focus="analyze" aria-pressed="${analyzed}">${analyzed ? "✓ Analyzing this player" : "Analyze this player"}</button>
+        <button type="button" class="btn analyze" data-act="analyze" data-focus="analyze" aria-pressed="${analyzed}">${analyzed ? "✓ Showing this player’s results" : "Show this player’s results"}</button>
         <button type="button" class="btn" data-act="duplicate" data-focus="duplicate">Duplicate</button>
         <button type="button" class="btn" data-act="seat-menu" data-arg="${state.panel.pos}" data-focus="panel-move" aria-haspopup="menu">Move ▾</button>
         <button type="button" class="btn danger" data-act="remove" data-focus="remove">Remove</button>
@@ -884,7 +884,7 @@ function panelHTML(p) {
       <div class="field">${select("count", s.countId ?? "", [["", "None"], ...counts().map(c => [c.id, c.name])], "Counting system")}
         <button type="button" class="btn" data-act="edit-count" data-focus="edit-count" ${count ? "" : "disabled"}>Edit</button></div>
       ${counting ? `${checkbox("useDeviations", s.useDeviations, "Use deviations", 'role="switch"')}
-        ${s.useDeviations ? "" : '<p class="note">Plain basic strategy, no insurance. The count still drives entry and, in Outlook, bets.</p>'}` : ""}
+        ${s.useDeviations ? "" : '<p class="note">Plain basic strategy, no insurance. The count still drives entry and, on the Results page, bets.</p>'}` : ""}
       ${staleCountChoices ? '<div class="note error">Count-based spots or entry need a counting system. Choose one above.</div>' : ""}
       ${clearedFor(p) ? `<div class="note warn" role="status">Count-based spot and entry choices were cleared. ${esc(p.name)} now plays every round${second ? " on both spots" : ""}.
         <div><button type="button" class="btn" data-act="undo-none" data-focus="undo-none">Undo</button></div></div>` : ""}
@@ -896,7 +896,7 @@ function panelHTML(p) {
     </section>
     <section aria-label="Hands and entry">
       <h3>Hands and entry</h3>
-      ${radios("spots", spots, [["one", "One spot"], ["two", "Two spots"], ...(counting ? [["count", "Second at a count"]] : [])], "Spots")}
+      ${radios("spots", spots, [["one", "One spot"], ["two", "Two spots"], ...(counting ? [["count", "Add a second spot at this count"]] : [])], "Spots")}
       ${second ? `<div class="inline">
           ${spots === "count" && counting ? `Play it at ${number("secondSpotAt", s.secondSpotAt, "Second spot count")} or higher ·` : ""}
           Second seat ${select("secondSeat", String(second.pos), [...free, second.pos].sort().map(n => [String(n), String(n)]), "Second spot seat")}</div>` : ""}
@@ -910,8 +910,8 @@ function panelHTML(p) {
     <section aria-label="Results to record">
       <h3>Results to record</h3>
       ${radios("record", p.record ? "on" : "off", [["off", "Off"], ["on", "On"]], "Record results")}
-      ${p.record ? `<div>${checkbox("rec-signs", p.record.signs, "Win and loss counts")}<br>${checkbox("rec-actions", p.record.actions, "Action counts")}<br>${checkbox("rec-dist", p.record.dist, "Full distribution")}</div>` : ""}
-      <p class="small">Bets are not set here. Outlook prices them from saved results.</p>
+      ${p.record ? `<div>${checkbox("rec-signs", p.record.signs, "Win and loss counts")}<br>${checkbox("rec-actions", p.record.actions, "How often each play was made")}<br>${checkbox("rec-dist", p.record.dist, "Full range of outcomes")}</div>` : ""}
+      <p class="small">You set bets later, on the Results page.</p>
     </section>
   </aside>`;
 }
@@ -935,9 +935,9 @@ function tableHTML() {
     <div class="cards">
       <section class="card" aria-label="Shoe"><h3>Shoe</h3>
         ${line("Decks", radios("decks", g.decks, DECKS.map(d => [d, d]), "Decks"))}
-        ${line("Shuffle", radios("shuffle", g.shuffle, [["cut", "At a cut"], ["rounds", "After fixed rounds"]], "Shuffle"))}
+        ${line("Shuffle", radios("shuffle", g.shuffle, [["cut", "At the cut card"], ["rounds", "After a number of rounds"]], "Shuffle"))}
         ${g.shuffle === "cut"
-          ? line("Cards left", `${number("cut", g.cut, "Cards left behind the cut")}<span class="small">${cutInfo}</span>`)
+          ? line("Cards behind the cut card", `${number("cut", g.cut, "Cards left behind the cut")}<span class="small">${cutInfo}</span>`)
           : line("Rounds per shoe", number("rounds", g.rounds, "Rounds per shoe"))}
         ${line("Burn cards", number("burns", g.burns, "Burn cards"))}
       </section>
@@ -945,18 +945,18 @@ function tableHTML() {
         ${line("Soft 17", radios("h17", g.h17, [["false", "Stands"], ["true", "Hits"]], "Dealer on soft 17"))}
         ${line("Blackjack pays", `${radios("payout", g.payout, [["3:2", "3:2"], ["6:5", "6:5"], ["1:1", "1:1"], ["custom", "Custom"]], "Blackjack payout")}
           ${g.payout === "custom" ? `${number("num", g.num, "Payout amount")} to ${number("den", g.den, "Per bet")}` : ""}`)}
-        ${line("Insurance", select("insurance", g.insurance, [["offered", "Offered"], ["none", "Not offered"], ["bj", "Blackjack only"]], "Insurance"))}
+        ${line("Insurance", select("insurance", g.insurance, [["offered", "Offered"], ["none", "Not offered"], ["bj", "Only if you have blackjack"]], "Insurance"))}
       </section>
       <section class="card" aria-label="Doubling and splitting"><h3>Doubling and splitting</h3>
-        ${line("Double on", radios("double", g.double, [["any", "Any two cards"], ["limited", "Limited totals"]], "Doubling"))}
-        ${g.double === "limited" ? line("Hard totals", [8, 9, 10, 11].map(t => checkbox("total-" + t, g.doubleTotals.includes(t), t)).join("") + checkbox("doubleSoft", g.doubleSoft, "Soft hands")) : ""}
+        ${line("Double on", radios("double", g.double, [["any", "Any two cards"], ["limited", "Certain totals only"]], "Doubling"))}
+        ${g.double === "limited" ? line("Can double on", [8, 9, 10, 11].map(t => checkbox("total-" + t, g.doubleTotals.includes(t), t)).join("") + checkbox("doubleSoft", g.doubleSoft, "Any soft hand")) : ""}
         ${line("After splitting", checkbox("das", g.das, "Double allowed"))}
         ${line("Split up to", `${number("maxHands", g.maxHands, "Most hands per spot", 'min="1"')}<span class="small">hands</span>`)}
         ${line("Split aces", checkbox("rsa", g.rsa, "Resplit allowed"))}
       </section>
       <section class="card" aria-label="Surrender"><h3>Surrender</h3>
-        ${line("Surrender", select("surrender", lateKind, [["none", "None"], ["late", "Late"], ...(lateKind === "custom" ? [["custom", "Late, some dealer cards"]] : [])], "Surrender"))}
-        ${g.early.length ? '<p class="note">Early surrender is on. It follows a fixed built-in policy.</p>' : ""}
+        ${line("Surrender", select("surrender", lateKind, [["none", "None"], ["late", "Late"], ...(lateKind === "custom" ? [["custom", "Late, against some dealer cards"]] : [])], "Surrender"))}
+        ${g.early.length ? '<p class="note">Early surrender is on. Players use built-in choices for early surrender. You can’t change them yet.</p>' : ""}
       </section>
     </div>
     <details class="card wide" data-key="advanced" id="advanced"><summary data-focus="advanced">Advanced</summary>
@@ -964,7 +964,7 @@ function tableHTML() {
         <div>
           <h3>Surrender by dealer card</h3>
           ${upcardGrid()}
-          <p class="note" style="margin:6px 0">Early surrender uses a fixed built-in policy. The chart cannot change it yet.</p>
+          <p class="note" style="margin:6px 0">Players use built-in choices for early surrender. You can’t change them yet.</p>
           ${checkbox("splitSurrender", g.splitSurrender, "Surrender after a split")}<br>
           ${checkbox("multiSurrender", g.multiSurrender, "Surrender on more than two cards")}
         </div>
@@ -972,8 +972,8 @@ function tableHTML() {
           <h3>Splitting and dealing</h3>
           ${checkbox("hitSplitAces", g.hitSplitAces, "Hit split aces")}<br>
           ${checkbox("unlikeTens", g.unlikeTens, "Split unlike tens, such as K–Q")}<br>
-          ${checkbox("delayed", g.delayed, "Dealer takes the second card late")}
-          ${g.delayed ? `<div style="margin-top:6px" class="row"><span class="small">Lost to a dealer blackjack</span>${select("liability", g.liability,
+          ${checkbox("delayed", g.delayed, "Dealer has no hole card until players finish")}
+          ${g.delayed ? `<div style="margin-top:6px" class="row"><span class="small">If the dealer has blackjack, you lose</span>${select("liability", g.liability,
               [["all", "All bets"], ["original", "Original bet only"], ["busted", "Original and busted split bets"], ["plusone", "Busted bets plus one"]], "Bets lost to a dealer blackjack")}</div>
             <p class="note warn" style="margin-top:6px">The built-in chart assumes the dealer checks for blackjack first.</p>` : ""}
         </div>
@@ -995,12 +995,12 @@ function runHTML() {
       <h3>Running</h3><progress max="1" value="${run.frac}" aria-label="Simulated run progress"></progress>
       <p class="small" data-progress-text>${progressText(run)}</p>
       <div class="row"><button type="button" class="btn" data-act="stop" data-focus="stop">Stop and save</button>
-      <button type="button" class="btn danger" data-act="cancel-run" data-focus="cancel-run">Cancel and discard</button></div>
-      <p class="small">You can keep editing. This run uses the inputs it started with.</p></section>`;
+      <button type="button" class="btn danger" data-act="cancel-run" data-focus="cancel-run">Stop and discard</button></div>
+      <p class="small">You can keep editing. Changes won’t affect this run.</p></section>`;
   else if (run) status = `<section class="card" aria-label="Last run"><span class="sim-label">Mockup: no simulation was run</span>
       <h3>${{ done: "Run finished", saved: "Stopped and saved", discarded: "Cancelled and discarded" }[run.status]}</h3>
       <p class="small">${run.status === "discarded" ? "Nothing was saved." : `${amountText(run.done, run.unit)} saved.`}</p>
-      ${run.status === "discarded" ? "" : `<div><button type="button" class="btn primary" data-act="open-result" data-arg="${run.result}" data-focus="open-outlook">Open in Outlook</button></div>`}</section>`;
+      ${run.status === "discarded" ? "" : `<div><button type="button" class="btn primary" data-act="open-result" data-arg="${run.result}" data-focus="open-results">View results</button></div>`}</section>`;
   return `<div class="page-head"><h1>Run</h1><p>How much to simulate.</p></div>
   <div class="scroll"><div class="run-grid">
     <div>
@@ -1010,13 +1010,13 @@ function runHTML() {
           ${select("unit", t.unit, [["rounds", "rounds"], ["shoes", "shoes"]], "Unit")}</div>` : '<p class="small">Rounds dealt.</p>'}
       </section>
       <details class="card" data-key="run-advanced"><summary data-focus="run-advanced">Advanced</summary>
-        ${line("Seed", number("seed", t.seed, "Seed", 'style="width:130px" min="0"'))}
-        ${line("Workers", `${number("workers", t.workers, "Worker count, blank for automatic", 'placeholder="auto" min="1"')}<span class="small">blank = automatic</span>`)}
+        ${line("Random seed", number("seed", t.seed, "Seed", 'style="width:130px" min="0"'))}
+        ${line("CPU threads", `${number("workers", t.workers, "Worker count, blank for automatic", 'placeholder="auto" min="1"')}<span class="small">blank = automatic</span>`)}
         ${line("Priority", checkbox("lowPriority", t.lowPriority, "Run at low priority"))}
       </details>
       <div class="row">
         <button type="button" class="btn primary" data-act="run" data-focus="run" aria-disabled="${!!(errors || running)}">Run</button>
-        ${match && !errors ? `<button type="button" class="btn" data-act="open-result" data-arg="${match.id}" data-focus="existing">Open existing result</button>` : ""}
+        ${match && !errors ? `<button type="button" class="btn" data-act="open-result" data-arg="${match.id}" data-focus="existing">View saved result</button>` : ""}
         <button type="button" class="btn" data-act="queue" data-focus="queue" aria-disabled="${!!errors}">Add to queue</button>
       </div>
       ${errors ? `<div class="note error">${plural(errors, "error")} to fix before this can run.
@@ -1029,7 +1029,7 @@ function runHTML() {
         <p class="small">${plural(g.decks, "deck")} · ${g.h17 ? "H17" : "S17"} · ${payoutText()} · ${g.shuffle === "cut" ? `cut ${g.cut} cards left` : `${g.rounds} rounds per shoe`} · ${amountText()}</p>
         <ul class="frozen">${order().map(p => {
           const s = settingsOf(p), a = seatOf(p.id, 1), b = seatOf(p.id, 2);
-          return `<li><span>Seat ${a.pos}${b ? ` + ${b.pos}` : ""} · <b>${esc(p.name)}</b></span><span class="small">${esc(itemLine(s))}${state.setup.focalId === p.id ? " · analyzed" : ""}</span></li>`;
+          return `<li><span>Seat ${a.pos}${b ? ` + ${b.pos}` : ""} · <b>${esc(p.name)}</b></span><span class="small">${esc(itemLine(s))}${state.setup.focalId === p.id ? " · results shown" : ""}</span></li>`;
         }).join("") || "<li>No players</li>"}</ul>
       </section>
       <section class="card" aria-label="Queue"><h3>Queue</h3>
@@ -1042,11 +1042,11 @@ function runHTML() {
 }
 const progressText = run => `${Math.floor(run.frac * 100)}% · ${Math.floor(run.total * run.frac).toLocaleString("en-US")} of ${run.total.toLocaleString("en-US")} ${run.unit}`;
 
-/* ---------- Outlook placeholder ---------- */
-function outlookHTML() {
-  const r = state.results.find(x => x.id === state.outlook);
-  return `<main class="outlook"><div class="welcome">
-    <h1>Outlook</h1>
+/* ---------- Results placeholder ---------- */
+function resultsHTML() {
+  const r = state.results.find(x => x.id === state.results);
+  return `<main class="results"><div class="welcome">
+    <h1>Results</h1>
     ${r ? `<p><b>${esc(r.label)}</b></p><p class="small">${amountText(r.rounds, r.unit)} · analyzed player ${esc(r.player)}</p>
         <span class="sim-label">Mockup: no simulation was run, so there are no figures</span>`
       : "<p>Open a saved result to see expected returns, risk and profit projections.</p>"}
@@ -1490,7 +1490,7 @@ function analyze(id) {
   const p = playerById(id);
   p.record ||= recordOn();
   render();
-  toast(`Analyzing ${p.name}.`);
+  toast(`Showing results for ${p.name}.`);
 }
 function secondSpot(p, pos) {
   state.setup.seats = state.setup.seats.filter(s => !(s.id === p.id && s.slot === 2));
@@ -1529,7 +1529,7 @@ function closePanel() {
 function seatMenu(anchor, pos) {
   const seat = seatAt(pos), p = playerById(seat.id);
   const second = seatOf(p.id, 2), free = emptyPositions();
-  const items = [{ label: "Open player", run: () => openSeat(pos) }, { label: "Analyze this player", run: () => analyze(p.id), disabled: state.setup.focalId === p.id },
+  const items = [{ label: "Open player", run: () => openSeat(pos) }, { label: "Show this player’s results", run: () => analyze(p.id), disabled: state.setup.focalId === p.id },
     { label: "Duplicate", run: () => duplicatePlayer(p.id), disabled: !free.length },
     { head: `Move from seat ${pos}` }];
   range(1, 7).filter(n => n !== pos).forEach(n => {
@@ -1805,7 +1805,7 @@ function finishRun(status) {
   }
   render();
   if (status === "done") toast("Simulated run finished.");
-  else focusOn(status === "saved" ? "open-outlook" : "run");
+  else focusOn(status === "saved" ? "open-results" : "run");
 }
 
 /* Problem navigation */
@@ -1875,11 +1875,11 @@ const commands = {
     const g = state.setup.game;
     state.queue.push({ key: inputKey(), setup: clone(state.setup), label: `${plural(g.decks, "deck")} · ${g.h17 ? "H17" : "S17"} · ${payoutText()} · ${plural(order().length, "player")} · ${amountText()}` });
     render();
-    toast("Added to queue with the current inputs.");
+    toast("Added to queue with the current settings.");
   },
   unqueue(i) { state.queue.splice(+i, 1); render(); focusOn("queue"); },
   "open-result"(id) {
-    state.outlook = id; state.view = "outlook"; state.editor = null; state.problemsOpen = false;
+    state.results = id; state.view = "results"; state.editor = null; state.problemsOpen = false;
     if (state.run && state.run.status !== "running") state.run = null;
     render(); focusOn("back-setup");
   },

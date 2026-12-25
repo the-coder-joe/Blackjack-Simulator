@@ -20,9 +20,9 @@ public partial class Workbench
         CheckSetup(setup.Queue.Count == 2, "Two scenarios queued");
         var waiting = setup.Queue[1].Id;
         ClickSetup(this, "Run queue");
-        await WaitForOutlook(() => setup.Run.Progress?.Shoes > 0);
+        await WaitForResults(() => setup.Run.Progress?.Shoes > 0);
         await CapturePage("queue");
-        ClickSetup(this, "Cancel and discard");
+        ClickSetup(this, "Stop and discard");
         await setup.RunFinished.WaitAsync(TimeSpan.FromSeconds(60));
         CheckSetup(setup.Run.Phase == SetupRunPhase.Discarded && setup.Queue.Single().Id == waiting,
             "Stopping discards the current scenario and leaves the next queued");

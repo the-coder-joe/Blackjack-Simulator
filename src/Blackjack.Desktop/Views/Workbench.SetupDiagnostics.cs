@@ -43,7 +43,7 @@ public partial class Workbench
         {
             Width = width;
             Height = height;
-            await WaitForOutlook(() => Math.Abs(ClientSize.Width - width) < 1 && Math.Abs(ClientSize.Height - height) < 1);
+            await WaitForResults(() => Math.Abs(ClientSize.Width - width) < 1 && Math.Abs(ClientSize.Height - height) < 1);
             UpdateLayout();
             using var bitmap = new RenderTargetBitmap(new PixelSize(width, height));
             bitmap.Render(this);
@@ -63,18 +63,18 @@ public partial class Workbench
         await WalkthroughPlayers();
         Click("Table");
         await CapturePage("table", compact: true);
-        Type("Cards left", "999");
+        Type("Cards behind the cut card", "999");
         CheckSetup(!setup.CanRun && setup.InputError(SetupInput.Cut) != null, "Invalid cut blocks Run");
         Click("Run simulation");
         var problem = setup.Problems[0].Issue.Message;
-        await WaitForOutlook(() => this.GetVisualDescendants().OfType<Button>().Any(b => AutomationProperties.GetName(b) == problem));
+        await WaitForResults(() => this.GetVisualDescendants().OfType<Button>().Any(b => AutomationProperties.GetName(b) == problem));
         CheckSetup(setup.Run.Phase == SetupRunPhase.Idle, "Run opens problems without starting");
         Click(problem);
-        Type("Cards left", "78");
+        Type("Cards behind the cut card", "78");
         Click("Run");
         Click("Advanced run settings");
-        Type("Workers", "1");
-        Type("Seed", "99");
+        Type("CPU threads", "1");
+        Type("Random seed", "99");
         Click("Advanced run settings");
         Click("Amount: Custom");
         Type("Custom amount", "50000");
@@ -97,11 +97,11 @@ public partial class Workbench
         var saved = (await repo.OpenAsync(id)).Summary.Run;
         CheckSetup(!saved.Config.HitSoft17 && setup.Setup.Game.HitSoft17 && saved.Target.Count == 50000,
             "The archive keeps the original rules after a live edit");
-        Click("Open in Outlook");
-        await WaitForOutlook(() => outlook.Ready && OutlookHost.IsVisible);
-        CheckSetup(outlookRun?.Header.RunId == id && outlookInputs?.PlayerId == saved.Players.Single(p => p.Coverage.Player == 1).PlayerId,
-            "Outlook selects the saved archive and second player");
-        await CapturePage("outlook");
+        Click("View results");
+        await WaitForResults(() => results.Ready && ResultsHost.IsVisible);
+        CheckSetup(resultsRun?.Header.RunId == id && resultsInputs?.PlayerId == saved.Players.Single(p => p.Coverage.Player == 1).PlayerId,
+            "Results selects the saved archive and second player");
+        await CapturePage("results");
         Click("Game setup");
         Click("Run");
         Click("Amount: 100 million");
@@ -109,8 +109,8 @@ public partial class Workbench
         {
             var before = (await repo.FindAsync()).Count;
             Click("Run simulation");
-            await WaitForOutlook(() => setup.Run.Progress?.Shoes > 0);
-            Click(save ? "Stop and save" : "Cancel and discard");
+            await WaitForResults(() => setup.Run.Progress?.Shoes > 0);
+            Click(save ? "Stop and save" : "Stop and discard");
             await setup.RunFinished.WaitAsync(TimeSpan.FromSeconds(60));
             var catalog = await repo.FindAsync();
             CheckSetup(save ? setup.Run.Phase == SetupRunPhase.Saved && catalog.Count == before + 1 &&
@@ -127,12 +127,12 @@ public partial class Workbench
         CheckSetup(window.setup.Setup.FocalPlayerId == second.Id && window.setup.Setup.Game.HitSoft17 &&
             window.setup.Text(SetupInput.Seed) == "99", "Reopening restores the setup");
         ClickSetup(window, "Run simulation");
-        await WaitForOutlook(() => window.setup.Run.Progress?.Shoes > 0);
+        await WaitForResults(() => window.setup.Run.Progress?.Shoes > 0);
         var lifetime = (IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current!.ApplicationLifetime!;
         window.Close();
-        await WaitForOutlook(() => lifetime.Windows.Any(w => w.Owner == window));
-        ClickSetup(lifetime.Windows.Single(w => w.Owner == window), "Discard");
-        await WaitForOutlook(() => !window.IsVisible);
+        await WaitForResults(() => lifetime.Windows.Any(w => w.Owner == window));
+        ClickSetup(lifetime.Windows.Single(w => w.Owner == window), "Stop and discard");
+        await WaitForResults(() => !window.IsVisible);
         CheckSetup(window.closeReady && window.setup.RunFinished.IsCompleted && window.setup.Run.Phase == SetupRunPhase.Discarded,
             "Closing waits for discard");
 
@@ -140,7 +140,7 @@ public partial class Workbench
         queued.Show();
         await queued.WalkthroughQueue();
         queued.Close();
-        await WaitForOutlook(() => !queued.IsVisible);
+        await WaitForResults(() => !queued.IsVisible);
         await WalkthroughStrategy();
         await WalkthroughCount();
         CheckSetup(true, "Setup walkthrough passed");

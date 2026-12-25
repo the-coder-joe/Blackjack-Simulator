@@ -55,8 +55,8 @@ input:focus { border-color: var(--jade); }
 .settings label { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .settings input { width: 65px; }
 .settings [data-setting=pace] { width: 48px; }
-.outlook-grid { display: grid; gap: 12px; }
-.outlook-grid { grid-template-columns: minmax(245px, .8fr) minmax(0, 1.8fr); }
+.results-grid { display: grid; gap: 12px; }
+.results-grid { grid-template-columns: minmax(245px, .8fr) minmax(0, 1.8fr); }
 .hero, .projection, .horizontal { padding: 12px 14px; }
 .hero { background: linear-gradient(145deg,#ecf7ee,#f8fbf8 90%); }
 .hero h3 { color: #315548; }
@@ -90,7 +90,7 @@ canvas { display: block; width: 100%; height: 157px; margin-top: 3px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 770px) {
   .intro { grid-template-columns: 1fr; align-items: start; gap: 10px; padding-top: 16px; }
-  .outlook-grid { grid-template-columns: minmax(0,1fr); }
+  .results-grid { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 575px) {
   .rungs { grid-template-columns: repeat(5,minmax(0,1fr)); }
@@ -111,7 +111,7 @@ canvas { display: block; width: 100%; height: 157px; margin-top: 3px; }
   <div class="intro">
     <div>
       <h1>Scenario summary</h1>
-      <p>Selected Outlook design · synthetic example</p>
+      <p>Selected Results design · synthetic example</p>
     </div>
   </div>
   <div class="workspace">
@@ -122,7 +122,7 @@ canvas { display: block; width: 100%; height: 157px; margin-top: 3px; }
       </div>
       <span class="sample">Synthetic example</span>
     </header>
-    <section class="panel" id="outlook" aria-label="Outlook"></section>
+    <section class="panel" id="results" aria-label="Results"></section>
     <footer class="foot">
       <span>Illustrative model · Independent rounds · USD</span>
       <button type="button" class="control" data-action="reset">Reset example</button>
@@ -219,7 +219,7 @@ window.scenario = function (bets, bankroll, pace) {
     ["Win / h","win"], ["Std. dev. / h","sd"], ["Risk of ruin","risk"],
     ["Player edge","edge"], ["Average bet","avg"],
   ];
-  el("#outlook").innerHTML = `<div class="outlook-grid">
+  el("#results").innerHTML = `<div class="results-grid">
     ${hero()}
     <section class="card projection">
       <div class="card-head">
@@ -235,7 +235,7 @@ window.scenario = function (bets, bankroll, pace) {
           `<div><small>${label}</small>${value(key, "strong")}</div>`).join("")}
       </div>
     </section>
-  </div>${compactRamp("outlook")}`;
+  </div>${compactRamp("results")}`;
   const canvas = el("canvas");
   function drawProjection() {
     if (!result) return;

@@ -2,7 +2,7 @@
 
 Game setup is [designed](Game-Setup-Plan.md) and has a [build plan](Game-Setup-Build-Plan.md), but its page is not built. Its navigation opens an empty page.
 
-**Outlook** is the planned view of a saved result. See the [Outlook plan](Outlook-Plan.md).
+**Results** is the planned view of a saved result. See the [Results plan](Results-Plan.md).
 
 For UI scope see [UI notes](UI-Plan.md); simulator requirements are separate in [Blackjack requirements](Blackjack-Requirements.md).
 
@@ -21,9 +21,9 @@ dotnet build BlackjackSimulator.slnx -c Release -m:1
 dotnet src/Blackjack.Desktop/bin/Release/net10.0/Blackjack.Desktop.dll
 ```
 
-## Outlook
+## Results
 
-[Outlook](Outlook-Plan.md) is the planned page for examining saved results. Outlook currently has no save or workspace UI. UI features and controls outside Outlook should not be treated as approved designs.
+[Results](Results-Plan.md) is the planned page for examining saved results. Results currently has no save or workspace UI. UI features and controls outside Results should not be treated as approved designs.
 
 ## Scope
 

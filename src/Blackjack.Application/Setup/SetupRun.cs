@@ -73,7 +73,7 @@ public sealed class SetupRun
     public static WorkspaceSnapshot RemoveFromQueue(WorkspaceSnapshot workspace, int index)
         => workspace with { Queue = workspace.Queue.RemoveAt(index) };
 
-    public static BetRamp DefaultOutlookRamp(RunHeader run, Guid playerId)
+    public static BetRamp DefaultResultsRamp(RunHeader run, Guid playerId)
     {
         var coverage = run.Players.Single(player => player.PlayerId == playerId).Coverage;
         var wagers = Enumerable.Range(-20, 41).Select(count => (decimal)(coverage.Signal == CountKey.None ? 10 :

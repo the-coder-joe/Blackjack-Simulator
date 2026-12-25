@@ -10,7 +10,7 @@ This plan covers the remaining work, in order. The user approved the mockup layo
 |---|---|
 | Setup and saved-item models, chart, resolver, editing operations, single run, matching results, adding to a queue | The Game setup page. The app's Game setup button opens an empty area. |
 | [Full mockup](mockups/game-setup.html) with the Evening table and the older light editors | Felt editors with painting in the full mockup |
-| Outlook opens an archive, including running-count results | Opening a finished run from Game setup |
+| Results opens an archive, including running-count results | Opening a finished run from Game setup |
 
 Gaps in the existing code that the page needs filled:
 
@@ -28,9 +28,9 @@ Agreed on 2026-12-24 after reviewing the application code. Its structure stays a
 
 | Change | Status |
 |---|---|
-| Give every new run its own random streams, and add **Repeat exactly** | Done |
+| Give every new run its own random streams, and add **Rerun with the same cards** | Done |
 | Store each queued scenario as one record and drop unused workspace fields | Done |
-| Reprice Outlook from a compact result | Done |
+| Reprice Results from a compact result | Done |
 | Filter match lookup by game | Done |
 | Run the queue from the application code | Stage 6 |
 
@@ -50,27 +50,27 @@ The first commit holds the project as it stood when this plan was written. Build
 
 ## Stage 2 · Page shell, Table and Run
 
-The first real use: choose rules, run the default player and see the result in Outlook.
+The first real use: choose rules, run the default player and see it on the Results page.
 
 | Piece | Work |
 |---|---|
 | **State** | One view model holds the current setup, library, resolved result and problems. Every change replaces the setup, resolves it again and updates only affected controls. |
 | **Shell** | Section list, bottom bar, problem list and focus on the control that fixes a problem. Players shows a plain summary of the default player until stage 3. |
 | **Table** | Every field in the plan. Keep typed text visible while it is invalid, and block Run. |
-| **Run** | Amount, advanced options, progress, Stop and save, Cancel and discard, Open existing result, Open in Outlook. |
+| **Run** | Amount, advanced options, progress, Stop and save, Stop and discard, View saved result, View results. |
 | **Application** | The three stage 2 [application changes](#application-changes). |
 | **Saving** | Restore the last setup at startup. Save shortly after each change and on closing. Report a file that cannot be read and leave it untouched. |
 
 - **Decision:** the app keeps one current setup. Naming and switching between workspaces comes later.
 - **Decision:** one simulation runs at a time. Closing the window during a run asks whether to save or discard it.
 - Look up matching results in the background and ignore answers for an older setup.
-- Pass the analyzed player's position when opening a result. Otherwise Outlook can show a different recorded player.
+- Pass the analyzed player's position when opening a result. Otherwise Results can show a different recorded player.
 
-**Done when** a run started from the page opens in Outlook with the right player, a changed setup during the run does not affect it, the setup survives a restart, and:
+**Done when** a run started from the page opens in Results with the right player, a changed setup during the run does not affect it, the setup survives a restart, and:
 
-- Two runs of one setup deal different cards, can be combined, and give a comparison with an error estimate. **Repeat exactly** gives an identical result.
+- Two runs of one setup deal different cards, can be combined, and give a comparison with an error estimate. **Rerun with the same cards** gives an identical result.
 - The compact result matches the full calculation, including error estimates. Changing a wager on a 100-million-round result meets the 50 ms target.
-- A one-player, 500-million-round result with every recording option on opens in Outlook.
+- A one-player, 500-million-round result with every recording option on opens in Results.
 - A workspace saved in the earlier format still opens.
 
 ## Stage 3 · Players
@@ -100,13 +100,13 @@ The first real use: choose rules, run the default player and see the result in O
 3. Overlap errors, "no effect" notes and the warning after changing tags or count type. **Decision:** the warning lasts until dismissed or the editor closes, and is not saved.
 4. The strip shows the first-choice play at each count. It follows the resolver's rule for several deviations and starts from the player's current strategy.
 
-**Done when** the strip agrees with the simulator for a square that has a basic change and two deviations, including both sides of each threshold, and Knock-Out runs and opens in Outlook.
+**Done when** the strip agrees with the simulator for a square that has a basic change and two deviations, including both sides of each threshold, and Knock-Out runs and opens in Results.
 
 ## Stage 6 · Queue and remaining limits
 
 1. List, remove and run queued scenarios, using a queue runner in the application code. They run in order, one at a time, and a failure does not stop the rest. Show which one failed.
 2. Done early: the fixed-rounds warning is in place and the cut warning held for 1 to 8 decks and a card-heavy strategy. See [Validation](Validation.md#cards-left-at-the-cut).
-3. Large results: **Done.** The previously failing three Standard players at 1 billion rounds and one player recording everything at 500 million both save and open for every player through Outlook's compact loader. Three players recording everything at 1 billion rounds also save and open. See [validation](Validation.md#large-selected-player-outlook-loads-2026-12-2425) for timings, resource peaks and scope; no warning was needed for these tested cases.
+3. Large results: **Done.** The previously failing three Standard players at 1 billion rounds and one player recording everything at 500 million both save and open for every player through the Results page's compact loader. Three players recording everything at 1 billion rounds also save and open. See [validation](Validation.md#large-selected-player-results-loads-2026-12-2425) for timings, resource peaks and scope; no warning was needed for these tested cases.
 
 **Done when** a queued scenario gives the same result as a direct run with the same seed, streams and batch size, and each new warning has recorded evidence.
 
@@ -127,12 +127,12 @@ Run the full acceptance list, keyboard and screen reader checks, 100% to 200% di
 | `StrategyEditor.cs`, `CountEditor.cs` | Editors built on the grid |
 | `QueueSection.cs`, `SetupViewModel.Queue.cs` | Run queue |
 
-Rules stay in `Blackjack.Application`. The page never repeats a legality check, reach count or resolver rule. Outlook keeps its own state, and only a result ID and player position pass between the pages.
+Rules stay in `Blackjack.Application`. The page never repeats a legality check, reach count or resolver rule. Results keeps its own state, and only a result ID and player position pass between the pages.
 
 ## Testing
 
 - **Rules:** extend the Runner checks for every change to the application code.
-- **Page:** add a `--verify-setup` walkthrough beside the existing `--verify-outlook`. It drives the real window, saves screenshots at both sizes and uses a temporary data folder. Add a step with each stage.
+- **Page:** add a `--verify-setup` walkthrough beside the existing `--verify-results`. It drives the real window, saves one screenshot per main screen and uses a temporary data folder. Keep it to one pass through each main flow, under about 30 s.
 - **Speed:** record the response targets with the chart open during a real run, starting in stage 4. Fix a miss before moving on.
 - **Review:** compare each stage with the mockup and get one independent code review before the user tries it.
 
@@ -155,7 +155,7 @@ OpenAI subagents do the delegated work, so that OpenAI usage runs out before Cla
 
 ## Known limits to show clearly
 
-- Outlook cannot edit wagers for a player with two spots or without a count. The page should say so when that player is chosen for analysis. Extending Outlook is separate work.
+- Results cannot edit wagers for a player with two spots or without a count. The page should say so when that player is chosen for analysis. Extending Results is separate work.
 - Early surrender uses a fixed policy, and the built-in chart assumes the dealer checks for blackjack.
 - The [first-version exclusions](Game-Setup-Plan.md#not-in-the-first-version) still apply.
 
@@ -170,7 +170,7 @@ Also confirmed on 2026-12-24:
 | Workspaces | One current setup, saved automatically |
 | Closing during a run | Ask to save or discard |
 | Queue | Run in order, one at a time, and continue after a failure. Show which one failed |
-| Running again | Deals new cards, even with the same seed. **Repeat exactly** is a separate option |
+| Running again | Deals new cards, even with the same seed. **Rerun with the same cards** is a separate option |
 | Application structure | Keep one application project |
 | Run size | 100 million rounds by default, always adjustable |
 | Backup | A GitHub repository at some point. Ask before creating or pushing it |

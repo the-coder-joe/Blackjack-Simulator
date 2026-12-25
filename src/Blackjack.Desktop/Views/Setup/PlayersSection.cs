@@ -81,13 +81,13 @@ public sealed partial class SetupView
                 var settings = player == null ? null : library.Settings(player);
                 var count = settings?.CountId is Guid id ? library.Count(id)?.Name : "No count";
                 var strategy = settings == null ? null : library.Strategy(settings.StrategyId)?.Name;
-                var row = new Grid { ColumnDefinitions = new("Auto,*,*"), ColumnSpacing = 4 };
+                var row = new Grid { ColumnDefinitions = new("Auto,*,1.6*"), ColumnSpacing = 4 };
                 Add(row, Small($"Seat {string.Join(" + ", group.Select(s => s.Position))} ·"));
                 var name = Small(player?.Name ?? "Unknown");
                 name.FontWeight = FontWeight.Bold;
                 name.Foreground = Foreground;
                 Add(row, name, 1);
-                var detail = Small($"{count ?? "Missing count"} · {strategy ?? "Missing strategy"}{(group.Key == setup.FocalPlayerId ? " · analyzed" : "")}");
+                var detail = Small($"{count ?? "Missing count"} · {strategy ?? "Missing strategy"}{(group.Key == setup.FocalPlayerId ? " · results shown" : "")}");
                 detail.TextAlignment = TextAlignment.Right;
                 Add(row, detail, 2);
                 list.Children.Add(new Border { Child = row, BorderBrush = Line, BorderThickness = new Thickness(0,0,0,1), Padding = new Thickness(0,3) });
@@ -271,7 +271,7 @@ public sealed partial class SetupView
     void Analyze(Guid id)
     {
         model.Update(setup => SetupEditing.Analyze(setup, id));
-        Toast($"Analyzing {Seated(id)!.Name}.");
+        Toast($"Showing results for {Seated(id)!.Name}.");
     }
 
     void SetSpots(Guid id, bool two, int? secondAt = null)
@@ -291,7 +291,7 @@ public sealed partial class SetupView
         var items = new List<MenuEntry>
         {
             new("Open player", () => OpenPanel(position)),
-            new("Analyze this player", model.Setup.FocalPlayerId == id ? null : () => Analyze(id)),
+            new("Show this player's results", model.Setup.FocalPlayerId == id ? null : () => Analyze(id)),
             new("Duplicate", free.Length == 0 ? null : () => DuplicatePlayer(id)),
             new($"Move from seat {position}", Head: true)
         };

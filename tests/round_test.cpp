@@ -330,6 +330,7 @@ void recycled_spots() {
           spot.net_ticks == 0 && spot.liability_ticks == 0, "Push inherits no stale money");
 }
 
+void invalid_inputs() {
     expect_failure<std::invalid_argument>([] {
         CompiledRules rules({.max_hands_per_spot = std::numeric_limits<int>::max(),
                              .natural_num = 1, .natural_den = std::numeric_limits<std::uint32_t>::max()});

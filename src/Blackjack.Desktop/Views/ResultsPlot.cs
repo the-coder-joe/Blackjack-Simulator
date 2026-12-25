@@ -9,10 +9,10 @@ using Blackjack.Application;
 namespace Blackjack.Desktop;
 
 /// <summary>Draws an already calculated series. Layout and resizing only redraw it.</summary>
-public sealed class OutlookPlot : Control
+public sealed class ResultsPlot : Control
 {
     public static readonly StyledProperty<ProjectionSeries?> SeriesProperty =
-        AvaloniaProperty.Register<OutlookPlot, ProjectionSeries?>(nameof(Series));
+        AvaloniaProperty.Register<ResultsPlot, ProjectionSeries?>(nameof(Series));
 
     public ProjectionSeries? Series
     {
@@ -28,7 +28,7 @@ public sealed class OutlookPlot : Control
     private static readonly Pen MeanPen = new(Green, 2);
     private readonly Dictionary<string, TextLayout> _labels = new();
 
-    static OutlookPlot() => AffectsRender<OutlookPlot>(SeriesProperty);
+    static ResultsPlot() => AffectsRender<ResultsPlot>(SeriesProperty);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -38,7 +38,7 @@ public sealed class OutlookPlot : Control
         _labels.Clear();
         var endpoint = Series?.Endpoint;
         AutomationProperties.SetName(this, endpoint is { } p
-            ? $"Profit over {p.Hours:0.##} hours. Expected {p.Expected:C0}. Central 90 percent outcome range {p.Lower:C0} to {p.Upper:C0}."
+            ? $"Profit over {p.Hours:0.##} hours. Expected {p.Expected:C0}. 90 percent of outcomes land between {p.Lower:C0} and {p.Upper:C0}."
             : "Profit projection unavailable");
     }
 
@@ -127,12 +127,12 @@ public sealed class OutlookPlot : Control
 }
 
 /// <summary>Keyboard-accessible equivalent of the plotted points, built when opened.</summary>
-public sealed class OutlookProjectionTable : Expander
+public sealed class ResultsProjectionTable : Expander
 {
     protected override Type StyleKeyOverride => typeof(Expander);
 
     public static readonly StyledProperty<ProjectionSeries?> SeriesProperty =
-        AvaloniaProperty.Register<OutlookProjectionTable, ProjectionSeries?>(nameof(Series));
+        AvaloniaProperty.Register<ResultsProjectionTable, ProjectionSeries?>(nameof(Series));
 
     public ProjectionSeries? Series
     {
@@ -140,9 +140,9 @@ public sealed class OutlookProjectionTable : Expander
         set => SetValue(SeriesProperty, value);
     }
 
-    public OutlookProjectionTable()
+    public ResultsProjectionTable()
     {
-        Header = "Projection data table";
+        Header = "Show as table";
         HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
     }
 

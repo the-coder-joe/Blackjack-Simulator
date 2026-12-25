@@ -58,7 +58,7 @@ Return per-player bucket activities 0–2 for watched and played rounds, 3 for m
 
 ## Checks
 
-[Scripted fixture](tests/participation_fixture.cpp) drives two independent players with supplied integer signals. Three example thresholds are enter at +2, leave at 0 or lower and two spots at +3. A four-round sequence with two watched rounds tests seat order and reentry. Additional checks cover the depth boundary, last entry, denied reentry, mixed outcome masks, forced shuffle, empty tables and overlapping search time. This fixture does not simulate cards or run the managed adapter.
+The [table tests](tests/table_test.cpp) cover entry, reentry, forced shuffles, mixed outcomes and search time.
 
 Before production, run end-to-end tests with real counts, exact threshold ties, a cut during search, inactive observers, a fresh shoe after a forced shuffle and an all-watch invalid configuration. Compare the same scenario with different player storage orders while preserving physical seat order.
 

@@ -34,6 +34,8 @@ Read [Storage](Storage.md#working-memory-and-disk) before changing limits. Repla
 
 ## Reproduction shortcuts
 
+**Do not run tests after every change.** Finish the work, be confident in it, then run the relevant tests once. Reuse one build folder per checkout, because a new one means a full rebuild. Add few new tests. For UI work use the matching switch (`--players-only`, `--strategy-only`, `--count-only`, `--queue-only`) instead of the full `--verify-setup`.
+
 Run from the repository root in x64 PowerShell. Use Visual Studio 2022 C++ tools and .NET 10. Single-node builds avoided intermittent MSBuild failures. Run builds sequentially and wait for exit status.
 
 ```powershell

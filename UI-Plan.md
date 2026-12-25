@@ -1,6 +1,6 @@
 # Desktop UI
 
-[Outlook](Outlook-Plan.md) and [Game setup](Game-Setup-Plan.md) are the planned pages. Game setup has a [mockup](mockups/game-setup.html) that is not fully approved yet. Its [look is chosen](Game-Setup-Plan.md#approved-look). Other page layouts and workflows have not been approved.
+[Results](Results-Plan.md) and [Game setup](Game-Setup-Plan.md) are the planned pages. Game setup has a [mockup](mockups/game-setup.html) that is not fully approved yet. Its [look is chosen](Game-Setup-Plan.md#approved-look). Other page layouts and workflows have not been approved.
 
 ## Responsiveness and live resizing
 
