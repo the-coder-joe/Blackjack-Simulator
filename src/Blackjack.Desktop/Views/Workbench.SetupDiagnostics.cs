@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
+using Blackjack.Application;
 using Blackjack.Desktop.Views.Setup;
 
 namespace Blackjack.Desktop.Views;
