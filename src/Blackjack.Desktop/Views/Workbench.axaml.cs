@@ -24,6 +24,7 @@ public partial class Workbench : Window
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlackjackSimulator");
         Directory.CreateDirectory(root);
         repo = new(Path.Combine(root, "runs"));
+        SetupGame();
         SetupOutlook();
         SetOutlookVisible(true);
         if (verify) Opened += async (_, _) =>
