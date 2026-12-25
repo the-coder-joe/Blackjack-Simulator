@@ -130,10 +130,6 @@
  </Style>
  <Style Selector=".setup TextBox.count"><Setter Property="Width" Value="62"/></Style>
  <Style Selector=".setup ComboBox.wide"><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
- <!-- Focus shows as the green ring only, not a fill in the Windows accent colour. -->
- <Style Selector=".setup Border.panel ComboBox:focus-visible /template/ Border#HighlightBackground">
-  <Setter Property="Background" Value="Transparent"/>
- </Style>
 
  <Style Selector=".setup CheckBox.switch">
   <Setter Property="Template">
