@@ -229,7 +229,7 @@ Run integrated cases through the production C# adapter and its versioned `Librar
 
 These fixtures provide starting evidence for their individual cases. Track production integration, end-to-end determinism and statistical coverage separately as their checks are implemented.
 
-## Outlook reference sample
+## Results reference sample
 
 A historical six-deck saved result used with 128 shoes, seed 42, first stream 0, 78 cards cut off, 5,575 original hands, $10,000 bankroll and 100 original hands/hour. The two rows come from its exported comparison, with 100-hour endpoints independently calculated from the unrounded hourly figures. Run IDs vary. Only the X wager at +3 changes.
 
@@ -251,15 +251,15 @@ dotnet build tests/Analysis -c Release -m:1
 dotnet tests/Analysis/bin/Release/net10.0/Analysis.dll
 ```
 
-The earlier Workbench and Outlook walkthroughs exercised the retired shell; their commands and reported timings do not verify the current UI. Recheck Outlook using the [plan](Outlook-Plan.md), a supported saved archive and the reference values above. Verify empty state, opening a result, wager edits and undo, the projection, stale replies, errors and resize behavior. Measure actual frame presentation separately from control updates.
+The earlier Workbench and Results walkthroughs exercised the retired shell; their commands and reported timings do not verify the current UI. Recheck Results using the [plan](Results-Plan.md), a supported saved archive and the reference values above. Verify empty state, opening a result, wager edits and undo, the projection, stale replies, errors and resize behavior. Measure actual frame presentation separately from control updates.
 
-For the current Outlook walkthrough, provide a compatible `.bjarchive` fixture and a fresh output folder. The historical values above apply only to the matching 128-shoe fixture.
+For the current Results walkthrough, provide a compatible `.bjarchive` fixture and a fresh output folder. The historical values above apply only to the matching 128-shoe fixture.
 
 ```powershell
 $fixture = 'C:\path\to\fixture.bjarchive'
-$outlook = Join-Path 'build' ('outlook-' + [guid]::NewGuid().ToString('N'))
-dotnet src/Blackjack.Desktop/bin/Release/net10.0/Blackjack.Desktop.dll --verify-outlook $outlook $fixture
-Get-Content (Join-Path $outlook 'outlook-walkthrough.txt')
+$results = Join-Path 'build' ('results-' + [guid]::NewGuid().ToString('N'))
+dotnet src/Blackjack.Desktop/bin/Release/net10.0/Blackjack.Desktop.dll --verify-results $results $fixture
+Get-Content (Join-Path $results 'results-walkthrough.txt')
 ```
 
 A successful log ends in `PASS`; a failed run writes `failure.txt`. The walkthrough tests the current shell against the supplied archive.
@@ -316,7 +316,7 @@ No case failed at the current `20 + 5 * seats` boundary, so retaining it is supp
 
 ### Large SetupRun results (2026-12-24)
 
-Using `GameSetup.Default`, automatic `BatchShoes`, the default Outlook ramp, 18 workers on a 20-logical-processor machine, and a new temporary repository for each run. All runs published. Sizes below are total repository footprints, including catalog files, because the first harness version did not separately report the archive size; they are upper bounds, not exact archive sizes. Times include opening and pricing when successful. On failures they end at the failed whole-run open. Temporary repositories were deleted.
+Using `GameSetup.Default`, automatic `BatchShoes`, the default Results ramp, 18 workers on a 20-logical-processor machine, and a new temporary repository for each run. All runs published. Sizes below are total repository footprints, including catalog files, because the first harness version did not separately report the archive size; they are upper bounds, not exact archive sizes. Times include opening and pricing when successful. On failures they end at the failed whole-run open. Temporary repositories were deleted.
 
 | Recorded players and flags | Target rounds | Groups | Repository bytes | Whole open / pricing | Seconds |
 |---|---:|---:|---:|---|---:|
@@ -338,9 +338,9 @@ These are observed brackets, not general round limits: three-player Standard ope
 Reproduce with `benchmarks/SetupLimits`, built using `-p:NativeDir=<native release directory>`; modes are `fixed [shoes]`, `cut [shoes]`, `custom [shoes]`, and `large <players> <true-for-all-flags> <rounds>`. The harness now reports both archive bytes and total repository bytes.
 
 
-### Large selected-player Outlook loads (2026-12-24/25)
+### Large selected-player Results loads (2026-12-24/25)
 
-Repeated the two previously failing cases and a larger case sequentially on the same 20-logical-processor machine, with `GameSetup.Default`, automatic `BatchShoes`, seed 20261224, 18 workers, and a fresh repository under `build/large-open-validation` for each case. A temporary adaptation of `benchmarks/SetupLimits` retrieved player IDs from the saved catalog and called `Pricing.CompactSample.LoadAsync` for every player, the streaming path used by Outlook. Publish time includes simulation and archive publication; each open time covers the compact load, not UI rendering or pricing. Peak working sets are process working sets sampled every 100 ms; open peaks include the baseline process and may miss short spikes. Disk peaks include temporary repository files and may also miss brief spikes. The harness stopped at 40,000,000,000 repository bytes or 31,916,759,040 bytes of process working set (75% of 42,555,678,720 bytes installed); neither limit was reached. Archives and temporary repositories were deleted after measurement.
+Repeated the two previously failing cases and a larger case sequentially on the same 20-logical-processor machine, with `GameSetup.Default`, automatic `BatchShoes`, seed 20261224, 18 workers, and a fresh repository under `build/large-open-validation` for each case. A temporary adaptation of `benchmarks/SetupLimits` retrieved player IDs from the saved catalog and called `Pricing.CompactSample.LoadAsync` for every player, the streaming path used by Results. Publish time includes simulation and archive publication; each open time covers the compact load, not UI rendering or pricing. Peak working sets are process working sets sampled every 100 ms; open peaks include the baseline process and may miss short spikes. Disk peaks include temporary repository files and may also miss brief spikes. The harness stopped at 40,000,000,000 repository bytes or 31,916,759,040 bytes of process working set (75% of 42,555,678,720 bytes installed); neither limit was reached. Archives and temporary repositories were deleted after measurement.
 
 | Recorded players and flags | Target rounds | Publish seconds | Archive bytes | Publish peak working set bytes | Peak repository bytes | Player open seconds | Player open peak working set bytes |
 |---|---:|---:|---:|---:|---:|---|---|
@@ -350,4 +350,4 @@ Repeated the two previously failing cases and a larger case sequentially on the 
 | 1 all four flags | 500,000,000 | 120.60 | 32,104,868 | 408,297,472 | 444,307,848 | 3.20 | 155,402,240 |
 | 3 all four flags | 1,000,000,000 | 557.36 | 180,379,319 | 1,064,243,200 | 2,674,327,128 | 4.21 / 4.12 / 4.12 | 132,218,880 / 111,058,944 / 109,404,160 |
 
-All selected players opened successfully through the current Outlook loader. The two million-round cases first verified the procedure. These results do not demonstrate that whole-run or selected-player `OpenAsync` materialization now fits its separate budget, nor do they guarantee other configurations will fit.
+All selected players opened successfully through the current Results loader. The two million-round cases first verified the procedure. These results do not demonstrate that whole-run or selected-player `OpenAsync` materialization now fits its separate budget, nor do they guarantee other configurations will fit.

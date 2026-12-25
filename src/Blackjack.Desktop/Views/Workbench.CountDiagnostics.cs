@@ -84,7 +84,7 @@ public partial class Workbench
         }
         async Task NameIt(string name, string action)
         {
-            await WaitForOutlook(() => driver.Dialog(this) != null);
+            await WaitForResults(() => driver.Dialog(this) != null);
             await Settle();
             var dialog = driver.Dialog(this)!;
             Send.Text(dialog, name);
@@ -317,7 +317,7 @@ public partial class Workbench
 
             await Open(two);
             await Click("Delete");
-            await WaitForOutlook(() => driver.Dialog(this) != null);
+            await WaitForResults(() => driver.Dialog(this) != null);
             await Settle();
             var dialog = driver.Dialog(this)!;
             var choices = (ComboBox)Named("Replace with", dialog);
@@ -331,7 +331,7 @@ public partial class Workbench
             Check(setup.Library.Count(counting.Id) == null && CountOf(two) == null, "A deleted system can be replaced by none");
             await Open(three);
             await Click("Delete");
-            await WaitForOutlook(() => driver.Dialog(this) != null);
+            await WaitForResults(() => driver.Dialog(this) != null);
             await Settle();
             ((ComboBox)Named("Replace with", driver.Dialog(this)!)).SelectedIndex = 1;
             await Answer("Replace and delete");
@@ -389,11 +389,11 @@ public partial class Workbench
             Check(player.CountTags == "-1,1,1,1,1,1,1,0,0,-1;mode=running" && player.InitialRunningCount == -20,
                 $"with a running count starting at −20 ({player.CountTags}, {player.InitialRunningCount})");
             var reads = archiveReads;
-            await Click("Open in Outlook");
-            await WaitForOutlook(() => archiveReads > reads && outlook.Ready && OutlookHost.IsVisible);
+            await Click("View results");
+            await WaitForResults(() => archiveReads > reads && results.Ready && ResultsHost.IsVisible);
             await Settle();
-            Check(outlookRun?.Header.RunId == id, "and opens in Outlook");
-            driver.Shoot(this, "knockout-outlook");
+            Check(resultsRun?.Header.RunId == id, "and opens in Results");
+            driver.Shoot(this, "knockout-results");
         });
 
         driver.Finish();

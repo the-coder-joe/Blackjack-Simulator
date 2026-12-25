@@ -250,7 +250,7 @@ public sealed partial class SetupView
             readonly Button more = ActionButton("⋯", "Seat actions", "more");
             readonly TextBlock number = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             readonly TextBlock who = Line("who"), count = Line("detail"), strategy = Line("detail");
-            readonly Border modified = Chip("Modified", "mod"), recorded = Chip("Recorded", "rec"), analyzed = Chip("Analyzed", "ana");
+            readonly Border modified = Chip("Modified", "mod"), recorded = Chip("Recorded", "rec"), analyzed = Chip("Results shown", "ana");
             Occupant? shown;
             bool first = true;
 
@@ -324,7 +324,7 @@ public sealed partial class SetupView
                 var marks = new[]
                 {
                     seat?.Modified == true ? "modified" : null, seat?.Recorded == true ? "recorded" : null,
-                    seat?.Analyzed == true ? "analyzed" : null
+                    seat?.Analyzed == true ? "results shown" : null
                 }.Where(mark => mark != null);
                 AutomationProperties.SetName(Main, seat == null ? $"Seat {Position}, empty. Add a player"
                     : string.Join(", ", new[] { $"Seat {Position}: {seat.Name}", seat.Slot == 0 ? null : $"spot {seat.Slot} of 2",

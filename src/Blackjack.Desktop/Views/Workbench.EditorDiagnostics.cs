@@ -223,9 +223,9 @@ public partial class Workbench
             await Closed();
             Check(Dialog(this) == null, "Without changes Back just leaves");
             await Open(two);
-            await Click("Outlook");
+            await Click("Results");
             await Closed();
-            Check(OutlookHost.IsVisible, "Without changes the Outlook tab just leaves");
+            Check(ResultsHost.IsVisible, "Without changes the Results tab just leaves");
             await Click("Game setup");
         });
 
@@ -413,7 +413,7 @@ public partial class Workbench
             Check(setupView.OpenedEditor != null && Dialog(this) == null && !Checked("Paint") && Focused() == cursor,
                 "The first Escape only turns painting off");
             await Key(Avalonia.Input.Key.Escape);
-            await WaitForOutlook(() => Dialog(this) != null);
+            await WaitForResults(() => Dialog(this) != null);
             Shoot(Dialog(this)!, "leave-dialog");
             await Answer("Keep editing");
             Check(setupView.OpenedEditor != null && Editor().HasChanges, "The second asks, and Keep editing stays");
@@ -430,7 +430,7 @@ public partial class Workbench
                 await Click("Play: Stand");
             }
             await Dirty();
-            foreach (var leave in new[] { "Back", "Outlook", "Open result" })
+            foreach (var leave in new[] { "Back", "Results", "Open result file" })
             {
                 await Click(leave);
                 await Answer("Keep editing");
@@ -445,19 +445,19 @@ public partial class Workbench
             await Click(problem);
             await Answer("Discard changes");
             await Closed();
-            Check(Focused() is TextBox box && AutomationProperties.GetName(box) == "Cards left" && StrategyOf(two).Edits.Count == 1,
+            Check(Focused() is TextBox box && AutomationProperties.GetName(box) == "Cards behind the cut card" && StrategyOf(two).Edits.Count == 1,
                 "Discard then goes to the problem and saves nothing");
             await Dirty();
-            await Click("Outlook");
+            await Click("Results");
             await Answer("Discard changes");
             await Closed();
-            Check(OutlookHost.IsVisible, "Discard leaves for Outlook");
+            Check(ResultsHost.IsVisible, "Discard leaves for Results");
             await Click("Game setup");
             await Dirty();
-            await Click("Outlook");
+            await Click("Results");
             await Answer("Save (used by 3 players)");
             await Closed();
-            Check(OutlookHost.IsVisible && Plays(two, HandKind.Hard, 10, 10) == PlayAction.Stand, "Save from the question saves and leaves");
+            Check(ResultsHost.IsVisible && Plays(two, HandKind.Hard, 10, 10) == PlayAction.Stand, "Save from the question saves and leaves");
             await Click("Game setup");
         });
 
@@ -475,7 +475,7 @@ public partial class Workbench
 
             await Open(two);
             await Click("Save as new");
-            await WaitForOutlook(() => Dialog(this) != null);
+            await WaitForResults(() => Dialog(this) != null);
             await Settle();
             Send.Text(Dialog(this)!, "Seat 3 only");
             await Settle();
@@ -516,7 +516,7 @@ public partial class Workbench
             var run = setup.Run.RunId;
             await Open(three);
             await Click("Rename");
-            await WaitForOutlook(() => Dialog(this) != null);
+            await WaitForResults(() => Dialog(this) != null);
             await Settle();
             Send.Text(Dialog(this)!, "Renamed");
             await Answer("Rename");
@@ -528,7 +528,7 @@ public partial class Workbench
 
             await Open(three);
             await Click("Delete");
-            await WaitForOutlook(() => Dialog(this) != null);
+            await WaitForResults(() => Dialog(this) != null);
             await Settle();
             var dialog = Dialog(this)!;
             Check(Says("Seat 5 + 6 · Two-spot counter", dialog) && Says("Saved player · Saved counter", dialog), "Delete lists the users");
@@ -536,7 +536,7 @@ public partial class Workbench
             await Answer("Cancel");
             Check(setup.Library.Strategy(mine.Id) != null, "Cancel keeps the strategy");
             await Click("Delete");
-            await WaitForOutlook(() => Dialog(this) != null);
+            await WaitForResults(() => Dialog(this) != null);
             await Settle();
             // The next choice after Basic strategy.
             await Key(Avalonia.Input.Key.Down, RawInputModifiers.None, Dialog(this)!);
@@ -551,11 +551,11 @@ public partial class Workbench
             Reset();
             await Open(two);
             await Click("Reset all");
-            await WaitForOutlook(() => Dialog(this) != null);
+            await WaitForResults(() => Dialog(this) != null);
             await Settle();
             Shoot(Dialog(this)!, "reset-dialog");
             await Key(Avalonia.Input.Key.Escape, RawInputModifiers.None, Dialog(this)!);
-            await WaitForOutlook(() => Dialog(this) == null);
+            await WaitForResults(() => Dialog(this) == null);
             Check(!Editor().HasChanges, "Reset all asks first and Escape cancels");
             await Click("Reset all");
             await Answer("Reset all");
@@ -567,7 +567,7 @@ public partial class Workbench
             Reset();
             setup.Update(s => s with { Target = new(SimulationTargetKind.MinimumDealerRounds, 1_000_000_000) });
             await Click("Run simulation");
-            await WaitForOutlook(() => setup.Run.Progress?.Shoes > 0);
+            await WaitForResults(() => setup.Run.Progress?.Shoes > 0);
             await Open(one);
             await Click("Paint");
             List<double> updates = [], waits = [], frames = [];
@@ -653,7 +653,7 @@ public partial class Workbench
                 if (run)
                 {
                     window.setup.StartRun();
-                    await WaitForOutlook(() => window.setup.Run.Progress?.Shoes > 0);
+                    await WaitForResults(() => window.setup.Run.Progress?.Shoes > 0);
                 }
                 window.setupView.EditStrategy(player.Id);
                 await Settle();
@@ -673,27 +673,27 @@ public partial class Workbench
             await Close(window);
             Check(Dialogs(window) == 1, "Closing twice asks once");
             await Answer("Keep editing", window);
-            await WaitForOutlook(() => !window.closePending);
+            await WaitForResults(() => !window.closePending);
             Check(window.IsVisible && window.setupView.OpenedEditor is { HasChanges: true } && window.setup.Run.Phase == SetupRunPhase.Running,
                 "Keep editing keeps the window, draft and run");
             await Close(window);
             await Answer("Discard changes", window);
             await Answer("Keep running", window);
-            await WaitForOutlook(() => !window.closePending);
+            await WaitForResults(() => !window.closePending);
             Check(window.IsVisible && window.setupView.OpenedEditor is { HasChanges: true } && window.setup.Run.Phase == SetupRunPhase.Running,
                 "Keep running keeps the draft, whatever was answered for it");
             var runs = (await window.repo.FindAsync()).Count;
             await Close(window);
             await Answer("Save (used by 1 player)", window);
-            await Answer("Save partial result", window);
-            await WaitForOutlook(() => !window.IsVisible);
+            await Answer("Stop and save", window);
+            await WaitForResults(() => !window.IsVisible);
             Check(OnDisk().Strategy(strategy.Id)!.Edits.Count == 1 && (await window.repo.FindAsync()).Count == runs + 1,
                 "Closing saves the chart and the partial result");
 
             window = await Start(run: false);
             await Close(window);
             await Answer("Discard changes", window);
-            await WaitForOutlook(() => !window.IsVisible);
+            await WaitForResults(() => !window.IsVisible);
             Check(OnDisk().Strategy(strategy.Id)!.Edits.IsEmpty, "Discard on closing saves only what was already saved");
         });
 

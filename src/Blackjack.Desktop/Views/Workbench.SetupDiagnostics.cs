@@ -54,7 +54,7 @@ public partial class Workbench
             window.Width = width;
             window.Height = height;
             // Display scaling can round the client size by a fraction.
-            await WaitForOutlook(() => Math.Abs(window.ClientSize.Width - width) < 1 && Math.Abs(window.ClientSize.Height - height) < 1);
+            await WaitForResults(() => Math.Abs(window.ClientSize.Width - width) < 1 && Math.Abs(window.ClientSize.Height - height) < 1);
             await Task.Delay(70);
         }
 
@@ -93,49 +93,49 @@ public partial class Workbench
         Click("Decks: 6");
         Click("Dealer on soft 17: Stands");
         Find<CheckBox>(this, "Double allowed").IsChecked = true;
-        var cut = Type("Cards left", "999");
+        var cut = Type("Cards behind the cut card", "999");
         Check(!setup.CanRun && setup.InputError(SetupInput.Cut) != null, "Invalid cut remains visible and blocks Run");
         await Both("invalid");
         Click("Run simulation");
         var problem = setup.Problems[0].Issue.Message;
-        await WaitForOutlook(() => this.GetVisualDescendants().OfType<Button>().Any(b => AutomationProperties.GetName(b) == problem));
+        await WaitForResults(() => this.GetVisualDescendants().OfType<Button>().Any(b => AutomationProperties.GetName(b) == problem));
         Check(setup.Run.Phase == SetupRunPhase.Idle, "Run opens problems without starting");
         await Both("problems");
         Click(problem);
-        await WaitForOutlook(() => cut.IsFocused);
+        await WaitForResults(() => cut.IsFocused);
         Check(cut.Text == "999", "Problem click focuses the original cut editor");
-        Type("Cards left", "78");
-        Click("Shuffle: After fixed rounds");
+        Type("Cards behind the cut card", "78");
+        Click("Shuffle: After a number of rounds");
         Type("Rounds per shoe", "0");
         Check(!setup.CanRun && setup.Setup.Game.FixedRounds == 1 && Find<TextBox>(this, "Rounds per shoe").IsFocused,
             "Zero rounds stays in the box as an error");
         Type("Rounds per shoe", "7");
-        Click("Shuffle: After fixed rounds");
+        Click("Shuffle: After a number of rounds");
         Check(setup.Setup.Game.FixedRounds == 7, "Clicking the selected choice changes nothing");
-        Click("Shuffle: At a cut");
+        Click("Shuffle: At the cut card");
         var surrender = Find<ComboBox>(this, "Surrender");
         Check(surrender.Items.OfType<ComboBoxItem>().Count(item => item.IsVisible) == 2, "Surrender offers only None and Late");
         var hit = Find<CheckBox>(this, "Resplit allowed");
         Check(hit.IsChecked == false && this.InputHitTest(hit.TranslatePoint(new(7, hit.Bounds.Height / 2), this)!.Value) is Visual mark &&
             (mark == hit || mark.GetVisualAncestors().Contains(hit)), "The middle of an empty check box takes the mouse");
         Click("Blackjack payout: Custom");
-        Check(Find<TextBox>(this, "Payout amount").Text == "3", "Custom payout stays open at preset values");
-        Type("Payout amount", "bad");
-        Type("Per bet", "bad");
+        Check(Find<TextBox>(this, "Blackjack wins").Text == "3", "Custom payout stays open at preset values");
+        Type("Blackjack wins", "bad");
+        Type("For every", "bad");
         Click("Blackjack payout: 3:2");
         Check(setup.CanRun && setup.Text(SetupInput.PayoutNumerator) == "3" && setup.Text(SetupInput.PayoutDenominator) == "2",
             "Same payout preset clears both drafts");
         Click("Advanced table rules");
-        Find<CheckBox>(this, "Dealer takes the second card late").IsChecked = true;
+        Find<CheckBox>(this, "Dealer has no hole card until players finish").IsChecked = true;
         Click("Advanced table rules");
         Click("Run");
         Click("1 problem");
         await Task.Delay(80);
         Click(setup.Problems[0].Issue.Message);
-        await WaitForOutlook(() => Find<CheckBox>(this, "Dealer takes the second card late").IsFocused);
+        await WaitForResults(() => Find<CheckBox>(this, "Dealer has no hole card until players finish").IsFocused);
         Check(true, "Warning opens Table, expands Advanced and focuses the dealer rule");
         await Both("table-advanced");
-        Find<CheckBox>(this, "Dealer takes the second card late").IsChecked = false;
+        Find<CheckBox>(this, "Dealer has no hole card until players finish").IsChecked = false;
         Click("Advanced table rules");
         Click("Run");
         await Both("run");
@@ -145,8 +145,8 @@ public partial class Workbench
         Click("Amount: 100 million");
         Check(setup.CanRun && setup.InputError(SetupInput.Amount) == null, "Same amount preset clears its draft");
         Click("Advanced run settings");
-        Type("Workers", "1");
-        Type("Seed", "99");
+        Type("CPU threads", "1");
+        Type("Random seed", "99");
         Click("Amount: Custom");
         Type("Custom amount", "50000");
         await Both("run-advanced");
@@ -175,28 +175,28 @@ public partial class Workbench
         {
             var reads = archiveReads;
             Click(name);
-            await WaitForOutlook(() => archiveReads > reads && outlook.Ready && OutlookHost.IsVisible);
-            Check(outlookRun?.Header.RunId == id && outlookInputs?.PlayerId == saved.Players.Single(p => p.Coverage.Player == 1).PlayerId,
+            await WaitForResults(() => archiveReads > reads && results.Ready && ResultsHost.IsVisible);
+            Check(resultsRun?.Header.RunId == id && resultsInputs?.PlayerId == saved.Players.Single(p => p.Coverage.Player == 1).PlayerId,
                 $"{name} selects the correct archive and second player");
             Click("Game setup");
         }
-        await Open("Open in Outlook");
+        await Open("View results");
         Click("Table");
-        await Open("Open latest run in Outlook");
+        await Open("View results of the latest run");
         Click("Table");
         Click("Dealer on soft 17: Stands");
         Click("Run");
         await setup.MatchLookup;
         Check(setup.Match?.RunId == id, "The original setup finds its matching result");
         await Both("existing");
-        await Open("Open existing result");
-        Click("Repeat exactly");
-        Check(setup.Run.Phase == SetupRunPhase.Running, "Repeat exactly starts from the matching result");
+        await Open("View saved result");
+        Click("Rerun with the same cards");
+        Check(setup.Run.Phase == SetupRunPhase.Running, "Rerun with the same cards starts from the matching result");
         await setup.RunFinished.WaitAsync(TimeSpan.FromSeconds(60));
         var repeated = (await repo.OpenAsync(setup.Run.RunId!.Value)).Summary;
         Check(repeated.Run.RunId != id && repeated.Run.DealerRounds == saved.DealerRounds &&
             repeated.Replay[0].Identity == (await repo.OpenAsync(id)).Summary.Replay[0].Identity,
-            "Repeat exactly saves the same cards as a new result");
+            "Rerun with the same cards saves the same cards as a new result");
         await setup.MatchLookup;
         await Both("repeated");
 
@@ -206,7 +206,7 @@ public partial class Workbench
         {
             var before = (await repo.FindAsync()).Count;
             Click("Run simulation");
-            await WaitForOutlook(() => setup.Run.Progress?.Shoes > 0);
+            await WaitForResults(() => setup.Run.Progress?.Shoes > 0);
             if (save)
             {
                 Click("Amount: 10 million");
@@ -220,7 +220,7 @@ public partial class Workbench
                 Click("Amount: 100 million");
             }
             await Resize(this, save ? 1210 : 1010, save ? 830 : 680);
-            Click(save ? "Stop and save" : "Cancel and discard");
+            Click(save ? "Stop and save" : "Stop and discard");
             Check(setup.Run.Phase == SetupRunPhase.Stopping, "Stopping is visible");
             Capture(this, "stopping");
             await setup.RunFinished.WaitAsync(TimeSpan.FromSeconds(60));
@@ -228,7 +228,7 @@ public partial class Workbench
             Check(save ? setup.Run.Phase == SetupRunPhase.Saved && catalog.Count == before + 1 &&
                 catalog.Any(r => r.Summary.Run.RunId == setup.Run.RunId && r.Summary.Run.Reason == "SavedEarly")
                 : setup.Run.Phase == SetupRunPhase.Discarded && catalog.Count == before,
-                save ? "Stop and save publishes a partial archive" : "Cancel and discard publishes nothing");
+                save ? "Stop and save publishes a partial archive" : "Stop and discard publishes nothing");
             await Both(save ? "saved" : "discarded");
         }
 
@@ -251,11 +251,11 @@ public partial class Workbench
             await Resize(window, save ? 1210 : 1010, save ? 830 : 680);
             var before = (await repo.FindAsync()).Count;
             ClickSetup(window, "Run simulation");
-            await WaitForOutlook(() => window.setup.Run.Progress?.Shoes > 0);
+            await WaitForResults(() => window.setup.Run.Progress?.Shoes > 0);
             async Task Prompt(string choice)
             {
                 window.Close();
-                await WaitForOutlook(() => lifetime.Windows.Any(w => w.Owner == window));
+                await WaitForResults(() => lifetime.Windows.Any(w => w.Owner == window));
                 var dialog = lifetime.Windows.Single(w => w.Owner == window);
                 await Task.Delay(80);
                 Capture(dialog, $"prompt-{choice.Replace(' ', '-')}");
@@ -264,13 +264,13 @@ public partial class Workbench
             if (save)
             {
                 await Prompt("Keep running");
-                await WaitForOutlook(() => !window.closePending);
+                await WaitForResults(() => !window.closePending);
                 Check(window.IsVisible && window.setup.Run.Phase == SetupRunPhase.Running, "Keep running returns to the active window");
             }
             ClickSetup(window, "Advanced run settings");
-            Find<TextBox>(window, "Seed").Text = save ? "123" : "456";
-            await Prompt(save ? "Save partial result" : "Discard");
-            await WaitForOutlook(() => !window.IsVisible);
+            Find<TextBox>(window, "Random seed").Text = save ? "123" : "456";
+            await Prompt(save ? "Stop and save" : "Stop and discard");
+            await WaitForResults(() => !window.IsVisible);
             Check(window.closeReady && window.setup.RunFinished.IsCompleted &&
                 window.setup.Run.Phase == (save ? SetupRunPhase.Saved : SetupRunPhase.Discarded) &&
                 (await repo.FindAsync()).Count == before + (save ? 1 : 0), $"Close waits for {(save ? "partial save" : "discard")}");
@@ -280,7 +280,7 @@ public partial class Workbench
             reopened.setup.Setup.Target.Count == 100_000_000, "Reopening restores the setup and last edit");
         await Both("reopened", reopened);
         reopened.Close();
-        await WaitForOutlook(() => reopened.closeReady && !reopened.IsVisible);
+        await WaitForResults(() => reopened.closeReady && !reopened.IsVisible);
         Check(true, "Idle close completes without a prompt");
 
         var failureRoot = Path.Combine(root, "failed-publication");
@@ -302,13 +302,13 @@ public partial class Workbench
             "Publication failure and unreadable library leave setup accessible");
         await Both("failed", failing);
         failing.Close();
-        await WaitForOutlook(() => !failing.IsVisible);
+        await WaitForResults(() => !failing.IsVisible);
         // The queue checks count saved runs, so they get a folder of their own.
         var queued = new Workbench(Path.Combine(root, "queue"));
         queued.Show();
         await queued.WalkthroughQueue();
         queued.Close();
-        await WaitForOutlook(() => !queued.IsVisible);
+        await WaitForResults(() => !queued.IsVisible);
         await WalkthroughStrategy();
         await WalkthroughCount();
         Check(true, "Setup walkthrough passed");

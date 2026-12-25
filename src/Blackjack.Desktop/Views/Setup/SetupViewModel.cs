@@ -80,7 +80,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         }
         catch (Exception error) when (StorageError(error))
         {
-            problems.Add($"Could not open the workspace \"{workspaceFolder}\". Changes will be saved in a new workspace.");
+            problems.Add($"Could not open your saved setup \"{workspaceFolder}\". Changes will be saved in a new file.");
         }
 
         Library = new();
@@ -91,7 +91,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         }
         catch (Exception error) when (StorageError(error))
         {
-            problems.Add($"Could not open the setup library \"{libraryPath}\". Its file has been kept.");
+            problems.Add($"Could not open your saved strategies and counts \"{libraryPath}\". Their file has been kept.");
         }
 
         loadProblem = problems.Count == 0 ? null : string.Join(Environment.NewLine, problems);
@@ -145,8 +145,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         }
         foreach (var file in unreadable)
         {
-            var destination = restored == null ? "a new workspace" : $"the recovered workspace \"{restored.Name}\"";
-            problems.Add($"Could not open the workspace \"{file.FullName}\". Changes will be saved in {destination}.");
+            var destination = restored == null ? "a new file" : $"your recovered setup \"{restored.Name}\"";
+            problems.Add($"Could not open your saved setup \"{file.FullName}\". Changes will be saved in {destination}.");
         }
         return restored;
     }
@@ -264,7 +264,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
             else if (input == SetupInput.Workers && int.TryParse(text, out int workers) && ValidWorkers(workers))
                 ApplyRunSettings(snapshot with { Workers = workers }, input);
             else
-                SetDraft(input, text, input == SetupInput.Seed ? "Enter a nonnegative whole number for the seed." : WorkerError);
+                SetDraft(input, text, input == SetupInput.Seed ? "Enter a nonnegative whole number for the random seed." : WorkerError);
             return;
         }
 
@@ -472,7 +472,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
                 $"Enter a whole number for {name}'s {what} count.", key.Player, Field: field), PlayerInput: key.Input);
         });
 
-    private const string WorkerError = "Enter a positive worker count, or leave it blank for automatic.";
+    private const string WorkerError = "Enter 1 or more CPU threads, or leave it blank for automatic.";
     private static bool ValidWorkers(int workers) => workers is > 0 and <= int.MaxValue / 2;
 
     public bool LowPriority
@@ -728,7 +728,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
             }
             catch (Exception error) when (StorageError(error))
             {
-                problem = $"Could not save the setup library \"{libraryPath}\".";
+                problem = $"Could not save your strategies and counts \"{libraryPath}\".";
             }
         }
         if (writtenSnapshot != saved)
@@ -741,7 +741,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
             catch (Exception error) when (StorageError(error))
             {
                 var path = Path.Combine(workspaceFolder, $"{saved.Id:D}.bjworkspace");
-                var message = $"Could not save the workspace \"{path}\".";
+                var message = $"Could not save your setup \"{path}\".";
                 problem = problem == null ? message : problem + Environment.NewLine + message;
             }
         }

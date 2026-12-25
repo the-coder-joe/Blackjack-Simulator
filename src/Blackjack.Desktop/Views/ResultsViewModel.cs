@@ -3,7 +3,7 @@ using Blackjack.Application;
 namespace Blackjack.Desktop.Views;
 
 // There is one spot and one all-depth band in this editor. Never assign combined profit to X.
-internal sealed record OutlookCell(int Count, decimal Wager, bool Locked, double? Contribution)
+internal sealed record ResultsCell(int Count, decimal Wager, bool Locked, double? Contribution)
 {
     public int? MinimumCount => Count == -20 ? null : Count;
     public int? MaximumCount => Count == 20 ? null : Count;
@@ -11,7 +11,7 @@ internal sealed record OutlookCell(int Count, decimal Wager, bool Locked, double
     public int Spot => 1;
 }
 
-internal sealed record OutlookDisplay
+internal sealed record ResultsDisplay
 {
     readonly RunHeader header;
     readonly AnalysisInputs inputs;
@@ -25,12 +25,12 @@ internal sealed record OutlookDisplay
     public PriceResult Price { get; }
     public CalculatorResult Calculators { get; }
     public string? RampIssue { get; }
-    public IReadOnlyList<OutlookCell> Cells { get; }
+    public IReadOnlyList<ResultsCell> Cells { get; }
     public int Horizon { get; private init; }
     public ProjectionSeries? Projection { get; private init; }
 
-    public OutlookDisplay(int revision, RunHeader source, AnalysisInputs frozen, Guid[] additional,
-        bool[] locks, SavedRunAnalysis analysis, int horizon, OutlookDisplay? prior)
+    public ResultsDisplay(int revision, RunHeader source, AnalysisInputs frozen, Guid[] additional,
+        bool[] locks, SavedRunAnalysis analysis, int horizon, ResultsDisplay? prior)
     {
         Revision = revision;
         var config = source.Config;
@@ -53,14 +53,14 @@ internal sealed record OutlookDisplay
             ? prior.Projection : Project(horizon);
 
         var player = header.Players.Single(p => p.PlayerId == PlayerId);
-        RampIssue = player.TwoSpots ? "Editing wagers for two spots is not available in Outlook yet." :
-            inputs.Ramp.Depth.Length != 0 ? "Editing wagers by depth is not available in Outlook yet." :
-            Price.Hands == 0 ? "No original hands were recorded for this player." :
+        RampIssue = player.TwoSpots ? "You can't edit bets for a player with two spots yet." :
+            inputs.Ramp.Depth.Length != 0 ? "You can't edit bets by shoe depth yet." :
+            Price.Hands == 0 ? "No hands were recorded for this player." :
             !config.Players[player.Coverage.Player].Counting || player.Coverage.Signal == CountKey.None
-                ? "Wager editing for a player without count data is not available in Outlook yet." :
+                ? "You can't edit bets for a player without a count yet." :
             Price.Counts.Count != 41 || Price.Counts.Any(c => c.Count == null || c.HandFrequency == null)
-                ? "This sample cannot separate every count, so the wager ramp is unavailable." : null;
-        var cells = new OutlookCell[41];
+                ? "This result doesn't have enough count detail to edit bets." : null;
+        var cells = new ResultsCell[41];
         for (int i = 0; i < cells.Length; i++)
             cells[i] = new(i - 20, inputs.Ramp.X[i], locks[i], null);
         if (RampIssue == null)
@@ -84,16 +84,16 @@ internal sealed record OutlookDisplay
     }
 
     public string ProjectionStatus => Projection != null ? "" :
-        Price.HourlyUnavailableReason ?? "The projection exceeds the supported range. Try fewer hours.";
+        Price.HourlyUnavailableReason ?? "These figures are too large to project. Try fewer hours.";
 
-    public OutlookDisplay WithHorizon(int hours) => this with { Horizon = hours, Projection = Project(hours) };
+    public ResultsDisplay WithHorizon(int hours) => this with { Horizon = hours, Projection = Project(hours) };
 }
 
 /// <summary>One opened result. A new instance means the next price cannot reuse the last one.</summary>
-internal sealed class OutlookSample(RunHeader header,
+internal sealed class ResultsSample(RunHeader header,
     Func<AnalysisInputs, CancellationToken, Task<SavedRunAnalysis>> evaluate)
 {
-    public OutlookSample(RunHeader header, Pricing.CompactSample sample)
+    public ResultsSample(RunHeader header, Pricing.CompactSample sample)
         : this(header, (inputs, token) => SavedRunAnalysis.EvaluateAsync(sample, inputs, token)) { }
 
     public RunHeader Header => header;
@@ -104,18 +104,18 @@ internal sealed class OutlookSample(RunHeader header,
 /// Dispatcher-owned state. No repository or simulation service is needed to edit an opened sample.
 /// The host validates the applied game and forwards the same accepted price to the detailed tools.
 /// </summary>
-internal sealed class OutlookViewModel
+internal sealed class ResultsViewModel
 {
     public const int BankrollKey = 41, PaceKey = 42;
     readonly Dictionary<int, string> drafts = [];
-    WeakReference<OutlookSample>? accepted;
+    WeakReference<ResultsSample>? accepted;
 
     public event Action? Changed;
     public int Revision { get; private set; }
     public int EvaluationCount { get; private set; }
     public int PricingCount { get; private set; }
     public int Horizon { get; private set; } = 100;
-    public OutlookDisplay? Display { get; private set; }
+    public ResultsDisplay? Display { get; private set; }
     public bool Ready { get; private set; }
     public string Status { get; private set; } = "Open a saved result to begin.";
 
@@ -149,7 +149,7 @@ internal sealed class OutlookViewModel
         Changed?.Invoke();
     }
 
-    public async Task<SavedRunAnalysis> EvaluateAsync(OutlookSample sample, AnalysisInputs inputs,
+    public async Task<SavedRunAnalysis> EvaluateAsync(ResultsSample sample, AnalysisInputs inputs,
         IReadOnlyList<Guid> additional, IReadOnlyList<bool> locks, CancellationToken token,
         Func<Task>? replyGate = null)
     {
@@ -192,7 +192,7 @@ internal sealed class OutlookViewModel
             if (price.UnavailableReason is { } issue) throw new InvalidOperationException(issue);
             if (price.RunId != sample.Header.RunId || price.SampleId != sample.Header.SampleId ||
                 price.PlayerId != frozen.PlayerId || price.HandsPerHour != frozen.HandsPerHour)
-                throw new InvalidOperationException("The analysis does not match the selected sample and player.");
+                throw new InvalidOperationException("These figures belong to a different result. Open the result again.");
 
             Display = new(request, sample.Header, frozen, members, locked, result, Horizon, Display);
             accepted = new(sample);

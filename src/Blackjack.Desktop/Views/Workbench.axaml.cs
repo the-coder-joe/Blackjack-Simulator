@@ -20,7 +20,7 @@ public partial class Workbench : Window
     {
         InitializeComponent();
         var args = Environment.GetCommandLineArgs();
-        int index = Array.IndexOf(args, "--verify-outlook");
+        int index = Array.IndexOf(args, "--verify-results");
         int setupIndex = Array.IndexOf(args, "--verify-setup");
         verify = index >= 0 || setupIndex >= 0;
         if (setupIndex >= 0) index = setupIndex;
@@ -36,8 +36,8 @@ public partial class Workbench : Window
         Directory.CreateDirectory(root);
         repo = repository ?? new(Path.Combine(root, "runs"));
         SetupGame();
-        SetupOutlook();
-        SetOutlookVisible(true);
+        SetupResults();
+        SetResultsVisible(true);
         // One part of the setup walkthrough on its own, for checking it without the rest.
         var strategyOnly = args.Contains("--strategy-only");
         if (verify && verificationRoot == null) Opened += async (_, _) =>
@@ -50,7 +50,7 @@ public partial class Workbench : Window
                 else if (args.Contains("--count-only")) await WalkthroughCount();
                 else if (args.Contains("--queue-only")) await WalkthroughQueue();
                 else if (setupIndex >= 0) await WalkthroughSetup();
-                else await WalkthroughOutlook(args[index + 2]);
+                else await WalkthroughResults(args[index + 2]);
             }
             catch (Exception ex) { code = 1; File.WriteAllText(Path.Combine(root, "failure.txt"), ex.ToString()); }
             finally
@@ -78,15 +78,22 @@ public partial class Workbench : Window
     async void Guard(Func<Task> action)
     {
         try { await action(); }
-        catch (Exception ex) { Notice.Text = ex.Message; outlook.Invalidate(ex.Message); }
+        catch (Exception ex) { Notice.Text = ex.Message; results.Invalidate(ex.Message); }
     }
 
-    async Task OpenOutlookResult()
+    async Task OpenResultFile()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "Open simulation archive", AllowMultiple = false });
+        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "Open result file", AllowMultiple = false });
         if (files.FirstOrDefault()?.TryGetLocalPath() is not string path) return;
-        var summary = await repo.ImportAsync(path);
-        SetOutlookVisible(true);
-        await SelectOutlookRun(summary.Run.RunId);
+        RunSummary summary;
+        try { summary = await repo.ImportAsync(path); }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException)
+        {
+            throw new InvalidOperationException(error is NotSupportedException
+                ? "This result file was made by a different version of Blackjack Simulator."
+                : "This isn't a Blackjack Simulator result file, or the file is damaged.", error);
+        }
+        SetResultsVisible(true);
+        await SelectResultsRun(summary.Run.RunId);
     }
 }

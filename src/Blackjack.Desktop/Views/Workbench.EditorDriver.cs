@@ -90,17 +90,17 @@ public partial class Workbench
         public async Task Answer(string choice, Window? window = null)
         {
             var owner = window ?? app;
-            await WaitForOutlook(() => Dialog(owner) != null);
+            await WaitForResults(() => Dialog(owner) != null);
             await Settle();
             var dialog = Dialog(owner)!;
             await Click(choice, dialog);
-            await WaitForOutlook(() => !Lifetime.Windows.Contains(dialog));
+            await WaitForResults(() => !Lifetime.Windows.Contains(dialog));
             await Settle();
         }
 
         public async Task Closed()
         {
-            await WaitForOutlook(() => app.setupView.OpenedEditor == null);
+            await WaitForResults(() => app.setupView.OpenedEditor == null);
             await Settle();
         }
 
@@ -134,7 +134,7 @@ public partial class Workbench
         {
             app.Width = width;
             app.Height = height;
-            await WaitForOutlook(() => Math.Abs(app.ClientSize.Width - width) < 1 && Math.Abs(app.ClientSize.Height - height) < 1);
+            await WaitForResults(() => Math.Abs(app.ClientSize.Width - width) < 1 && Math.Abs(app.ClientSize.Height - height) < 1);
             await Task.Delay(80);
             app.UpdateLayout();
         }

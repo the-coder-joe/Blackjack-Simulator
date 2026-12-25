@@ -2,17 +2,17 @@ using Blackjack.Application;
 
 namespace Blackjack.Desktop.Views;
 
-// Invoked by the Outlook walkthrough with the single-spot result, both in full and as Outlook loads it.
-internal static class OutlookStateChecks
+// Invoked by the Results walkthrough with the single-spot result, both in full and as Results loads it.
+internal static class ResultsStateChecks
 {
     static void Check(bool ok, string description)
     {
-        if (!ok) throw new InvalidOperationException("Outlook state check failed. " + description);
+        if (!ok) throw new InvalidOperationException("Results state check failed. " + description);
     }
 
-    public static async Task VerifyAsync(SavedRun run, OutlookSample opened, AnalysisInputs inputs)
+    public static async Task VerifyAsync(SavedRun run, ResultsSample opened, AnalysisInputs inputs)
     {
-        var vm = new OutlookViewModel();
+        var vm = new ResultsViewModel();
         Task<SavedRunAnalysis> Evaluate(AnalysisInputs draft) => vm.EvaluateAsync(opened, draft, [], new bool[41], default);
         Check(!vm.Ready && vm.Display == null && vm.EvaluationCount == 0, "Startup should be empty.");
         var baseline = await Evaluate(inputs);
@@ -61,7 +61,7 @@ internal static class OutlookStateChecks
     {
         // A recording evaluator deliberately ignores cancellation. Resolve its tasks in any order.
         var calls = new List<(AnalysisInputs Inputs, TaskCompletionSource<SavedRunAnalysis> Reply)>();
-        var vm = new OutlookViewModel();
+        var vm = new ResultsViewModel();
         Task<SavedRunAnalysis> Record(AnalysisInputs draft, CancellationToken _)
         {
             var reply = new TaskCompletionSource<SavedRunAnalysis>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -80,13 +80,13 @@ internal static class OutlookStateChecks
             Coverage = [..config.Coverage, added]
         };
         var fixture = header with { Players = [..header.Players, second], Config = table };
-        var sample = new OutlookSample(fixture, Record);
+        var sample = new ResultsSample(fixture, Record);
         Task<SavedRunAnalysis> Evaluate(AnalysisInputs draft) => vm.EvaluateAsync(sample, draft, [], new bool[41], default);
         async Task Reject(Task pending)
         {
             try { await pending; }
             catch (OperationCanceledException) { return; }
-            throw new InvalidOperationException("Outlook returned a superseded reply.");
+            throw new InvalidOperationException("Results returned a superseded reply.");
         }
 
         var draft = inputs.Snapshot();

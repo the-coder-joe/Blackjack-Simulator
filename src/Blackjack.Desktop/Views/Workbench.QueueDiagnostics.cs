@@ -27,7 +27,7 @@ public partial class Workbench
             {
                 Width = width;
                 Height = height;
-                await WaitForOutlook(() => Math.Abs(ClientSize.Width - width) < 1 && Math.Abs(ClientSize.Height - height) < 1);
+                await WaitForResults(() => Math.Abs(ClientSize.Width - width) < 1 && Math.Abs(ClientSize.Height - height) < 1);
                 UpdateLayout();
                 if (ElementComposition.GetElementVisual(this)?.Compositor is { } compositor)
                     await compositor.RequestCompositionBatchCommitAsync().Rendered.WaitAsync(TimeSpan.FromSeconds(20));
@@ -69,10 +69,10 @@ public partial class Workbench
         await repo.RunAndSaveAsync(new("occupied-stream", blocked.Config, blocked.Seed + 1,
             blocked.FirstStream!.Value, shortRun), new(WorkerCount: 1, ShoesPerBatch: 1), Guid.NewGuid());
         ClickSetup(this, "Run queue");
-        await WaitForOutlook(() => setup.Run.Progress?.Shoes > 0);
+        await WaitForResults(() => setup.Run.Progress?.Shoes > 0);
         Check(!Find<Button>(this, "Run simulation").IsEffectivelyEnabled, "Normal run is disabled during the queue");
         await Both("running");
-        ClickSetup(this, "Cancel and discard");
+        ClickSetup(this, "Stop and discard");
         await setup.RunFinished;
         Check(setup.Run.Phase == SetupRunPhase.Discarded && setup.Queue.Count == 2 && setup.Queue[0].Id == blocked.Id,
             "Discard removes the current scenario and leaves the rest queued");
@@ -98,11 +98,11 @@ public partial class Workbench
             window.setup.Update(s => s with { Target = shortRun });
             await window.setup.AddToQueueAsync("Waiting scenario");
             window.setup.StartQueue();
-            await WaitForOutlook(() => window.setup.Run.Progress?.Shoes > 0);
+            await WaitForResults(() => window.setup.Run.Progress?.Shoes > 0);
             async Task Choose(string choice)
             {
                 window.Close();
-                await WaitForOutlook(() => lifetime.Windows.Any(w => w.Owner == window));
+                await WaitForResults(() => lifetime.Windows.Any(w => w.Owner == window));
                 var dialog = lifetime.Windows.Single(w => w.Owner == window);
                 Check(dialog.Title == "Queue running", "Closing during the queue asks about the current scenario");
                 ClickSetup(dialog, choice);
@@ -110,11 +110,11 @@ public partial class Workbench
             if (save)
             {
                 await Choose("Keep running");
-                await WaitForOutlook(() => !window.closePending);
+                await WaitForResults(() => !window.closePending);
                 Check(window.IsVisible && window.setup.IsQueueRunning, "Keep running returns to the active queue");
             }
-            await Choose(save ? "Save partial result" : "Discard");
-            await WaitForOutlook(() => window.closeReady && !window.IsVisible);
+            await Choose(save ? "Stop and save" : "Stop and discard");
+            await WaitForResults(() => window.closeReady && !window.IsVisible);
             await using var restored = new SetupViewModel(new RunRepository(Path.Combine(folder, "runs")), folder);
             var catalog = await window.repo.FindAsync();
             Check(restored.Queue.Single().Name == "Waiting scenario" &&

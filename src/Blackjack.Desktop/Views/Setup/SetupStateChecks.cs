@@ -396,7 +396,7 @@ public static class SetupStateChecks
         var repeated = vm.Run.RunId is Guid repeatedId ? (await repo.OpenAsync(repeatedId)).Summary : null;
         Check(repeated != null && repeated.Run.RunId != early.Run.RunId && repeated.Run.DealerRounds == early.Run.DealerRounds &&
             repeated.Replay.Select(batch => batch.Identity).SequenceEqual(early.Replay.Select(batch => batch.Identity)),
-            $"Repeat exactly deals the same cards into a new result. {vm.Run.Error}");
+            $"Rerun with the same cards deals the same cards into a new result. {vm.Run.Error}");
         await vm.MatchLookup;
 
         var canceledAfterProgress = false;

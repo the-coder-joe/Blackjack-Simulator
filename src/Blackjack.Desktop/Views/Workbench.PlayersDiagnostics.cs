@@ -72,7 +72,7 @@ public partial class Workbench
         {
             window.Width = width;
             window.Height = height;
-            await WaitForOutlook(() => Math.Abs(window.ClientSize.Width - width) < 1 && Math.Abs(window.ClientSize.Height - height) < 1);
+            await WaitForResults(() => Math.Abs(window.ClientSize.Width - width) < 1 && Math.Abs(window.ClientSize.Height - height) < 1);
             await Settle(120);
         }
 
@@ -235,13 +235,13 @@ public partial class Workbench
 
         async Task<Window> Dialog()
         {
-            await WaitForOutlook(() => lifetime.Windows.Any(other => other.Owner == window));
+            await WaitForResults(() => lifetime.Windows.Any(other => other.Owner == window));
             await Settle(150);
             return lifetime.Windows.Single(other => other.Owner == window);
         }
         async Task Closed()
         {
-            await WaitForOutlook(() => !lifetime.Windows.Any(other => other.Owner == window));
+            await WaitForResults(() => !lifetime.Windows.Any(other => other.Owner == window));
             await Settle(100);
         }
 
@@ -305,7 +305,7 @@ public partial class Workbench
         await Scenario("saved", async () =>
         {
             await Click(Seat(1));
-            Check(Maybe<Button>("Analyzing this player") != null, "Clicking a seat opens its panel");
+            Check(Maybe<Button>("Showing this player's results") != null, "Clicking a seat opens its panel");
             await Both("panel");
             await ClickName("Save as new player");
             var dialog = await Dialog();
@@ -316,7 +316,7 @@ public partial class Workbench
             box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = box, Key = Avalonia.Input.Key.Enter });
             await Closed();
             Check(model.Library.Players.Count == 1 && At(1)!.SavedPlayerId == SavedNamed("Hi-Lo counter").Id &&
-                Focused() is { } analyze && Named(analyze) == "Analyzing this player", "Enter saves the new player");
+                Focused() is { } analyze && Named(analyze) == "Showing this player's results", "Enter saves the new player");
             await Escape();
             await Click(Seat(5));
             await Pick("Counting system", "None");
@@ -382,7 +382,7 @@ public partial class Workbench
             await Escape();
             await Click(Seat(6));
             Check(Get<TextBox>("Player name").Text == title, "Both linked seats open the same player");
-            await ClickName("Spots: Second at a count");
+            await ClickName("Spots: Add a second spot at this count");
             Check(Settings(6).SecondSpotAt == 2 && Get<TextBox>("Second spot count").Text == "2", "Second spot at a count");
             await Type("Second spot count", "3");
             Check(Settings(6).SecondSpotAt == 3, "Typing the second spot count");
@@ -435,12 +435,12 @@ public partial class Workbench
             await Click(Get<CheckBox>("Use deviations"));
             await Escape();
             await Click(Seat(1));
-            await ClickName("Analyze this player");
-            Check(model.Setup.FocalPlayerId == At(1)!.Id && At(1)!.Record != null, "Analyze this player also records it");
+            await ClickName("Show this player's results");
+            Check(model.Setup.FocalPlayerId == At(1)!.Id && At(1)!.Record != null, "Show this player's results also records it");
             await ClickName("Record results: On");
-            await Click(Get<CheckBox>("Action counts"));
+            await Click(Get<CheckBox>("How often each play was made"));
             Check(At(1)!.Record == CollectionFlags.Actions, "Results to record");
-            await Click(Get<CheckBox>("Action counts"));
+            await Click(Get<CheckBox>("How often each play was made"));
             await Escape();
         });
 
@@ -449,7 +449,7 @@ public partial class Workbench
             await Click(Seat(6));
             // Arrowing to None passes through every system above it, and Undo returns to the last one.
             await Pick("Counting system", "Hi-Lo");
-            await ClickName("Spots: Second at a count");
+            await ClickName("Spots: Add a second spot at this count");
             await ClickName("Entry: Enter and leave by count");
             await ClickName("Start of shoe: Out");
             await Type("Enter at count, blank for any", "2");
@@ -462,7 +462,7 @@ public partial class Workbench
             Check(Settings(6) is { CountId: null, EnterAt: null, LeaveAt: null, SecondSpotAt: null, StartsPlaying: true } &&
                 model.Setup.Seats == seats, "None clears count settings and keeps the second seat");
             Check(Maybe<CheckBox>("Use deviations") == null && Maybe<Button>("Entry: Play every round") == null &&
-                Maybe<Button>("Spots: Second at a count") == null && Maybe<TextBox>("Second spot count") == null &&
+                Maybe<Button>("Spots: Add a second spot at this count") == null && Maybe<TextBox>("Second spot count") == null &&
                 Visible<TextBlock>(window).Any(text => text.Text?.Contains("plays every round on both spots") == true),
                 "None hides count controls and says what was cleared");
             await Both("none");
@@ -530,10 +530,10 @@ public partial class Workbench
             Capture(window, "problem-list");
             ClickSetup(window, error);
             await Settle(200);
-            Check(Focused() is { } focused && (Named(focused) == "Analyze this player" || Named(focused) == "Record results: Off"),
+            Check(Focused() is { } focused && (Named(focused) == "Show this player's results" || Named(focused) == "Record results: Off"),
                 "The analyze problem opens a player");
-            await ClickName("Analyze this player");
-            Check(model.CanRun, "Analyzing fixes it");
+            await ClickName("Show this player's results");
+            Check(model.CanRun, "Choosing whose results to show fixes it");
             await Escape();
         });
 
@@ -629,14 +629,14 @@ public partial class Workbench
         {
             var before = Json();
             window.Close();
-            await WaitForOutlook(() => window.closeReady && !window.IsVisible);
+            await WaitForResults(() => window.closeReady && !window.IsVisible);
             await Open();
             Check(Json() == before, "Restarting keeps the table and saved players");
             await Both("restarted");
         });
 
         window.Close();
-        await WaitForOutlook(() => window.closeReady && !window.IsVisible);
+        await WaitForResults(() => window.closeReady && !window.IsVisible);
         if (failures.Count > 0)
             throw new InvalidOperationException($"Players walkthrough failed: {string.Join("; ", failures)}");
         File.AppendAllText(log, "Players walkthrough passed" + Environment.NewLine);

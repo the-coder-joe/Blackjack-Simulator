@@ -21,8 +21,8 @@ public partial class Workbench
         GameSetupHost.Child = view;
         view.OpenResultRequested += (id, player) => Guard(async () =>
         {
-            SetOutlookVisible(true);
-            await SelectOutlookRun(id, player);
+            SetResultsVisible(true);
+            await SelectResultsRun(id, player);
         });
         Closing += async (_, e) =>
         {
@@ -59,7 +59,7 @@ public partial class Workbench
             catch (Exception ex)
             {
                 IsEnabled = true;
-                SetOutlookVisible(true);
+                SetResultsVisible(true);
                 Notice.Text = ex.Message;
             }
             finally { closePending = false; }
@@ -74,7 +74,7 @@ public partial class Workbench
             setup.IsQueueRunning
                 ? "What would you like to do with the current scenario? Scenarios that haven’t started stay queued."
                 : "What would you like to do with the running simulation?",
-            [("Save partial result", 1), ("Discard", 2), ("Keep running", 0)]);
+            [("Stop and save", 1), ("Stop and discard", 2), ("Keep running", 0)]);
         // The run can finish while the question is open. Its result is saved, so nothing is left to ask.
         await Task.WhenAny(answer, setup.RunFinished);
         if (!answer.IsCompleted) dialog.Close(setup.Run.Phase == SetupRunPhase.Failed ? 0 : 1);

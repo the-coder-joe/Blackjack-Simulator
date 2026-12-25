@@ -148,7 +148,7 @@ internal static class SetupRunChecks
                 "queued and direct scenarios agree with identical replay inputs");
             await CheckQueue(Path.Combine(path, "queue"), setup, library);
 
-            var ramp = SetupRun.DefaultOutlookRamp(run, player.PlayerId);
+            var ramp = SetupRun.DefaultResultsRamp(run, player.PlayerId);
             Check(ramp is { Signal: CountKey.Running, Rounding: CountRounding.Floor } &&
                 saved.Data.Any(data => data.Data.Rows.Any(row => row.Key.Count == -28 && row.Key.Depth == 0)),
                 "real eight-deck Knock-Out coverage starts at -28");
@@ -162,7 +162,7 @@ internal static class SetupRunChecks
             foreach (var signal in new[] { CountKey.Rounded, CountKey.None })
             {
                 var profile = player with { Coverage = player.Coverage with { Signal = signal, Rounding = CountRounding.Truncate } };
-                var defaults = SetupRun.DefaultOutlookRamp(run with { Players = [profile] }, player.PlayerId);
+                var defaults = SetupRun.DefaultResultsRamp(run with { Players = [profile] }, player.PlayerId);
                 Check(defaults.Signal == signal && defaults.Rounding == CountRounding.Truncate &&
                     (signal == CountKey.None ? defaults.X.All(wager => wager == 10) : defaults.X.SequenceEqual(ramp.X)),
                     "rounded ramps keep the wager schedule and uncounted ramps are flat");
@@ -231,7 +231,7 @@ internal static class SetupRunChecks
             await CheckFilteredPricing(repository, setup, library);
         }
         finally { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
-        Console.WriteLine($"Setup run, queue, matching and Outlook checks passed in {elapsed.Elapsed.TotalSeconds:F2} s.");
+        Console.WriteLine($"Setup run, queue, matching and Results checks passed in {elapsed.Elapsed.TotalSeconds:F2} s.");
     }
 
     private static IEnumerable<ulong> Streams(SavedRun run) => run.Summary.Replay.Select(batch => batch.Identity.Stream);
@@ -393,7 +393,7 @@ internal static class SetupRunChecks
             var filtered = await repository.OpenAsync(id, player.PlayerId);
             Check(filtered.Data.Length > 0 && filtered.Data.All(entry => entry.Data.Coverage.Player == player.Coverage.Player),
                 "filtered open materializes only the selected player");
-            var ramp = SetupRun.DefaultOutlookRamp(full.Summary.Run, player.PlayerId);
+            var ramp = SetupRun.DefaultResultsRamp(full.Summary.Run, player.PlayerId);
             var expected = Pricing.Evaluate(full, player.PlayerId, ramp);
             var actual = Pricing.Evaluate(filtered, player.PlayerId, ramp);
             Check(expected.UnavailableReason == null && expected.StandardError.HasValue &&

@@ -6,7 +6,7 @@ if (args.Length != 2)
 
 ulong rounds = ulong.Parse(args[0]);
 var flags = (CollectionFlags)int.Parse(args[1]);
-string directory = Path.Combine(Path.GetTempPath(), $"outlook-repricing-{Guid.NewGuid():N}");
+string directory = Path.Combine(Path.GetTempPath(), $"results-repricing-{Guid.NewGuid():N}");
 Directory.CreateDirectory(directory);
 try
 {
@@ -25,7 +25,7 @@ try
     var savedPlayer = catalog.Summary.Run.Players.Single();
     if (savedPlayer.Coverage.Flags != flags)
         throw new InvalidOperationException("Published collection flags differ from the benchmark settings.");
-    var ramp = SetupRun.DefaultOutlookRamp(catalog.Summary.Run, savedPlayer.PlayerId);
+    var ramp = SetupRun.DefaultResultsRamp(catalog.Summary.Run, savedPlayer.PlayerId);
     watch.Restart();
     var sample = await Pricing.CompactSample.LoadAsync(repository, runId, savedPlayer.PlayerId);
     Console.WriteLine($"load={watch.Elapsed.TotalMilliseconds:F1}ms groups={catalog.Summary.Replay.Select(b => b.Identity.Group).Distinct().Count()}");

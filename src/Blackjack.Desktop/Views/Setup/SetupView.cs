@@ -200,11 +200,11 @@ public sealed partial class SetupView : UserControl
         var target = setup.Target;
         var amount = AmountLabel(target);
         var rules = RulesLabel(g);
-        var shuffle = g.FixedRounds == 0 ? $"cut {g.Cut} cards left" : $"{g.FixedRounds} rounds per shoe";
+        var shuffle = g.FixedRounds == 0 ? $"{Count((ulong)Math.Max(0, g.Cut), "card")} behind the cut card" : $"{g.FixedRounds} rounds per shoe";
         description.Text = $"{rules} · {shuffle} · {amount}";
         badge.Text = setup.Players.Count.ToString();
-        summary.Text = $"{rules} · {Count((ulong)setup.Players.Count, "player")}, {Count((ulong)setup.Seats.Count, "spot")} · {amount}";
-        analyzing.Text = $" · Analyzing {setup.Players.Find(p => p.Id == setup.FocalPlayerId)?.Name ?? "none"}";
+        summary.Text = $"{rules} · {Count((ulong)setup.Players.Count, "player")}, {Count((ulong)setup.Seats.Count, "seat")} · {amount}";
+        analyzing.Text = $" · Results for {setup.Players.Find(p => p.Id == setup.FocalPlayerId)?.Name ?? "no one"}";
     }
 
     void UpdateProblems()

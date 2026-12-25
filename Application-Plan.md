@@ -189,7 +189,7 @@ Follow the [implementation plan](Implementation-Plan.md#phases). Headless tests 
 1. **Phase 7, jobs** (SIM-01–06). Exercise simultaneous scenarios, cancellation, deterministic retries and target handling through the managed adapter.
 2. **Phase 8, persistence** (SIM-07, LIB). Publish without analysis, reopen offline, validate selective reads, recover after rename and handle missing archives.
 3. **Phase 9, analysis and selection** (FLOW-07–09, SIM-10, BET, CALC). Cover equivalent cuts, one and multiple matches, partial coverage, zero wagers and failed reads. Assert zero submissions from preparation and evaluation. Reconcile the two-round fixture and paired comparisons.
-4. **Outlook**. Verify saved-result repricing, stale replies and [responsiveness](UI-Plan.md#responsiveness-and-live-resizing). Other UI workflows require design.
+4. **Results**. Verify saved-result repricing, stale replies and [responsiveness](UI-Plan.md#responsiveness-and-live-resizing). Other UI workflows require design.
 
 Use the [validation plan](Validation.md) for cross-language, replay, grouped uncertainty and archive checks. The scenarios above are acceptance targets, not completed tests.
 

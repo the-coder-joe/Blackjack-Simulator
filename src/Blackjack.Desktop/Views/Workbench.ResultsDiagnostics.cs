@@ -11,13 +11,13 @@ namespace Blackjack.Desktop.Views;
 
 public partial class Workbench
 {
-    async Task WalkthroughOutlook(string fixturePath)
+    async Task WalkthroughResults(string fixturePath)
     {
-        string log = Path.Combine(root, "outlook-walkthrough.txt");
+        string log = Path.Combine(root, "results-walkthrough.txt");
         File.WriteAllText(log, "");
         void Check(bool passed, string step)
         {
-            if (!passed) throw new InvalidOperationException($"{step} | {outlook.Status} | {Notice.Text}");
+            if (!passed) throw new InvalidOperationException($"{step} | {results.Status} | {Notice.Text}");
             File.AppendAllText(log, step + Environment.NewLine);
         }
         static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -28,7 +28,7 @@ public partial class Workbench
         });
         static bool CloseTo(double a, double b) => Math.Abs(a - b) < 1e-9 * Math.Max(1, Math.Abs(b));
         (int Evaluations, int Prices, int Reads, int Submissions) Counters() =>
-            (outlook.EvaluationCount, outlook.PricingCount, archiveReads, simulationSubmissions);
+            (results.EvaluationCount, results.PricingCount, archiveReads, simulationSubmissions);
         async Task Capture(string name)
         {
             await Task.Delay(120);
@@ -37,32 +37,32 @@ public partial class Workbench
             bitmap.Save(Path.Combine(root, name), PngBitmapEncoderOptions.Default);
         }
 
-        Click(ShowOutlook);
-        Check(outlook.Display == null && !outlook.Ready && Counters() == (0, 0, 0, 0),
-            "Empty Outlook starts without analysis, archive materialization or simulation");
-        await Capture("outlook-empty.png");
+        Click(ShowResults);
+        Check(results.Display == null && !results.Ready && Counters() == (0, 0, 0, 0),
+            "Empty Results starts without analysis, archive materialization or simulation");
+        await Capture("results-empty.png");
         var archive = await repo.ImportAsync(Path.GetFullPath(fixturePath));
-        await SelectOutlookRun(archive.Run.RunId);
-        await WaitForOutlook(() => OutlookHost.IsVisible && outlook.Ready);
-        var original = outlook.Display!;
-        Check(outlookRun?.Header.RunId == archive.Run.RunId && original.Header.RunId == archive.Run.RunId &&
+        await SelectResultsRun(archive.Run.RunId);
+        await WaitForResults(() => ResultsHost.IsVisible && results.Ready);
+        var original = results.Display!;
+        Check(resultsRun?.Header.RunId == archive.Run.RunId && original.Header.RunId == archive.Run.RunId &&
             original.Header.Config.Decks == 6 && original.Price.Hands == 5575 && original.Inputs.Ramp.X[23] == 50 &&
             CloseTo(original.Price.Hourly, 53.00448430493273) && CloseTo(original.Price.HourlySd, 325.09422483677014) &&
             Counters() == (1, 1, 1, 0), "Opened the six-deck fixture at +3 $50 with the recorded hourly figures");
-        await OutlookStateChecks.VerifyAsync(await repo.OpenAsync(archive.Run.RunId), outlookRun!, original.Inputs);
+        await ResultsStateChecks.VerifyAsync(await repo.OpenAsync(archive.Run.RunId), resultsRun!, original.Inputs);
         Check(true, "Recording and archive state checks passed");
-        await Capture("outlook-baseline.png");
+        await Capture("results-baseline.png");
 
-        var field = outlookView.WagerEditor(3);
-        bool InOutlook(Control control) =>
+        var field = resultsView.WagerEditor(3);
+        bool InResults(Control control) =>
             control.IsEffectivelyVisible && control.Bounds.Width > 0 && control.Bounds.Height > 0 &&
-            control.TranslatePoint(default, OutlookHost) is { } point &&
+            control.TranslatePoint(default, ResultsHost) is { } point &&
             point.X >= 0 && point.Y >= 0 &&
-            point.X + control.Bounds.Width <= OutlookHost.Bounds.Width &&
-            point.Y + control.Bounds.Height <= OutlookHost.Bounds.Height;
-        bool WagerVisible() => InOutlook(field) && field.Parent is StackPanel rung &&
-            rung.Children.Last() is TextBlock contribution && InOutlook(contribution);
-        Check(WagerVisible(), "The initial outlook shows the +3 wager and its full hourly contribution");
+            point.X + control.Bounds.Width <= ResultsHost.Bounds.Width &&
+            point.Y + control.Bounds.Height <= ResultsHost.Bounds.Height;
+        bool WagerVisible() => InResults(field) && field.Parent is StackPanel rung &&
+            rung.Children.Last() is TextBlock contribution && InResults(contribution);
+        Check(WagerVisible(), "The initial Results page shows the +3 wager and its full hourly contribution");
 
         async Task Edit(TextBox editor, string text, bool wait = true)
         {
@@ -72,17 +72,17 @@ public partial class Workbench
             if (wait) await evaluation;
         }
         await Edit(field, "75");
-        var edited = outlook.Display!;
-        Check(outlook.Ready && edited.Header.RunId == original.Header.RunId && edited.Inputs.Ramp.X[23] == 75 &&
+        var edited = results.Display!;
+        Check(results.Ready && edited.Header.RunId == original.Header.RunId && edited.Inputs.Ramp.X[23] == 75 &&
             CloseTo(edited.Price.Hourly, 52.5560538116592) && CloseTo(edited.Price.HourlySd, 343.8237270661986) &&
             edited.Projection?.Endpoint != original.Projection?.Endpoint &&
             CloseTo(edited.Cells.Sum(cell => cell.Contribution ?? 0), edited.Price.Hourly) &&
             field.IsFocused && Counters() == (2, 2, 1, 0),
             "One +3 edit updates the summary, projection and contributions together with focus on the same field");
-        await Capture("outlook-edited.png");
-        Click(outlookView.UndoButton);
+        await Capture("results-edited.png");
+        Click(resultsView.UndoButton);
         await evaluation;
-        Check(outlook.Ready && outlook.Display?.Inputs.Ramp.X[23] == 50 && outlook.Display.Price.Hourly == original.Price.Hourly,
+        Check(results.Ready && results.Display?.Inputs.Ramp.X[23] == 50 && results.Display.Price.Hourly == original.Price.Hourly,
             "Undo restores the $50 wager and original figures");
 
         var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -95,7 +95,7 @@ public partial class Workbench
             await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
             replyGate = null;
             await Edit(field, "75");
-            Check(outlook.Display?.Inputs.Ramp.X[23] == 75 && outlook.Ready,
+            Check(results.Display?.Inputs.Ramp.X[23] == 75 && results.Ready,
                 "Newer reply publishes while the older reply waits");
         }
         finally
@@ -104,25 +104,25 @@ public partial class Workbench
             release.TrySetResult();
         }
         await delayed;
-        Check(outlook.Display?.Inputs.Ramp.X[23] == 75 && outlook.Display.Price.Hourly == edited.Price.Hourly,
+        Check(results.Display?.Inputs.Ramp.X[23] == 75 && results.Display.Price.Hourly == edited.Price.Hourly,
             "Older reply cannot overwrite the display");
 
         var beforeInvalid = Counters();
-        var lastAccepted = outlook.Display;
+        var lastAccepted = results.Display;
         await Edit(field, "");
-        Check(!outlook.Ready && ReferenceEquals(outlook.Display, lastAccepted) && field.Text == "" &&
+        Check(!results.Ready && ReferenceEquals(results.Display, lastAccepted) && field.Text == "" &&
             Counters() == beforeInvalid,
             "A cleared wager keeps one previous display and does not reprice");
         Press(field, Key.Escape);
         await evaluation;
-        Check(outlook.Ready && outlook.Display?.Inputs.Ramp.X[23] == 75 && field.Text == "75" && Counters() == beforeInvalid,
+        Check(results.Ready && results.Display?.Inputs.Ramp.X[23] == 75 && field.Text == "75" && Counters() == beforeInvalid,
             "Escape restores the accepted wager without analytics work");
 
         var beforeHorizon = Counters();
         foreach (int horizon in new[] { 10, 50, 100, 500 })
         {
-            Click(outlookView.HorizonButton(horizon));
-            var display = outlook.Display!;
+            Click(resultsView.HorizonButton(horizon));
+            var display = results.Display!;
             var endpoint = display.Projection!.Endpoint;
             var terminal = Calculators.Evaluate(display.Price, display.Inputs.Bankroll, horizon,
                 display.Inputs.Goal, display.Inputs.TargetRisk, new(Coverage: .90)).OutcomeInterval;
@@ -130,29 +130,29 @@ public partial class Workbench
                 CloseTo(endpoint.Lower, interval.Lower) && CloseTo(endpoint.Upper, interval.Upper) && Counters() == beforeHorizon,
                 $"{horizon}h projection matches the 90% calculator interval with zero analysis, reads or submissions");
         }
-        Click(outlookView.HorizonButton(100));
-        var fixedProjection = outlook.Display!.Projection;
+        Click(resultsView.HorizonButton(100));
+        var fixedProjection = results.Display!.Projection;
         var beforeBankroll = Counters();
-        await Edit(outlookView.BankrollEditor, "20000");
-        Check(outlook.Ready && outlook.Display?.Inputs.Bankroll == 20000 && outlook.Display.Calculators.Ruin != edited.Calculators.Ruin &&
-            outlook.Display.Projection!.Points.SequenceEqual(fixedProjection!.Points) && archiveReads == beforeBankroll.Reads &&
-            outlook.PricingCount == beforeBankroll.Prices && simulationSubmissions == 0,
+        await Edit(resultsView.BankrollEditor, "20000");
+        Check(results.Ready && results.Display?.Inputs.Bankroll == 20000 && results.Display.Calculators.Ruin != edited.Calculators.Ruin &&
+            results.Display.Projection!.Points.SequenceEqual(fixedProjection!.Points) && archiveReads == beforeBankroll.Reads &&
+            results.PricingCount == beforeBankroll.Prices && simulationSubmissions == 0,
             "Bankroll refreshes modeled ruin and keeps the fixed-wager projection and price");
-        await Edit(outlookView.PaceEditor, "125");
-        Check(outlook.Ready && outlook.Display?.Inputs.HandsPerHour == 125 &&
-            CloseTo(outlook.Display.Price.Hourly, edited.Price.Hourly * 1.25) &&
-            CloseTo(outlook.Display.Cells.Sum(cell => cell.Contribution ?? 0), outlook.Display.Price.Hourly) &&
+        await Edit(resultsView.PaceEditor, "125");
+        Check(results.Ready && results.Display?.Inputs.HandsPerHour == 125 &&
+            CloseTo(results.Display.Price.Hourly, edited.Price.Hourly * 1.25) &&
+            CloseTo(results.Display.Cells.Sum(cell => cell.Contribution ?? 0), results.Display.Price.Hourly) &&
             archiveReads == beforeBankroll.Reads && simulationSubmissions == 0,
             "Pace updates the summary, chart and contributions from the same stored observations");
-        await Edit(outlookView.BankrollEditor, "10000");
-        await Edit(outlookView.PaceEditor, "100");
+        await Edit(resultsView.BankrollEditor, "10000");
+        await Edit(resultsView.PaceEditor, "100");
 
         var beforeNavigation = Counters();
         Click(ShowGameSetup);
-        Check(GameSetupHost.IsVisible && !OutlookHost.IsVisible, "Game setup opens an empty page");
-        Click(ShowOutlook);
-        Check(OutlookHost.IsVisible && outlook.Ready && Counters() == beforeNavigation && outlookRun?.Header.RunId == original.Header.RunId,
-            "Returning to Outlook preserves the selection and runs no analysis");
+        Check(GameSetupHost.IsVisible && !ResultsHost.IsVisible, "Game setup opens an empty page");
+        Click(ShowResults);
+        Check(ResultsHost.IsVisible && results.Ready && Counters() == beforeNavigation && resultsRun?.Header.RunId == original.Header.RunId,
+            "Returning to Results preserves the selection and runs no analysis");
 
         field.Focus();
         var beforeResize = Counters();
@@ -166,11 +166,11 @@ public partial class Workbench
             gaps.Add(clock.Elapsed.TotalMilliseconds);
             clock.Restart();
         }
-        Check(Counters() == beforeResize && field.IsFocused && outlook.Display!.Inputs.Ramp.X[23] == 75,
+        Check(Counters() == beforeResize && field.IsFocused && results.Display!.Inputs.Ramp.X[23] == 75,
             $"Resize preserves the selected wager with zero work. Dispatcher callbacks max {gaps.Max():F1} ms (not presentation timing)");
-        await Capture("outlook-compact.png");
+        await Capture("results-compact.png");
         Check(field.IsFocused && WagerVisible(),
-            "The compact outlook keeps the focused +3 wager and its full hourly contribution in view");
+            "The compact Results page keeps the focused +3 wager and its full hourly contribution in view");
 
         var inputTimes = new List<double>();
         var commitTimes = new List<double>();
@@ -190,7 +190,7 @@ public partial class Workbench
         static double P95(List<double> values) => values.Order().ElementAt((int)Math.Ceiling(.95 * values.Count) - 1);
         File.AppendAllText(log, FormattableString.Invariant(
             $"Warmed wager input setter p95 {P95(inputTimes):F2} ms, commit to updated controls p95 {P95(commitTimes):F2} ms. Presentation timing unmeasured.{Environment.NewLine}"));
-        Check(outlook.Ready && outlook.Display?.Inputs.Ramp.X[23] == 75 &&
+        Check(results.Ready && results.Display?.Inputs.Ramp.X[23] == 75 &&
             Counters() == (beforeResize.Evaluations + 20, beforeResize.Prices + 20, beforeResize.Reads, 0),
             "Twenty warmed commits each reprice once and issue zero archive reads or submissions");
 
@@ -199,7 +199,7 @@ public partial class Workbench
         Check(true, "PASS");
     }
 
-    static async Task WaitForOutlook(Func<bool> condition)
+    static async Task WaitForResults(Func<bool> condition)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         while (!condition()) await Task.Delay(20, timeout.Token);

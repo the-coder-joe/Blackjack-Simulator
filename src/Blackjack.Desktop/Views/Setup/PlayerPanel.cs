@@ -28,19 +28,19 @@ public sealed partial class SetupView
         public Button CloseButton { get; } = ActionButton("×", "Close player panel", "quiet");
         readonly TextBlock source = Small();
         readonly Border modified;
-        public Button AnalyzeButton { get; } = ActionButton("", "Analyze this player");
+        public Button AnalyzeButton { get; } = ActionButton("", "Show this player's results");
         readonly Button reset = ActionButton("Reset"), saveNew = ActionButton("Save as new player");
 
         Guid?[] counts = [], strategies = [];
         readonly ComboBox count = Wide("Counting system"), strategy = Wide("Strategy"), secondSeat = new();
         readonly Button editCount = ActionButton("Edit", "Edit counting system"), editChart = ActionButton("Edit chart");
         readonly CheckBox deviations = new() { Content = "Use deviations", Classes = { "switch" } };
-        readonly TextBlock plain = Small("Plain basic strategy, no insurance. The count still drives entry and, in Outlook, bets.");
+        readonly TextBlock plain = Small("Plain basic strategy, no insurance. The count still drives entry and, on the Results page, bets.");
         readonly Border stale, offer;
         readonly TextBlock offerText = Note("");
 
         readonly Button oneSpot = Segment("Spots", "One spot"), twoSpots = Segment("Spots", "Two spots"),
-            countSpot = Segment("Spots", "Second at a count"), every = Segment("Entry", "Play every round"),
+            countSpot = Segment("Spots", "Add a second spot at this count"), every = Segment("Entry", "Play every round"),
             byCount = Segment("Entry", "Enter and leave by count"), startIn = Segment("Start of shoe", "In"),
             startOut = Segment("Start of shoe", "Out"), recordOff = Segment("Record results", "Off"),
             recordOn = Segment("Record results", "On");
@@ -55,10 +55,10 @@ public sealed partial class SetupView
         readonly (CollectionFlags Flag, CheckBox Box)[] flags =
         [
             (CollectionFlags.Signs, new() { Content = "Win and loss counts" }),
-            (CollectionFlags.Actions, new() { Content = "Action counts" }),
-            (CollectionFlags.Distribution, new() { Content = "Full distribution" })
+            (CollectionFlags.Actions, new() { Content = "How often each play was made" }),
+            (CollectionFlags.Distribution, new() { Content = "Full range of outcomes" })
         ];
-        readonly TextBlock outlookLimit = Small("Outlook cannot edit wagers for a player with two spots or without a count.");
+        readonly TextBlock resultsLimit = Small("The Results page can't edit bets for a player with two spots or without a count.");
 
         // Styled as the Border it is.
         protected override Type StyleKeyOverride => typeof(Border);
@@ -110,6 +110,8 @@ public sealed partial class SetupView
             basic.Children.Add(Field(strategy, editChart));
 
             var hands = Section(page, "Hands and entry", "Hands and entry");
+            // The three labels only just fit the panel.
+            foreach (var spots in new[] { oneSpot, twoSpots, countSpot }) spots.Padding = new(8, 0);
             hands.Children.Add(Segments(oneSpot, twoSpots, countSpot));
             secondWhen = Words("Play it at", secondAt, "or higher ·");
             AutomationProperties.SetName(secondSeat, "Second spot seat");
@@ -138,8 +140,8 @@ public sealed partial class SetupView
                 recorded.Children.Add(box);
             }
             results.Children.Add(recorded);
-            results.Children.Add(outlookLimit);
-            results.Children.Add(Small("Bets are not set here. Outlook prices them from saved results."));
+            results.Children.Add(resultsLimit);
+            results.Children.Add(Small("You set bets later, on the Results page."));
 
             CloseButton.Click += (_, _) => view.ClosePanel();
             name.TextChanging += (_, _) =>
@@ -394,7 +396,7 @@ public sealed partial class SetupView
             modified.IsVisible = SetupEditing.IsModified(player);
             reset.IsEnabled = saved != null;
             saveNew.IsVisible = saved == null;
-            var analyze = analyzed ? "Analyzing this player" : "Analyze this player";
+            var analyze = analyzed ? "Showing this player's results" : "Show this player's results";
             AnalyzeButton.Content = analyzed ? $"✓ {analyze}" : analyze;
             AnalyzeButton.Classes.Set("primary", analyzed);
             AutomationProperties.SetName(AnalyzeButton, analyze);
@@ -450,7 +452,7 @@ public sealed partial class SetupView
             SetSelected(recordOn, player.Record != null);
             recorded.IsVisible = player.Record != null;
             foreach (var (flag, box) in flags) box.IsChecked = player.Record?.HasFlag(flag) == true;
-            outlookLimit.IsVisible = analyzed && (second != null || !counting);
+            resultsLimit.IsVisible = analyzed && (second != null || !counting);
         }
 
         void CountText(TextBox box, TextBlock error, PlayerInput input, int? value, bool switched)
