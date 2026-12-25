@@ -193,8 +193,40 @@ public static class SetupEditing
         }
         return strategy with { Edits = edits };
     }
-    public static BasicStrategy ResetSquares(BasicStrategy strategy, IEnumerable<StrategySquare> squares)
-    { var set = squares.ToHashSet(); return strategy with { Edits = strategy.Edits.RemoveAll(e => set.Contains(e.Square)) }; }
+    /// <summary>Sets a square's plays for one or both soft 17 rules, keeping only what differs from the built-in charts.
+    /// Returns the same strategy when the square already plays that way.</summary>
+    public static BasicStrategy SetPlays(BasicStrategy strategy, StrategySquare square, ImmutableList<PlayAction> actions,
+        Soft17 when, StrategyChart standsBuiltIn, StrategyChart hitsBuiltIn)
+    {
+        if (!StrategyPlays.ValidActions(square, actions)) throw new ArgumentException("Invalid plays.");
+        bool Plays(StrategyChart builtIn, bool hitSoft17) => !StrategyChart.Applies(when, hitSoft17) ||
+            builtIn.With(strategy, hitSoft17)[square].SequenceEqual(actions);
+        if (Plays(standsBuiltIn, false) && Plays(hitsBuiltIn, true)) return strategy;
+        var result = SetActions(strategy, [square], actions, when);
+        return result with { Edits = result.Edits.RemoveAll(e => e.Square == square &&
+            (e.When == Soft17.DealerHits || e.Actions.SequenceEqual(standsBuiltIn[square])) &&
+            (e.When == Soft17.DealerStands || e.Actions.SequenceEqual(hitsBuiltIn[square]))) };
+    }
+    /// <summary>Returns squares to the built-in play for one or both soft 17 rules.</summary>
+    public static BasicStrategy ResetSquares(BasicStrategy strategy, IEnumerable<StrategySquare> squares, Soft17 when = Soft17.Any)
+    {
+        var set = squares.ToHashSet();
+        if (when == Soft17.Any) return strategy with { Edits = strategy.Edits.RemoveAll(e => set.Contains(e.Square)) };
+        var other = when == Soft17.DealerHits ? Soft17.DealerStands : Soft17.DealerHits;
+        var edits = strategy.Edits.RemoveAll(e => set.Contains(e.Square) && e.When == when);
+        // An edit for both rules stays for the other one, unless that rule already has its own.
+        foreach (var edit in edits.Where(e => set.Contains(e.Square) && e.When == Soft17.Any).ToArray())
+            edits = edits.Any(e => e.Square == edit.Square && e.When == other)
+                ? edits.Remove(edit) : edits.Replace(edit, edit with { When = other });
+        return strategy with { Edits = edits };
+    }
+    /// <summary>Whether two versions of a strategy would save the same thing.</summary>
+    public static bool SameStrategy(BasicStrategy a, BasicStrategy b)
+    {
+        static IEnumerable<string> Keys(BasicStrategy strategy) => strategy.Edits
+            .Select(e => $"{e.Square} {e.When} {string.Join(',', e.Actions)}").Order(StringComparer.Ordinal);
+        return a.Name == b.Name && Keys(a).SequenceEqual(Keys(b));
+    }
     public static BasicStrategy ResetAll(BasicStrategy strategy) => strategy with { Edits = [] };
     public static CountingSystem AddDeviation(CountingSystem count, Deviation deviation) => count.Deviations.Contains(deviation)
         ? throw new ArgumentException("Duplicate deviation.") : count with { Deviations = count.Deviations.Add(deviation) };

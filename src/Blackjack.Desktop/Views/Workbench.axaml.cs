@@ -38,10 +38,17 @@ public partial class Workbench : Window
         SetupGame();
         SetupOutlook();
         SetOutlookVisible(true);
+        // The editor walkthrough on its own, for checking it without the rest.
+        var strategyOnly = args.Contains("--strategy-only");
         if (verify && verificationRoot == null) Opened += async (_, _) =>
         {
             int code = 0;
-            try { if (setupIndex >= 0) await WalkthroughSetup(); else await WalkthroughOutlook(args[index + 2]); }
+            try
+            {
+                if (strategyOnly) await WalkthroughStrategy();
+                else if (setupIndex >= 0) await WalkthroughSetup();
+                else await WalkthroughOutlook(args[index + 2]);
+            }
             catch (Exception ex) { code = 1; File.WriteAllText(Path.Combine(root, "failure.txt"), ex.ToString()); }
             finally
             {

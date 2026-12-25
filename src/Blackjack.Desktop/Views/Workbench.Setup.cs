@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.Automation;
 using Avalonia.Threading;
 using Avalonia.Layout;
@@ -9,13 +10,14 @@ namespace Blackjack.Desktop.Views;
 public partial class Workbench
 {
     SetupViewModel setup = null!;
+    SetupView setupView = null!;
     bool closeReady;
     bool closePending;
 
     void SetupGame()
     {
         setup = new(repo, root);
-        var view = new SetupView(setup);
+        var view = setupView = new SetupView(setup);
         GameSetupHost.Child = view;
         view.OpenResultRequested += (id, player) => Guard(async () =>
         {
@@ -32,12 +34,13 @@ public partial class Workbench
             {
                 // Let Avalonia finish the cancelled close before a synchronous save can re-enter Close.
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-                if (setup.Run.Phase == SetupRunPhase.Running)
-                {
-                    var choice = await AskCloseRun();
-                    if (choice == 0) return;
-                    if (choice == 1) setup.StopAndSave(); else setup.CancelAndDiscard();
-                }
+                // Both questions come before either answer takes effect, so "stay" loses nothing.
+                var leaveEditor = await setupView.AskLeaveEditorAsync();
+                if (leaveEditor == null) return;
+                var choice = 0;
+                if (setup.Run.Phase == SetupRunPhase.Running && (choice = await AskCloseRun()) == 0) return;
+                leaveEditor();
+                if (choice == 1) setup.StopAndSave(); else if (choice == 2) setup.CancelAndDiscard();
                 IsEnabled = false;
                 await setup.RunFinished;
                 await setup.SaveNowAsync();
@@ -62,6 +65,8 @@ public partial class Workbench
         };
     }
 
+    Task<bool> LeaveEditor() => setupView.LeaveEditorAsync();
+
     async Task<int> AskCloseRun()
     {
         var (dialog, answer) = Ask("Simulation running", "What would you like to do with the running simulation?",
@@ -73,7 +78,14 @@ public partial class Workbench
     }
 
     /// <summary>The last choice is the safe one: it has the focus, and Escape or closing the dialog chooses it.</summary>
-    (Window Dialog, Task<int> Answer) Ask(string title, string question, (string Label, int Result)[] choices)
+    (Window Dialog, Task<int> Answer) Ask(string title, string question, (string Label, int Result)[] choices) =>
+        Ask(this, title, new TextBlock { Text = question, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+            [.. choices.Select(choice => (choice.Label, choice.Result, (string?)null))]);
+
+    /// <summary>A question over the window. Result 0 is the safe choice: Escape or closing the dialog gives it,
+    /// and it has the focus unless the body has something to fill in.</summary>
+    internal static (Window Dialog, Task<int> Answer) Ask(Window owner, string title, Control body,
+        (string Label, int Result, string? Style)[] choices)
     {
         var dialog = new Window
         {
@@ -81,19 +93,26 @@ public partial class Workbench
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         var panel = new StackPanel { Margin = new Avalonia.Thickness(18), Spacing = 16 };
-        panel.Children.Add(new TextBlock { Text = question, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        panel.Children.Add(body);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        foreach (var (label, result) in choices)
+        var input = body.GetSelfAndLogicalDescendants().OfType<Control>().FirstOrDefault(c => c is TextBox or ComboBox);
+        if (input != null) dialog.Opened += (_, _) =>
         {
-            var button = new Button { Content = label, IsCancel = result == 0 };
+            input.Focus(Avalonia.Input.NavigationMethod.Tab);
+            (input as TextBox)?.SelectAll();
+        };
+        foreach (var (label, result, style) in choices)
+        {
+            var button = new Button { Content = label, IsCancel = result == 0, IsDefault = style == "primary" };
             AutomationProperties.SetName(button, label);
+            if (style != null) button.Classes.Add(style);
             button.Click += (_, _) => dialog.Close(result);
-            if (result == 0) dialog.Opened += (_, _) => button.Focus();
+            if (result == 0 && input == null) dialog.Opened += (_, _) => button.Focus();
             buttons.Children.Add(button);
         }
         panel.Children.Add(buttons);
         dialog.Content = new UserControl { Content = panel, Classes = { "setup" } };
-        if (verify) KeepOffScreen(dialog);
-        return (dialog, dialog.ShowDialog<int>(this));
+        if (owner is Workbench { verify: true }) KeepOffScreen(dialog);
+        return (dialog, dialog.ShowDialog<int>(owner));
     }
 }

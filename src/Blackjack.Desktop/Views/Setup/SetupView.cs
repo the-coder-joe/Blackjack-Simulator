@@ -129,7 +129,7 @@ public sealed partial class SetupView : UserControl
         Add(line, analyzing, 1);
         Add(bar, line);
         barStatus.MinHeight = problemButton.MinHeight = 33;
-        barStatus.Click += (_, _) => { if (model.Run.RunId != null) OpenSaved(); else Select(SetupSection.Run); };
+        barStatus.Click += (_, _) => LeaveThen(() => { if (model.Run.RunId != null) OpenSaved(); else Select(SetupSection.Run); });
         Add(bar, barStatus, 1);
         problemButton.Click += (_, _) => ShowProblems();
         Add(bar, problemButton, 2);
@@ -137,6 +137,8 @@ public sealed partial class SetupView : UserControl
         run.MinWidth = 96;
         run.MinHeight = 33;
         run.FontSize = 13;
+        // Starting a run from the bar shows its progress, so a clean editor makes way.
+        run.Click += (_, _) => { if (openEditor != null && model.Run.Phase == SetupRunPhase.Running) LeaveThen(() => { }); };
         Add(bar, run, 3);
         return new Border
         {
@@ -174,7 +176,7 @@ public sealed partial class SetupView : UserControl
                 UpdateSummary();
             }
             if (change.HasFlag(SetupChange.Issues)) UpdateProblems();
-            if ((change & (SetupChange.Issues | SetupChange.Match | SetupChange.Run)) != 0) UpdateRun();
+            if ((change & (SetupChange.Issues | SetupChange.Match | SetupChange.Run)) != 0) RefreshDraftBlock();
             if (change.HasFlag(SetupChange.Storage))
             {
                 storage.Text = model.StorageProblem;
@@ -251,6 +253,11 @@ public sealed partial class SetupView : UserControl
     void Navigate(SetupProblem problem)
     {
         problemPopup.IsOpen = false;
+        if (openEditor != null)
+        {
+            LeaveThen(() => Navigate(problem));
+            return;
+        }
         var field = problem.Issue.Field;
         var section = field == SetupField.DealerSequence ? SetupSection.Table : problem.Issue.Section;
         Select(section);

@@ -302,6 +302,7 @@ public partial class Workbench
         await Both("failed", failing);
         failing.Close();
         await WaitForOutlook(() => !failing.IsVisible);
+        await WalkthroughStrategy();
         Check(true, "Setup walkthrough passed");
     }
 }
