@@ -16,7 +16,7 @@ internal partial class ResultsView : UserControl
     static readonly IBrush Ink = Brush.Parse("#15322B"), Muted = Brush.Parse("#526860"), Jade = Brush.Parse("#006B53"), Line = Brush.Parse("#DCE7E0"), Pale = Brush.Parse("#F4F8F5"), Loss = Brush.Parse("#A74234");
     readonly TextBlock identity = Text("Open a saved result", 16, true), source = Text("", 12), statusText = Text("", 12);
     readonly TextBlock win = Text("—", 40, true), sd = Text("—", 13, true), ruin = Text("—", 13, true), edge = Text("—", 13, true), score = Text("—", 13, true);
-    readonly TextBlock low = Text("—", 14, true), expected = Text("—", 14, true), high = Text("—", 14, true), rampNote = Text("", 12), rampTitle = Text("Bet at each true count", 15, true);
+    readonly TextBlock winMargin = Text("", 12), low = Text("—", 14, true), expected = Text("—", 14, true), high = Text("—", 14, true), rampNote = Text("", 12), rampTitle = Text("Bet at each true count", 15, true);
     readonly ResultsPlot plot = new() { Height = 157, MinWidth = 150 };
     readonly ResultsProjectionTable table = new();
     readonly Grid overview;
@@ -29,6 +29,9 @@ internal partial class ResultsView : UserControl
     readonly Dictionary<int, Button> horizons = [];
     readonly Dictionary<TextBox, string> accepted = [];
     bool refreshing, initialPositioned;
+
+    const string MarginHelp = "± is the 95% margin of error from simulating a limited number of hands. More hands make it smaller. " +
+        "It doesn't show how much your own results will vary. The profit chart shows that.";
 
     internal TextBox BankrollEditor { get; } = Editor("Bankroll in dollars", 88);
     internal TextBox PaceEditor { get; } = Editor("Hands per hour", 65);
@@ -65,11 +68,12 @@ internal partial class ResultsView : UserControl
         hero.Children.Add(Text("Expected hourly win", 14, true));
         var winRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { win, Text("/ hour", 12) } };
         hero.Children.Add(winRow);
+        hero.Children.Add(winMargin);
         hero.Children.Add(Metric("Hourly standard deviation", sd));
         hero.Children.Add(Metric("Risk of ruin", ruin));
         hero.Children.Add(Metric("Player edge", edge));
         var scoreRow = Metric("Game score (c-SCORE)", score);
-        ToolTip.SetTip(scoreRow, "Win rate compared with risk. Higher is better.");
+        ToolTip.SetTip(scoreRow, "Win rate compared with risk. Higher is better. " + MarginHelp);
         hero.Children.Add(scoreRow);
         hero.Children.Add(Setting("Bankroll $", BankrollEditor));
         var paceRow = Setting("Hands per hour", PaceEditor);
@@ -153,10 +157,17 @@ internal partial class ResultsView : UserControl
             identity.Text = header == null ? "Results" : $"{header.Config.Decks} decks · {(header.Config.HitSoft17 ? "H17" : "S17")} · {(header.Config.DoubleAfterSplit ? "DAS" : "No DAS")} · Cut {header.Config.Cut} · Player {player!.Coverage.Player + 1}";
             source.IsVisible = display != null;
             source.Text = display == null ? "" : $"{display.Price.Hands:N0} hands · {CountDescription(player!.Coverage)} · {(display.Additional.Count == 0 ? "Result" : $"{display.Additional.Count + 1} results combined, first")} {header!.RunId.ToString()[..8]}";
-            win.Text = Money(display?.Price.Hourly); sd.Text = Money(display?.Price.HourlySd);
+            win.Text = Money(display?.Price.Hourly); win.Foreground = display?.Price.Hourly < 0 ? Loss : Ink; sd.Text = Money(display?.Price.HourlySd);
             ruin.Text = RuinPercent(display?.Calculators.Ruin); edge.Text = Percent(display?.Price.Edge); score.Text = Number(display?.Calculators.ComparativeScore);
             ToolTip.SetTip(win, display?.Price.HourlyUnavailableReason); ToolTip.SetTip(sd, display?.Price.HourlyUnavailableReason);
-            ToolTip.SetTip(edge, display?.Price.EdgeUnavailableReason);
+            ToolTip.SetTip(edge, display?.Price.EdgeUnavailableReason ?? MarginHelp);
+            var margins = display == null ? default : ResultsMargins.From(display.Price);
+            winMargin.Text = "Margin of error " + (margins.Hourly is { } hourlyMargin ? ResultsMargins.Money(hourlyMargin) : "unavailable");
+            ToolTip.SetTip(winMargin, margins.Hourly != null ? MarginHelp :
+                display?.Price.HourlyUnavailableReason ?? display?.Price.UncertaintyUnavailableReason ?? "This result can't provide a margin of error.");
+            if (margins.Edge is { } edgeMargin) edge.Text += " " + ResultsMargins.Percent(edgeMargin);
+            ToolTip.SetTip(score, display != null && margins.Score == null ? "No margin of error is shown because this result is too small to rule out a win rate of zero, or has no error data." : null);
+            if (margins.Score is { } scoreMargin) score.Text += " " + ResultsMargins.Number(scoreMargin);
             plot.Series = table.Series = display?.Projection;
             var end = display?.Projection?.Endpoint;
             low.Text = Money(end?.Lower, 0); expected.Text = Money(end?.Expected, 0); high.Text = Money(end?.Upper, 0);
@@ -170,6 +181,13 @@ internal partial class ResultsView : UserControl
             rampNote.Text = display?.RampIssue is { } issue ? $"{issue} The figures use example bets." :
                 "Top: your bet. Bottom: what this count adds to or takes from your hourly win." +
                 (exampleBets ? " Starting bets are examples. Enter your own." : "");
+            rampNote.Text += (display?.BetLimits.TableMinimum, display?.BetLimits.TableMaximum) switch
+            {
+                (decimal min, decimal maximum) => $" Table limits ${min:#,0.##}–${maximum:#,0.##} per spot.",
+                (decimal min, null) => $" Table minimum ${min:#,0.##} per spot.",
+                (null, decimal maximum) => $" Table maximum ${maximum:#,0.##} per spot.",
+                _ => ""
+            };
             var max = display?.Cells.Max(c => c.Wager) ?? 0;
             foreach (var (count, editor) in editors)
             {
@@ -191,8 +209,8 @@ internal partial class ResultsView : UserControl
 
     static void SetText(TextBox box, string value) { if (box.Text != value) box.Text = value; }
     static string CountLabel(int c) => c == -20 ? "≤−20" : c == 20 ? "≥+20" : c > 0 ? $"+{c}" : c.ToString().Replace('-', '−');
-    static string Money(double? n, int digits = 2) => n is double v && double.IsFinite(v) ? v.ToString($"C{digits}") : "—";
-    static string SignedMoney(double? n) => n is double v && double.IsFinite(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.Abs(v).ToString("C2") : "—";
+    static string Money(double? n, int digits = 2) => ResultsMoney.Format(n, digits);
+    static string SignedMoney(double? n) => ResultsMoney.Format(n, 2, true);
     static string Percent(double? n) => n is double v && double.IsFinite(v) ? v.ToString("P2") : "—";
     static string RuinPercent(double? n) => n is > 0 and < 0.0001 ? "<0.01%" : Percent(n);
     static string CountDescription(Coverage coverage) => coverage.Signal switch

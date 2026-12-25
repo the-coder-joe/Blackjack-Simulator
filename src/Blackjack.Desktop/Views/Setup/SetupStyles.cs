@@ -62,10 +62,15 @@ public sealed partial class SetupView
         var card = Card(parent);
         var button = ActionButton("▶  Advanced", name, "disclosure");
         var group = new StackPanel { Spacing = 8, IsVisible = false };
+        AutomationProperties.SetItemStatus(button, "Collapsed");
         button.Click += (_, _) => group.IsVisible = !group.IsVisible;
         group.PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty) button.Content = group.IsVisible ? "▼  Advanced" : "▶  Advanced";
+            if (e.Property == IsVisibleProperty)
+            {
+                button.Content = group.IsVisible ? "▼  Advanced" : "▶  Advanced";
+                AutomationProperties.SetItemStatus(button, group.IsVisible ? "Expanded" : "Collapsed");
+            }
         };
         card.Children.Add(button);
         card.Children.Add(group);

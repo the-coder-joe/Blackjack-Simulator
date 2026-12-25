@@ -208,7 +208,6 @@ public sealed partial class SetupView
                     if (Second() is not { } second || second.Position == to) return;
                     if (view.openSeat == second.Position) view.openSeat = to;
                     Model.Update(setup => SetupEditing.MoveSeat(setup, second.Position, to));
-                    view.RevealSoon();
                 });
             };
             every.Click += (_, _) =>

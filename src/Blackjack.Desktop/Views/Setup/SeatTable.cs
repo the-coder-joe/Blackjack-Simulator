@@ -16,10 +16,11 @@ public sealed partial class SetupView
         // Seat centres as percentages of the table. Seat 1 is at the dealer's left.
         static readonly Point[] Places =
             [new(85, 19), new(83, 48), new(74.5, 77), new(50, 83), new(25.5, 77), new(17, 48), new(15, 19)];
+        const double SeatWidth = 130, SeatHeight = 124, SeatGap = 8;
 
         readonly SetupView view;
         readonly Felt felt = new();
-        readonly StackPanel dealer = new() { Width = 200 };
+        readonly StackPanel dealer = new();
         readonly TextBlock rules = DealerText(11.5, "#c3dbd0");
         readonly SeatView[] seats;
 
@@ -71,7 +72,7 @@ public sealed partial class SetupView
 
         static TextBlock DealerText(double size, string color) => new()
         {
-            FontSize = size, Foreground = Brush.Parse(color), TextAlignment = TextAlignment.Center
+            FontSize = size, Foreground = Brush.Parse(color), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap
         };
 
         public Control View(int position) => seats[position - 1];
@@ -119,21 +120,44 @@ public sealed partial class SetupView
         static string StrategyName(SetupLibrary library, PlayerSettings? settings) => settings == null ? "Missing item"
             : library.Strategy(settings.StrategyId)?.Name ?? "Missing strategy";
 
+        // Leave room for three occupied seats across the bottom while preserving the text sizes.
+        static double OccupiedWidth(double width) => Math.Clamp((width - SeatGap * 4) / 3, 0, SeatWidth);
+
+        static Point SeatCenter(Size size, int position)
+        {
+            var place = Places[position - 1];
+            var width = OccupiedWidth(size.Width);
+            var inset = Math.Min(size.Width / 2, width / 2 + SeatGap);
+            var x = Math.Clamp(size.Width * place.X / 100, inset, size.Width - inset);
+            if (position == 3) x = Math.Max(x, size.Width / 2 + width + SeatGap);
+            if (position == 5) x = Math.Min(x, size.Width / 2 - width - SeatGap);
+            var top = Math.Min(size.Height / 2, SeatHeight / 2);
+            return new(Math.Clamp(x, inset, size.Width - inset),
+                Math.Clamp(size.Height * place.Y / 100, top, size.Height - top));
+        }
+
+        static double CenterWidth(Size size, int leftSeat) =>
+            Math.Max(0, size.Width - 2 * SeatCenter(size, leftSeat).X - OccupiedWidth(size.Width) - SeatGap);
+
         protected override Size MeasureOverride(Size available)
         {
-            foreach (var child in Children) child.Measure(available);
-            return new(540, 478);
+            if (!double.IsFinite(available.Width)) available = new(540, available.Height);
+            dealer.Measure(new(Math.Min(200, CenterWidth(available, 7)), available.Height));
+            foreach (var seat in seats) seat.Measure(seat.Fit(OccupiedWidth(available.Width)));
+            felt.Measure(available);
+            return new(0, 0);
         }
 
         protected override Size ArrangeOverride(Size size)
         {
             felt.Arrange(new(size));
-            dealer.Arrange(new(size.Width / 2 - 100, size.Height * .04, 200, dealer.DesiredSize.Height));
+            var dealerWidth = Math.Min(200, CenterWidth(size, 7));
+            dealer.Arrange(new((size.Width - dealerWidth) / 2, size.Height * .04, dealerWidth, dealer.DesiredSize.Height));
             foreach (var seat in seats)
             {
-                var place = Places[seat.Position - 1];
-                seat.Arrange(new(size.Width * place.X / 100 - seat.Width / 2, size.Height * place.Y / 100 - seat.Height / 2,
-                    seat.Width, seat.Height));
+                var center = SeatCenter(size, seat.Position);
+                var fit = seat.Fit(OccupiedWidth(size.Width));
+                seat.Arrange(new(center.X - fit.Width / 2, center.Y - fit.Height / 2, fit.Width, fit.Height));
             }
             return size;
         }
@@ -181,25 +205,32 @@ public sealed partial class SetupView
                     path.EndFigure(true);
                     return geometry;
                 }
-                context.DrawGeometry(Cloth, null, Outline(2, 2, 9, 82, 88, 98, 98));
-                context.DrawGeometry(null, Gold, Outline(3, 3.3, 10, 81, 87, 96.7, 96.7));
+                // Widen the lower curve as the outside seats move into three columns.
+                var compact = Math.Min(1, (SeatWidth - OccupiedWidth(width)) / 22);
+                var shoulder = compact * 22;
+                var curve = compact * 12;
+                context.DrawGeometry(Cloth, null, Outline(2, 2, 9, 82 + shoulder, 88 + curve, 98, 98));
+                context.DrawGeometry(null, Gold, Outline(3, 3.3, 10, 81 + shoulder, 87 + curve, 96.7, 96.7));
 
-                var origin = new Point(width / 2 - 135, height * .44 - 52);
-                Curved(context, pays, origin + new Point(5, 24), origin + new Point(135, 92), origin + new Point(265, 24),
-                    15, 3, Brush.Parse("#e8d7a6"));
-                Curved(context, soft, origin + new Point(45, 14), origin + new Point(135, 62), origin + new Point(225, 14),
-                    10, 2.5, Brush.Parse("#b4d0c5"));
+                var scale = Math.Min(1, CenterWidth(Bounds.Size, 6) / 240);
+                if (scale > 0)
+                {
+                    using var print = context.PushTransform(Matrix.CreateScale(scale, scale) *
+                        Matrix.CreateTranslation(width / 2, height * .44));
+                    Curved(context, pays, new(-130, -28), new(0, 40), new(130, -28), 15, 3, Brush.Parse("#e8d7a6"));
+                    Curved(context, soft, new(-90, -38), new(0, 10), new(90, -38), 10, 2.5, Brush.Parse("#b4d0c5"));
+                }
 
                 // Lines run between the round seat numbers, which sit 40 above each seat's centre.
                 var lift = new Point(0, -40);
                 foreach (var (first, second) in links)
                 {
-                    var (a, b) = (Places[first - 1], Places[second - 1]);
+                    var (a, b) = (SeatCenter(Bounds.Size, first), SeatCenter(Bounds.Size, second));
                     var geometry = new StreamGeometry();
                     using (var path = geometry.Open())
                     {
-                        path.BeginFigure(At(a.X, a.Y) + lift, false);
-                        path.QuadraticBezierTo(At((a.X + b.X) / 4 + 25, (a.Y + b.Y) / 4 + 25) + lift, At(b.X, b.Y) + lift);
+                        path.BeginFigure(a + lift, false);
+                        path.QuadraticBezierTo((a + b) / 4 + new Point(width / 4, height / 4) + lift, b + lift);
                         path.EndFigure(false);
                     }
                     context.DrawGeometry(null, Link, geometry);
@@ -301,13 +332,22 @@ public sealed partial class SetupView
 
             static Border Chip(string text, string style) => new() { Classes = { "chip", style }, Child = new TextBlock { Text = text } };
 
+            public Size Fit(double occupiedWidth) => shown == null ? new(Math.Min(92, occupiedWidth), 72) : new(occupiedWidth, SeatHeight);
+
+            protected override Size MeasureOverride(Size available)
+            {
+                var compact = available.Width < 120;
+                more.Margin = new(0, 0, compact ? 0 : 6, 0);
+                modified.Padding = recorded.Padding = analyzed.Padding = new(compact ? 4 : 7, 0);
+                return base.MeasureOverride(available);
+            }
+
             public void Show(Occupant? seat)
             {
                 if (!first && seat == shown) return;
                 first = false;
                 shown = seat;
                 var empty = seat == null;
-                (Width, Height) = empty ? (92, 72) : (130, 124);
                 Tag = empty ? null : new DragSource(Position, null);
                 more.IsVisible = !empty;
                 Main.Classes.Set("empty", empty);

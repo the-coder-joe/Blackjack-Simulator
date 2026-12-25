@@ -4,7 +4,8 @@
    <ControlTemplate>
     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
             BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
-     <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+     <ContentPresenter Name="ButtonContent" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+       CornerRadius="{TemplateBinding CornerRadius}"
        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center"/>
     </Border>
    </ControlTemplate>
@@ -25,6 +26,7 @@
  </Style>
  <Style Selector="Button.mast, .setup Button, .setup CheckBox, .setup ComboBox"><Setter Property="FocusAdorner" Value="{x:Null}"/></Style>
  <Style Selector=".setup Button:pointerover"><Setter Property="Background" Value="#E9F5ED"/></Style>
+ <Style Selector="Button.mast:disabled, .setup Button:disabled"><Setter Property="Opacity" Value=".5"/></Style>
  <Style Selector="Button.mast">
   <Setter Property="BorderThickness" Value="0"/>
   <Setter Property="Padding" Value="12,0"/>
@@ -43,11 +45,11 @@
   <Setter Property="BorderBrush" Value="#006B53"/>
   <Setter Property="Foreground" Value="White"/>
  </Style>
- <Style Selector=".setup Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+ <Style Selector=".setup Button.primary:disabled /template/ ContentPresenter#ButtonContent">
   <Setter Property="Foreground" Value="White"/>
  </Style>
  <Style Selector=".setup Button.queue-action"><Setter Property="ClipToBounds" Value="False"/></Style>
- <Style Selector=".setup Button.queue-action:disabled /template/ ContentPresenter#PART_ContentPresenter">
+ <Style Selector=".setup Button.queue-action:disabled /template/ ContentPresenter#ButtonContent">
   <Setter Property="Background" Value="Transparent"/>
   <Setter Property="BorderBrush" Value="Transparent"/>
   <Setter Property="Foreground" Value="#526860"/>
@@ -73,6 +75,23 @@
   <Setter Property="Padding" Value="0"/>
   <Setter Property="Foreground" Value="#15322B"/>
   <Setter Property="FontWeight" Value="Bold"/>
+ </Style>
+ <Style Selector=".setup Button.disclosure:pointerover, .setup Button.disclosure:pressed">
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="Foreground" Value="#006B53"/>
+ </Style>
+ <Style Selector=".setup Button.disclosure:pointerover /template/ ContentPresenter#ButtonContent, .setup Button.disclosure:pressed /template/ ContentPresenter#ButtonContent">
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="BorderBrush" Value="Transparent"/>
+ </Style>
+ <Style Selector="Expander.projection-table:pointerover /template/ ToggleButton#PART_Header">
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="Foreground" Value="#006B53"/>
+ </Style>
+ <Style Selector="Expander.projection-table:pointerover /template/ ToggleButton#PART_Header /template/ ContentPresenter">
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="BorderBrush" Value="Transparent"/>
+  <Setter Property="Foreground" Value="#006B53"/>
  </Style>
  <Style Selector=".setup Button.section:pointerover, .setup Button.segment:pointerover">
   <Setter Property="Background" Value="#E9F5ED"/>
@@ -100,6 +119,11 @@
   <Setter Property="VerticalContentAlignment" Value="Center"/>
   <Setter Property="TextAlignment" Value="Right"/>
   <Setter Property="Width" Value="74"/>
+ </Style>
+ <!-- Keeps the hover fill inside the rounded drop-down list. -->
+ <Style Selector="ComboBoxItem">
+  <Setter Property="CornerRadius" Value="5"/>
+  <Setter Property="Margin" Value="4,0"/>
  </Style>
  <Style Selector=".setup TextBox.invalid"><Setter Property="BorderBrush" Value="#A74234"/></Style>
  <Style Selector=".setup CheckBox">

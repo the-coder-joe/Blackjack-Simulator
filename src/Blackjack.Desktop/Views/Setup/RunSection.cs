@@ -9,7 +9,7 @@ namespace Blackjack.Desktop.Views.Setup;
 public sealed partial class SetupView
 {
     readonly Grid runColumns = new() { ColumnDefinitions = new("1.1*,*"), ColumnSpacing = 12 };
-    readonly TextBlock description = Small(), status = Heading(""), progressText = Small(), matchText = Small();
+    readonly TextBlock description = Small(), status = Heading(""), progressText = Small(), speedText = Small(), matchText = Small();
     readonly TextBlock runningScenario = Small();
     readonly Button openSaved = ActionButton("View results", style: "primary");
     readonly Button openMatch = ActionButton("View saved result");
@@ -105,6 +105,8 @@ public sealed partial class SetupView
         AutomationProperties.SetName(progress, "Simulation progress");
         state.Children.Add(progress);
         state.Children.Add(progressText);
+        ToolTip.SetTip(speedText, "Speed and CPU use are averages since this run started. CPU use is the app's share of the whole computer.");
+        state.Children.Add(speedText);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         stop.Click += (_, _) => model.StopAndSave();
         discard.Click += (_, _) => model.CancelAndDiscard();
@@ -115,7 +117,7 @@ public sealed partial class SetupView
         state.Children.Add(buttons);
         state.Children.Add(editing);
         openSaved.Click += (_, _) => OpenSaved();
-        openMatch.Click += (_, _) => { if (model.Match is { } match) OpenResultRequested?.Invoke(match.RunId, match.PlayerIndex); };
+        openMatch.Click += (_, _) => { if (model.Match is { } match) OpenResultRequested?.Invoke(match.RunId, match.PlayerIndex, model.CurrentBetLimits); };
         repeatMatch.Click += (_, _) =>
         {
             if (!model.CanRun || model.Match is not { } match) return;
@@ -132,7 +134,7 @@ public sealed partial class SetupView
 
     void OpenSaved()
     {
-        if (model.Run.RunId is Guid id) OpenResultRequested?.Invoke(id, model.Run.PlayerIndex);
+        if (model.Run.RunId is Guid id) OpenResultRequested?.Invoke(id, model.Run.PlayerIndex, model.ResultBetLimits(id));
     }
 
     static string PhaseLabel(SetupRunPhase phase) => phase switch
@@ -142,6 +144,30 @@ public sealed partial class SetupView
         SetupRunPhase.Failed => "Run failed",
         _ => phase.ToString()
     };
+
+    static string Duration(TimeSpan time)
+    {
+        var seconds = (long)time.TotalSeconds;
+        return seconds < 60 ? $"{seconds} s" : seconds < 3600 ? $"{seconds / 60} min {seconds % 60} s" :
+            $"{seconds / 3600:N0} h {seconds % 3600 / 60} min";
+    }
+
+    internal static string SpeedLabel(SetupRunPhase phase, SimulationProgress? progress)
+    {
+        bool active = phase is SetupRunPhase.Running or SetupRunPhase.Stopping;
+        if (!active && phase != SetupRunPhase.Saved) return "";
+        if (progress is not { DealerRounds: > 0 }) return active ? "Measuring speed…" : "";
+        var rate = progress.DealerRoundsPerSecond;
+        var speed = (rate >= 1_000_000 ? $"{rate / 1_000_000:0.0} million" : $"{rate:N0}") + " rounds per second";
+        if (!active) return $"Took {Duration(progress.Elapsed)} · {speed}";
+        var parts = new List<string> { $"{Duration(progress.Elapsed)} elapsed" };
+        // A stop request makes the time to the full amount meaningless.
+        if (phase == SetupRunPhase.Running && progress.EstimatedRemaining is { } left)
+            parts.Add($"about {Duration(TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)))} left");
+        parts.Add(speed);
+        if (progress.ProcessCpuUsage is { } cpu) parts.Add($"{cpu:P0} CPU");
+        return string.Join(" · ", parts);
+    }
 
     void UpdateRun()
     {
@@ -194,6 +220,8 @@ public sealed partial class SetupView
             SetupRunPhase.Failed => state.Error,
             _ => $"{progress.Value:0.##}% · {done:N0} of {Count(target.Count, unit)}"
         };
+        speedText.Text = SpeedLabel(state.Phase, state.Progress);
+        speedText.IsVisible = speedText.Text.Length > 0;
         stop.IsVisible = discard.IsVisible = active && !model.IsStopping;
         openSaved.IsVisible = !active && state.Phase == SetupRunPhase.Saved && state.RunId != null;
         UpdateQueue();

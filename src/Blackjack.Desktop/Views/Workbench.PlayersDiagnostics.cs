@@ -278,6 +278,96 @@ public partial class Workbench
         await Open();
         await Resize(1210, 830);
 
+        await Scenario("resize", async () =>
+        {
+            var original = model.Setup;
+            var sizes = new[] { (1010, 600), (1010, 640), (1010, 680), (1179, 720), (1180, 760), (1210, 830), (1280, 680) };
+            try
+            {
+                for (var count = 1; count <= 7; count++)
+                {
+                    if (count > 1)
+                    {
+                        var position = Enumerable.Range(1, 7).First(position => At(position) == null);
+                        model.Update(setup => SetupEditing.AddPlayer(setup, model.Library, position, null, out _));
+                    }
+                    var first = model.Setup.Seats.Min(seat => seat.Position);
+                    foreach (var (width, height) in sizes)
+                    {
+                        await Resize(width, height);
+                        foreach (var panelOpen in new[] { false, true })
+                        {
+                            if (panelOpen) await Click(Seat(first));
+                            var seats = Enumerable.Range(1, 7).Select(Seat).ToArray();
+                            var table = Get<Panel>("Blackjack table");
+                            var area = InWindow(table);
+                            var stageBounds = InWindow((Grid)table.Parent!);
+                            var panel = Maybe<Button>("Close player panel")?.GetVisualAncestors().OfType<Border>()
+                                .First(border => border.Classes.Contains("panel"));
+                            var right = panel == null ? stageBounds.Right : InWindow(panel).Left;
+                            var visible = new Rect(stageBounds.X, stageBounds.Y, right - stageBounds.X, stageBounds.Height);
+                            var bounds = seats.Select(InWindow).ToArray();
+                            var unavailable = Enumerable.Range(0, 7).Where(i => !area.Contains(bounds[i]) ||
+                                bounds.Where((_, other) => other != i).Any(bounds[i].Intersects) ||
+                                (window.InputHitTest(bounds[i].Center) as Visual)?.GetSelfAndVisualAncestors()
+                                    .Contains(seats[i]) != true).Select(i => i + 1).ToArray();
+                            var state = $"resize-{count}-{(panelOpen ? "open" : "closed")}";
+                            Check((panel != null) == panelOpen && visible.Contains(area) &&
+                                new Rect(window.ClientSize).Contains(area) && unavailable.Length == 0,
+                                $"{width}x{height} {state}: all seats fit and accept clicks (unavailable: {string.Join(", ", unavailable)})");
+                            if (count is 1 or 7) Capture(window, state);
+                            if (panelOpen) await Escape();
+                        }
+                    }
+                }
+
+                await Resize(1010, 600);
+                await Click(Seat(1));
+                var (firstPlayer, lastPlayer) = (At(1)!.Id, At(7)!.Id);
+                await Drag(Token(1), Token(7), shot: "compact-drag");
+                Check(At(1)?.Id == lastPlayer && At(7)?.Id == firstPlayer,
+                    "Dragging between the outer seats swaps them at minimum size with the panel open");
+                foreach (var (action, state) in new[] { ("Edit chart", "strategy-editor"), ("Edit counting system", "count-editor") })
+                {
+                    await ClickName(action);
+                    if (window.setupView.OpenedEditor is CountEditor)
+                        await ClickName("Deviations tab");
+                    var chart = Visible<ChartGrid>(window).Single();
+                    var squares = Visible<ChartSquare>(chart).ToArray();
+                    var chartBounds = InWindow(chart);
+                    Check(squares.Length > 0 && squares.All(square => chartBounds.Contains(InWindow(square))),
+                        $"{state} at minimum size shows all {squares.Length} squares");
+                    Capture(window, state);
+                    await ClickName("Back");
+                }
+                await Escape();
+                await ClickName("Table");
+                Capture(window, "table-rules");
+                await ClickName("Results");
+                Capture(window, "results");
+                var args = Environment.GetCommandLineArgs();
+                var playersOnly = Array.IndexOf(args, "--players-only");
+                if (playersOnly >= 0 && args.Length > playersOnly + 1 && File.Exists(args[playersOnly + 1]))
+                {
+                    var sample = await window.repo.ImportAsync(Path.GetFullPath(args[playersOnly + 1]));
+                    await window.SelectResultsRun(sample.Run.RunId);
+                    await WaitForResults(() => window.results.Ready);
+                    await Settle();
+                    Capture(window, "results-loaded");
+                }
+                await ClickName("Game setup");
+                await ClickName("Players");
+            }
+            finally
+            {
+                model.Update(_ => original);
+                await Resize(1210, 830);
+            }
+        });
+
+        Rect InWindow(Control control) => new(control.TranslatePoint(default, window)!.Value,
+            control.TranslatePoint(new(control.Bounds.Width, control.Bounds.Height), window)!.Value);
+
         await Scenario("keyboard", async () =>
         {
             await Both("default");
@@ -639,6 +729,6 @@ public partial class Workbench
         await WaitForResults(() => window.closeReady && !window.IsVisible);
         if (failures.Count > 0)
             throw new InvalidOperationException($"Players walkthrough failed: {string.Join("; ", failures)}");
-        File.AppendAllText(log, "Players walkthrough passed" + Environment.NewLine);
+        File.AppendAllText(log, "PASS" + Environment.NewLine);
     }
 }

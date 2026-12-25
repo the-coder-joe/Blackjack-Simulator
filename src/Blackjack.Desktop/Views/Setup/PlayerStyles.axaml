@@ -31,7 +31,7 @@
   <!-- The rings and glow around a token reach past the button. -->
   <Setter Property="ClipToBounds" Value="False"/>
  </Style>
- <Style Selector=".setup Button.seat /template/ ContentPresenter#PART_ContentPresenter">
+ <Style Selector=".setup Button.seat /template/ ContentPresenter#ButtonContent">
   <Setter Property="VerticalContentAlignment" Value="Top"/><Setter Property="ClipToBounds" Value="False"/>
  </Style>
  <Style Selector=".setup Button.seat:pointerover"><Setter Property="Background" Value="Transparent"/></Style>

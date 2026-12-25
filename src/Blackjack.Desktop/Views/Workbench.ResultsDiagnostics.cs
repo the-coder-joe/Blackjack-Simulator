@@ -53,6 +53,18 @@ public partial class Workbench
         Check(true, "Recording and archive state checks passed");
         await Capture("results-baseline.png");
 
+        // Render a losing repricing without altering the walkthrough's accepted editor state.
+        var losingRamp = original.Inputs.Ramp with { X = new decimal[41] };
+        losingRamp.X[23] = original.Inputs.Ramp.X[23];
+        var losingVm = new ResultsViewModel();
+        await losingVm.EvaluateAsync(resultsRun!, original.Inputs with { Ramp = losingRamp }, [], new bool[41], default);
+        var losingDisplay = losingVm.Display!;
+        Check(losingDisplay.Price.Hourly < 0 && losingDisplay.Price.Edge < 0,
+            $"Losing repricing: hourly {losingDisplay.Price.Hourly:R}, edge {losingDisplay.Price.Edge:R}, projected {losingDisplay.Projection!.Endpoint.Expected:R}");
+        resultsView.Update(losingDisplay, "", true, false, false, false, _ => null);
+        await Capture("results-losing.png");
+        RefreshResults();
+
         var field = resultsView.WagerEditor(3);
         bool InResults(Control control) =>
             control.IsEffectivelyVisible && control.Bounds.Width > 0 && control.Bounds.Height > 0 &&
@@ -193,6 +205,33 @@ public partial class Workbench
         Check(results.Ready && results.Display?.Inputs.Ramp.X[23] == 75 &&
             Counters() == (beforeResize.Evaluations + 20, beforeResize.Prices + 20, beforeResize.Reads, 0),
             "Twenty warmed commits each reprice once and issue zero archive reads or submissions");
+
+        var limits = new TableBetLimits(25m, 60m);
+        await SelectResultsRun(archive.Run.RunId, setupLimits: limits);
+        var bounded = results.Display!;
+        Check(results.Ready && bounded.BetLimits == limits &&
+            bounded.Inputs.Ramp.X[20] == 25m && bounded.Inputs.Ramp.X[23] == 50m && bounded.Inputs.Ramp.X[25] == 60m,
+            "Opening Results with table limits adjusts the example bets");
+        await Capture("results-bet-limits.png");
+        var beforeBounds = Counters();
+        await Edit(field, "24");
+        Check(!results.Ready && results.Status == "The table minimum is $25." &&
+            ReferenceEquals(results.Display, bounded), "A bet below the table minimum keeps the previous accepted figures");
+        await Edit(field, "61");
+        Check(!results.Ready && results.Status == "The table maximum is $60." &&
+            ReferenceEquals(results.Display, bounded) && Counters() == beforeBounds,
+            "A bet above the table maximum keeps the previous figures with no pricing or reads");
+        Press(field, Key.Escape);
+        await evaluation;
+        Check(results.Ready && field.Text == "50" && Counters() == beforeBounds,
+            "Escape restores the previous in-range bet without analytics work");
+        await Edit(field, "60");
+        Check(results.Ready && results.Display?.Inputs.Ramp.X[23] == 60m &&
+            Counters() == (beforeBounds.Evaluations + 1, beforeBounds.Prices + 1, beforeBounds.Reads, 0),
+            "A bet at the maximum reprices the existing sample once");
+        Click(resultsView.UndoButton);
+        await evaluation;
+        Check(results.Ready && results.Display?.Inputs.Ramp.X[23] == 50m, "Undo restores the bounded example bet");
 
         var final = Counters();
         File.AppendAllText(log, $"Evaluations {final.Evaluations}, repricings {final.Prices}, archive reads {final.Reads}, simulation submissions {final.Submissions}{Environment.NewLine}");

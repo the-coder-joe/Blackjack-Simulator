@@ -8,7 +8,7 @@ public enum SetupSeverity { Note, Warning, Error }
 public enum SetupSection { Table, Players, Strategy, Counting, Entry, Run }
 public enum SetupField { Decks, Burns, Cut, FixedRounds, MaxHands, Payout, SurrenderUpcards, SurrenderOptions, Liability,
     DealerSequence, Seats, AnalyzePlayer, SavedPlayer, Strategy, CountingSystem, EntryRules, LeaveAt, CardTags,
-    CountMode, CountRounding, DeckEstimate, StrategySquare, Deviations, Target, Seed, Workers }
+    CountMode, CountRounding, DeckEstimate, StrategySquare, Deviations, Target, Seed, Workers, TableMinimum, TableMaximum }
 public sealed record SetupIssue(SetupSeverity Severity, SetupSection Section, string Message, Guid? PlayerId = null,
     StrategySquare? Square = null, Guid? ItemId = null, SetupField? Field = null);
 
@@ -86,10 +86,24 @@ public static class SetupResolver
     private delegate void Report(SetupSeverity severity, SetupSection section, string message, Guid? player = null,
         StrategySquare? square = null, Guid? item = null, SetupField? field = null);
 
+    public const string BetLimitOrderError = "The minimum bet must be at or below the maximum bet.";
+
     private static void CheckTable(GameSetup setup, Report add)
     {
         var game = setup.Game;
         void Error(SetupSection section, string message, SetupField field) => add(SetupSeverity.Error, section, message, field: field);
+        bool ValidBetLimit(decimal? amount, string name, SetupField field)
+        {
+            if (amount is not decimal value) return true;
+            if (value <= 0) Error(SetupSection.Table, $"The {name} bet must be above $0.", field);
+            else if (decimal.Round(value, 2) != value) Error(SetupSection.Table, $"Enter the {name} bet in whole cents.", field);
+            else return true;
+            return false;
+        }
+        var validMinimum = ValidBetLimit(setup.TableMinimum, "minimum", SetupField.TableMinimum);
+        var validMaximum = ValidBetLimit(setup.TableMaximum, "maximum", SetupField.TableMaximum);
+        if (validMinimum && validMaximum && setup.TableMinimum > setup.TableMaximum)
+            Error(SetupSection.Table, BetLimitOrderError, SetupField.TableMinimum);
         if (game.Decks is not (1 or 2 or 4 or 6 or 8)) Error(SetupSection.Table, "Use 1, 2, 4, 6 or 8 decks.", SetupField.Decks);
         var available = game.Decks * 52 - game.Burns;
         var dealer = game.DealerSequence == DealerSequence.AmericanPeek ? 2 : 1;

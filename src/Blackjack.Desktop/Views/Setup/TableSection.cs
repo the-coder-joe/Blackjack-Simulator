@@ -85,6 +85,11 @@ public sealed partial class SetupView
             earlyNote.IsVisible = model.Setup.Game.EarlyUpcards != 0;
         });
 
+        var betLimits = Card(right, "Bets");
+        Typed(betLimits, "Minimum bet $", SetupInput.TableMinimum, SetupField.TableMinimum);
+        Typed(betLimits, "Maximum bet $", SetupInput.TableMaximum, SetupField.TableMaximum);
+        betLimits.Children.Add(Small("Per spot before splits and doubles. Leave blank for no limit."));
+
         tableAdvanced = Advanced(page, "Advanced table rules");
         var groups = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 26 };
         tableAdvanced.Children.Add(groups);
