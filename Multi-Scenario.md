@@ -22,7 +22,7 @@ With lazy preparation and one generator per batch, the deepest executed stop aff
 
 ## Independent publication and stopping
 
-Publish each scenario when its own target is committed, even if a sibling needs more shoes. Apply [Stop and save or Cancel and discard](Application-Plan.md#stop-options) per unfinished member. Freeze the last dispatched range for a stopping member and exclude it from future dispatches. Preserve the execution horizon of every already dispatched call, including when the deepest member is discarded. Keep the shared plan and buffers alive for all remaining users.
+Publish each scenario when its own target is committed, even if a sibling needs more shoes. Apply [Stop and save or Stop and discard](Application-Plan.md#stop-options) per unfinished member. Freeze the last dispatched range for a stopping member and exclude it from future dispatches. Preserve the execution horizon of every already dispatched call, including when the deepest member is discarded. Keep the shared plan and buffers alive for all remaining users.
 
 For Save, apply the normal target and batch-order limits to the retained prefix. For Discard, omit that member's output without removing shared replay metadata from surviving results. Verify that a shallow result can be reopened and replayed after the deepest member was discarded, and that stopping the shallow member leaves the deeper one running.
 

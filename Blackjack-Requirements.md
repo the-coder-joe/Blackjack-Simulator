@@ -428,7 +428,7 @@ A **bet ramp** maps counts to initial wagers. The same simulated rounds can answ
   *Check* — The interface remains usable during simulation.
 
 - [ ] **SIM-05** · Engineering   
-  Show progress, throughput, elapsed time and estimated completion. Publish scenarios independently. Offer Stop and save, Cancel and discard, and restart.
+  Show progress, throughput, elapsed time and estimated completion. Publish scenarios independently. Offer Stop and save, Stop and discard, and restart.
   *Check* — Save a validated nonempty sample of complete shoes with actual totals and the original target. Mark an early finish explicitly. Discard or unexpected interruption cannot publish unfinished work. Previously completed scenarios remain available.
 
 - [ ] **SIM-06** · Engineering   

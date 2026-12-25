@@ -41,7 +41,7 @@ Everything here is built except the queue runner. The build plan says [when each
 Each new run gets its own range of random streams. The range must not overlap any saved, queued or active run, whatever their seeds, because combining and comparing check streams.
 
 - A queued scenario reserves its range when it is added.
-- **Repeat exactly** reuses a saved run's seed, first stream, batch size and amount. The seed alone no longer reproduces a run.
+- **Rerun with the same cards** reuses a saved run's seed, first stream, batch size and amount. The seed alone no longer reproduces a run.
 - Results already saved from stream 0 stay usable on their own. Those that share streams still cannot be combined or compared with error estimates.
 
 ### Compact result for Results

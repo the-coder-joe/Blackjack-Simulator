@@ -149,7 +149,7 @@ The application owns [job states](Data-Contracts.md#run-only-after-explicit-subm
 | Action | Work already dispatched | Library outcome |
 |---|---|---|
 | **Stop and save** | Stop assigning new work. Finish outstanding batches, including identical short-buffer retries. Validate and merge in logical order up to the normal target limit. | Publish each nonempty result with its requested target, actual totals and completion reason. Show **Saved early** if below target. |
-| **Cancel and discard** | Stop assigning new work. Drain native calls safely and discard all unpublished contributions for affected unfinished scenarios, including earlier batches. | No result for discarded scenarios. Keep unrelated scenarios running. |
+| **Stop and discard** | Stop assigning new work. Drain native calls safely and discard all unpublished contributions for affected unfinished scenarios, including earlier batches. | No result for discarded scenarios. Keep unrelated scenarios running. |
 
 Serialize stop requests with ordered commits per scenario. Once a target is committed, let publication finish. Otherwise the first accepted stop mode wins. Repeated requests return current status. If draining reaches the target, record normal completion. If no complete shoes were collected, report “Stopped before any shoes completed” without a run ID. An execution or validation failure never counts as an intentional early save.
 
