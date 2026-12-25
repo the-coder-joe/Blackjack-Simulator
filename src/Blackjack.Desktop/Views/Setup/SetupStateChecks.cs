@@ -31,6 +31,7 @@ public static class SetupStateChecks
         await CheckRuns(Path.Combine(root, "run-state"), repo);
         await CheckThrowingRunHandler(Path.Combine(root, "run-handler"));
         await CheckFrozenLibrary(Path.Combine(root, "frozen-library"));
+        await CheckQueue(Path.Combine(root, "queue"));
     }
 
     private static async Task CheckRevalidatingDrafts(string folder, RunRepository repo)
@@ -492,6 +493,55 @@ public static class SetupStateChecks
         var result = await repo.OpenAsync(vm.Run.RunId!.Value);
         Check(result.Summary.Run.Config.Players[0].Strategy?.Contains("= H 16 10 S") == true,
             "A library edit during the run leaves its original strategy in the archive.");
+    }
+
+    private static async Task CheckQueue(string folder)
+    {
+        var repo = new RunRepository(Path.Combine(folder, "runs"));
+        SetupQueueEntry entry;
+        await using (var vm = new SetupViewModel(repo, folder))
+        {
+            vm.SetText(SetupInput.Workers, "1");
+            vm.SetText(SetupInput.Seed, "54");
+            vm.Update(setup => setup with { Target = new(SimulationTargetKind.Shoes, 2) });
+            vm.SetText(SetupInput.Amount, "oops");
+            Check(!await vm.AddToQueueAsync("Invalid"), "Invalid text blocks adding to the queue.");
+            vm.ClearText(SetupInput.Amount);
+            Check(await vm.AddToQueueAsync("Frozen inputs"), "A valid setup can be queued.");
+            entry = vm.Queue.Single();
+            Check(await vm.AddToQueueAsync("Remove me") && await vm.RemoveQueuedAsync(vm.Queue[1].Id),
+                "A queue entry can be removed.");
+            vm.SetText(SetupInput.Seed, "55");
+            vm.Update(setup => setup with { Game = setup.Game with { HitSoft17 = true } });
+
+            vm.StartRun();
+            var direct = vm.RunFinished;
+            vm.StartQueue();
+            Check(vm.RunFinished == direct && !vm.IsQueueRunning, "The queue waits for a normal run to end.");
+            vm.CancelAndDiscard();
+            await direct;
+        }
+
+        await using (var vm = new SetupViewModel(repo, folder))
+        {
+            Check(vm.Queue.Single().Id == entry.Id && vm.Setup.Game.HitSoft17 && !vm.Queue[0].Config.HitSoft17,
+                "Restart restores the pending scenario with its frozen inputs.");
+            vm.SetText(SetupInput.Amount, "oops");
+            vm.StartQueue();
+            var queued = vm.RunFinished;
+            vm.StartRun();
+            Check(vm.RunFinished == queued && vm.IsQueueRunning && !vm.CanRun,
+                "The frozen queue can run with a current draft error and holds the run slot.");
+            await queued;
+            Check(vm.Run is { Phase: SetupRunPhase.Saved, RunId: not null } && vm.Queue.IsEmpty,
+                $"A saved queue entry is removed. {vm.Run.Error}");
+            var result = await repo.OpenAsync(vm.Run.RunId!.Value);
+            Check(!result.Summary.Run.Config.HitSoft17 && result.Summary.Replay[0].Identity.Seed == 54,
+                "The queued run uses the frozen rules and seed.");
+        }
+
+        await using var restored = new SetupViewModel(repo, folder);
+        Check(restored.Queue.IsEmpty, "The completed entry stays removed after the next restart.");
     }
 
     private static async Task Until(Func<bool> condition, string description)

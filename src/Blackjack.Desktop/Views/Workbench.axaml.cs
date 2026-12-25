@@ -40,6 +40,7 @@ public partial class Workbench : Window
         SetOutlookVisible(true);
         // One part of the setup walkthrough on its own, for checking it without the rest.
         var strategyOnly = args.Contains("--strategy-only");
+        var queueOnly = args.Contains("--queue-only");
         if (verify && verificationRoot == null) Opened += async (_, _) =>
         {
             int code = 0;
@@ -47,7 +48,7 @@ public partial class Workbench : Window
             {
                 if (strategyOnly) await WalkthroughStrategy();
                 else if (args.Contains("--players-only")) await WalkthroughPlayers();
-                else if (setupIndex >= 0) await WalkthroughSetup();
+                else if (setupIndex >= 0) await WalkthroughSetup(queueOnly);
                 else await WalkthroughOutlook(args[index + 2]);
             }
             catch (Exception ex) { code = 1; File.WriteAllText(Path.Combine(root, "failure.txt"), ex.ToString()); }

@@ -136,7 +136,8 @@ internal static class SetupRunChecks
                 stored.Config.Players.SequenceEqual(entry.Config.Players) &&
                 SetupRun.RemoveFromQueue(queued, 0).Queue.IsEmpty, "queue round trip and removal");
             var direct99 = await SetupRun.Start(repository, setup, library, 99, Options, queued.Queue).Completion;
-            var queued99 = await SetupRun.Start(repository, stored, Options).Completion;
+            var queuedResults = await RunQueue(repository, [stored]);
+            var queued99 = queuedResults.Single().Run.Terminal!;
             var queuedSaved = await repository.OpenAsync(queued99.RunId!.Value);
             var directSaved = await repository.OpenAsync(direct99.RunId!.Value);
             Check(!Streams(directSaved).Intersect(Streams(queuedSaved)).Any(), "direct start avoids the queue reservation");
@@ -145,6 +146,7 @@ internal static class SetupRunChecks
                 entry.FirstStream!.Value, entry.Target), Options, directJob);
             CheckReplay(queuedSaved, await repository.OpenAsync(explicitDirect!.Run.RunId),
                 "queued and direct scenarios agree with identical replay inputs");
+            await CheckQueue(Path.Combine(path, "queue"), setup, library);
 
             var ramp = SetupRun.DefaultOutlookRamp(run, player.PlayerId);
             Check(ramp is { Signal: CountKey.Running, Rounding: CountRounding.Floor } &&
@@ -233,6 +235,88 @@ internal static class SetupRunChecks
     }
 
     private static IEnumerable<ulong> Streams(SavedRun run) => run.Summary.Replay.Select(batch => batch.Identity.Stream);
+
+    private static async Task<List<SetupQueueUpdate>> RunQueue(RunRepository repository, IReadOnlyList<SetupQueueEntry> entries)
+    {
+        var results = new List<SetupQueueUpdate>();
+        await new SetupQueueRun(repository, entries, Options, update =>
+        {
+            if (update.Run.Terminal != null) results.Add(update);
+            return Task.CompletedTask;
+        }).Completion.WaitAsync(TimeSpan.FromSeconds(30));
+        return results;
+    }
+
+    private static async Task CheckQueue(string path, GameSetup setup, SetupLibrary library)
+    {
+        var repository = new RunRepository(path);
+        var store = new WorkspaceStore(Path.Combine(path, "workspaces"));
+        var queued = new WorkspaceSnapshot();
+        foreach (var name in new[] { "First", "Bad target", "Last", "Remove" })
+            queued = await SetupRun.AppendToQueueAsync(repository, queued, setup, library, 81, name);
+        queued = SetupRun.RemoveFromQueue(queued, 3);
+        var editedLibrary = library.Save(library.Strategies[0] with { Edits = [] }).Save(
+            library.Counts[0] with { Tags = library.Counts[0].Tags.SetItem(0, 0) });
+        var editedSetup = setup with { Game = setup.Game with { FixedRounds = 3 } };
+        queued = store.Save(queued with { Setup = editedSetup, Queue = queued.Queue.SetItem(1, queued.Queue[1] with
+        {
+            Target = new(SimulationTargetKind.Shoes, 0)
+        }) });
+        var reopened = store.Open(queued.Id);
+        var updates = await RunQueue(repository, reopened.Queue);
+        Check(updates.Select(u => (u.Position, u.Entry.Name, u.Run.Terminal!.Status)).SequenceEqual(new[]
+        {
+            (1, "First", SimulationStatus.Completed), (2, "Bad target", SimulationStatus.Failed),
+            (3, "Last", SimulationStatus.Completed)
+        }) && updates[1].Run.Terminal?.Error != null, "queue order, failure details, continuation and removal");
+
+        // Leave the original workspace on disk to reproduce a restart before the queue was updated.
+        repository = new(path);
+        var replayed = await RunQueue(repository, store.Open(queued.Id).Queue);
+        Check(replayed.Select(u => u.Run.Terminal!.RunId).SequenceEqual(updates.Select(u => u.Run.Terminal!.RunId)) &&
+            (await repository.FindAsync()).Count == 2, "restart skips saved scenarios by their queue identity");
+
+        var frozen = (await repository.OpenAsync(updates[0].Run.Terminal!.RunId!.Value)).Summary.Run;
+        var edited = SetupResolver.Resolve(reopened.Setup!, editedLibrary).Config!;
+        Check(frozen.Config.FixedRounds != edited.FixedRounds &&
+            frozen.Config.Players.Single().Strategy != edited.Players.Single().Strategy &&
+            frozen.Config.Players.Single().CountTags != edited.Players.Single().CountTags,
+            "queued archive keeps its frozen rules, strategy and count after workspace round trip");
+
+        foreach (bool restart in new[] { true, false })
+        {
+            var renamePath = Path.Combine(path, restart ? "restart" : "retry");
+            var ambiguous = new RunRepository(renamePath, afterRename: () => throw new IOException("Interrupted after save."));
+            Check((await RunQueue(ambiguous, [reopened.Queue[0]])).Single().Run.Terminal!.Status == SimulationStatus.Failed,
+                "interruption after archive rename leaves the workspace behind");
+            var recovered = restart ? new RunRepository(renamePath) : ambiguous;
+            var recovery = (await RunQueue(recovered, [reopened.Queue[0]])).Single().Run.Terminal;
+            Check(recovery is { Status: SimulationStatus.Completed, RunId: not null } &&
+                (await recovered.FindAsync()).Single().Summary.Run.RunId == recovery.RunId,
+                "unindexed published archive is recovered before retrying its queued scenario");
+        }
+
+        foreach (var mode in new[] { SimulationStopMode.StopAndSave, SimulationStopMode.CancelAndDiscard })
+        {
+            var longSetup = setup with { Target = new(SimulationTargetKind.MinimumDealerRounds, 100_000_000) };
+            var stopQueue = await SetupRun.AppendToQueueAsync(repository, new(), longSetup, library, 82, "Stop here");
+            stopQueue = await SetupRun.AppendToQueueAsync(repository, stopQueue, setup, library, 83, "Keep queued");
+            var controller = new TaskCompletionSource<SetupQueueRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var changes = new List<SetupQueueUpdate>();
+            var session = new SetupQueueRun(repository, stopQueue.Queue, Options, async update =>
+            {
+                changes.Add(update);
+                if (update.Run is { Terminal: null, Progress.Shoes: > 0 }) (await controller.Task).Stop(mode);
+            });
+            controller.SetResult(session);
+            await session.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+            var terminal = changes.Last().Run.Terminal;
+            Check(changes.All(u => u.Position == 1) && (mode == SimulationStopMode.StopAndSave
+                ? terminal is { Status: SimulationStatus.SavedEarly, RunId: not null }
+                : terminal is { Status: SimulationStatus.Discarded, RunId: null }),
+                $"{mode} affects the current scenario and leaves the rest unstarted");
+        }
+    }
 
     private static void CheckReplay(SavedRun expected, SavedRun actual, string description)
         => Check(expected.Summary.Replay.Select(batch => batch.Identity)

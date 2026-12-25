@@ -5,4 +5,5 @@ public sealed record SetupQueueEntry(Guid Id, string Name, SimulationConfig Conf
     ulong? FirstStream, SimulationTarget Target)
 {
     public SimulationConfig Config { get; } = WorkspaceSnapshot.FreezeConfig(Config);
+    public string? LastError { get; init; }
 }

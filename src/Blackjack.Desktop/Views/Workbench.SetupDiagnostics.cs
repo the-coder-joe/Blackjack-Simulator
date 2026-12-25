@@ -30,8 +30,14 @@ public partial class Workbench
         window.UpdateLayout();
     }
 
-    async Task WalkthroughSetup()
+    async Task WalkthroughSetup(bool queueOnly)
     {
+        if (queueOnly)
+        {
+            await WalkthroughQueue();
+            return;
+        }
+
         var log = Path.Combine(root, "setup-walkthrough.txt");
         File.WriteAllText(log, "");
         void Check(bool ok, string message)

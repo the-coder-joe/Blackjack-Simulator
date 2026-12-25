@@ -97,6 +97,26 @@ public sealed partial class RunRepository
         return streams.ToArray();
     }, CancellationToken.None);
 
+    internal Task<RunSummary?> FindQueueResultAsync(Guid id) => InBackground(() =>
+    {
+        using var db = OpenDatabase();
+        var result = Find();
+        if (result != null) return result;
+        using var pending = Command(db, "SELECT file_name FROM intents WHERE job_id = $job;", ("$job", Id(id)));
+        if (pending.ExecuteScalar() is not string file || !File.Exists(Path.Combine(directory, file))) return null;
+        Maintain(false, CancellationToken.None);
+        return Find();
+
+        RunSummary? Find()
+        {
+            using var command = Command(db, """
+                SELECT summary FROM archives
+                WHERE json_extract(summary, '$.Run.JobId') = $job LIMIT 1;
+                """, ("$job", Id(id)));
+            return command.ExecuteScalar() is string summary ? DeserializeSummary(summary) : null;
+        }
+    }, CancellationToken.None);
+
     public Task<SavedRun> OpenAsync(Guid runId, Guid? playerId = null, ulong? statisticalGroupId = null,
         CancellationToken cancellationToken = default)
         => InBackground(() => Open(new(runId, playerId, StatisticalGroupId: statisticalGroupId),

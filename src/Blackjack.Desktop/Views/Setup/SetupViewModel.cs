@@ -29,7 +29,7 @@ public sealed record SetupProblem(SetupIssue Issue, SetupInput? Input = null, Pl
 /// <summary>
 /// Everything Game setup shows, with no Avalonia types. Use on the thread owning the captured context.
 /// </summary>
-public sealed class SetupViewModel : IAsyncDisposable
+public sealed partial class SetupViewModel : IAsyncDisposable
 {
     private sealed record Draft(string Text, SetupIssue Issue);
 
@@ -182,8 +182,10 @@ public sealed class SetupViewModel : IAsyncDisposable
     public SetupLibrary Library { get; private set; }
     /// <summary>Errors first, then warnings, then notes. Includes invalid typed text.</summary>
     public ImmutableList<SetupProblem> Problems { get; private set; } = [];
-    public bool CanRun => activeRun == null && resolution.Config != null &&
+    public bool CanRun => !IsRunActive && !editingQueue && resolution.Config != null &&
         !Problems.Any(problem => problem.Issue.Severity == SetupSeverity.Error);
+
+    public bool IsRunActive => activeRun != null || activeQueue != null;
 
     /// <summary>Applies a change to the setup, resolves again and schedules a save.</summary>
     public void Update(Func<GameSetup, GameSetup> change) => ApplySetup(change(Setup), Library);
@@ -566,6 +568,7 @@ public sealed class SetupViewModel : IAsyncDisposable
     {
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         activeRun = session;
+        CurrentScenario = null;
         Run = new(SetupRunPhase.Running, PlayerIndex: playerIndex);
         RunFinished = finished.Task;
         try { Notify(SetupChange.Run); }
@@ -577,10 +580,15 @@ public sealed class SetupViewModel : IAsyncDisposable
 
     private void RequestStop(bool discard)
     {
-        if (activeRun == null || Run.Phase != SetupRunPhase.Running) return;
-        if (discard) activeRun.CancelAndDiscard();
-        else activeRun.StopAndSave();
-        Run = Run with { Phase = SetupRunPhase.Stopping };
+        if (!IsRunActive || IsStopping) return;
+        if (activeQueue != null)
+        {
+            queueStopping = true;
+            activeQueue.Stop(discard ? SimulationStopMode.CancelAndDiscard : SimulationStopMode.StopAndSave);
+        }
+        else if (discard) activeRun!.CancelAndDiscard();
+        else activeRun!.StopAndSave();
+        if (Run.Phase == SetupRunPhase.Running) Run = Run with { Phase = SetupRunPhase.Stopping };
         Notify(SetupChange.Run);
     }
 
@@ -601,16 +609,8 @@ public sealed class SetupViewModel : IAsyncDisposable
                         return;
                     }
 
-                    Run = terminal switch
-                    {
-                        { RunId: Guid id } => new(SetupRunPhase.Saved, update.Progress, id, playerIndex),
-                        { Status: SimulationStatus.Discarded or SimulationStatus.StoppedEmpty } =>
-                            new(SetupRunPhase.Discarded, update.Progress, PlayerIndex: playerIndex),
-                        _ => new(SetupRunPhase.Failed, update.Progress, PlayerIndex: playerIndex,
-                            Error: terminal.Error?.GetBaseException().Message ?? "No result could be saved.")
-                    };
+                    SetRunOutcome(terminal, update.Progress, playerIndex);
                     activeRun = null;
-                    if (Run.Phase == SetupRunPhase.Saved) RefreshMatch(clear: false);
                     NotifyRun();
                 }).ConfigureAwait(false);
             }
@@ -638,13 +638,26 @@ public sealed class SetupViewModel : IAsyncDisposable
         }
     }
 
+    private void SetRunOutcome(SetupRunResult terminal, SimulationProgress? progress, int playerIndex)
+    {
+        Run = terminal switch
+        {
+            { RunId: Guid id } => new(SetupRunPhase.Saved, progress, id, playerIndex),
+            { Status: SimulationStatus.Discarded or SimulationStatus.StoppedEmpty } =>
+                new(SetupRunPhase.Discarded, progress, PlayerIndex: playerIndex),
+            _ => new(SetupRunPhase.Failed, progress, PlayerIndex: playerIndex,
+                Error: terminal.Error?.GetBaseException().Message ?? "No result could be saved.")
+        };
+        if (Run.Phase == SetupRunPhase.Saved) RefreshMatch(clear: false);
+    }
+
     /// <summary>A file that could not be read or written, for display. Null when storage is fine.</summary>
     public string? StorageProblem { get; private set; }
 
     /// <summary>The last write failed or has not happened yet.</summary>
     public bool HasUnsavedChanges => dirty;
 
-    private void ScheduleSave()
+    private void ScheduleSave(bool immediate = false)
     {
         snapshot = snapshot with
         {
@@ -653,7 +666,7 @@ public sealed class SetupViewModel : IAsyncDisposable
             Config = resolution.Config ?? snapshot.Config
         };
         dirty = true;
-        QueueSave(immediate: false);
+        QueueSave(immediate);
     }
 
     private void RetryFailedSave()
@@ -748,7 +761,12 @@ public sealed class SetupViewModel : IAsyncDisposable
         var run = RunFinished.IsCompleted ? Task.CompletedTask : RunFinished;
         matchRequest?.Cancel();
         matchRequest?.Dispose();
-        try { await Task.WhenAll(SaveNowAsync(), run).ConfigureAwait(false); }
+        activeQueue?.Stop(SimulationStopMode.CancelAndDiscard);
+        try
+        {
+            await QueueEditFinished;
+            await Task.WhenAll(SaveNowAsync(), run).ConfigureAwait(false);
+        }
         finally { saveDelay?.Dispose(); }
     }
 
