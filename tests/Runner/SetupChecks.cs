@@ -142,6 +142,13 @@ internal static class SetupChecks
         bool DeepCut(int cut) => SetupResolver.Resolve(setup with { Game = setup.Game with { Cut = cut } }, library)
             is { Config: not null } result && result.Issues.Any(issue => issue.Message.Contains("run out of cards"));
         Check(DeepCut(24) && !DeepCut(25), "deep cut warning");
+        // Six decks and one seat: (312 - burns - 15) / 7.
+        bool ManyRounds(int rounds, int burns) => SetupResolver.Resolve(setup with
+            { Seats = [setup.Seats[0]], Players = [setup.Players.Find(player => player.Id == setup.Seats[0].PlayerId)!],
+              FocalPlayerId = setup.Seats[0].PlayerId,
+              Game = setup.Game with { Decks = 6, FixedRounds = rounds, Burns = burns } }, library)
+            .Issues.Any(issue => issue is { Severity: SetupSeverity.Warning, Field: SetupField.FixedRounds });
+        Check(ManyRounds(43, 0) && !ManyRounds(42, 0) && ManyRounds(42, 4), "fixed rounds warning");
         HasError(custom, library.Save(count with { Deviations = [new(Sixteen, PlayAction.Stand, 0), new(Sixteen, PlayAction.Hit, 0, true)] }), "overlap");
         var pointless = SetupResolver.Resolve(custom, library.Save(count with { Deviations = [new(Sixteen, PlayAction.Stand, 0)] }));
         Check(pointless.Config != null && pointless.Issues.Any(issue => issue.Square == Sixteen && issue.Severity == SetupSeverity.Note),

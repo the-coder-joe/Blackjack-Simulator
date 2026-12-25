@@ -87,9 +87,8 @@ The first real use: choose rules, run the default player and see the result in O
 ## Stage 6 · Queue and remaining limits
 
 1. List, remove and run queued scenarios. They run in order, one at a time, and a failure does not stop the rest. Show which one failed.
-2. Measure how many fixed rounds fit safely in a shoe, using the method in [Validation](Validation.md#cards-left-at-the-cut), then add the missing warning.
-3. Repeat the cut measurement for 1, 4 and 8 decks and for strategies that draw more cards.
-4. Check the largest runs. A billion rounds with several recorded players may be too large for Outlook. Either read results in parts or warn before the run.
+2. Done early: the fixed-rounds warning is in place and the cut warning held for 1 to 8 decks and a card-heavy strategy. See [Validation](Validation.md#cards-left-at-the-cut).
+3. Large results: some save but cannot be opened. Three Standard players fail at 1 billion rounds, and one player recording everything fails at 500 million. After stage 2, make Outlook load only the analyzed player. For the rest, use larger groups or warn before the run.
 
 **Done when** a queued scenario gives the same result as running that setup directly, and each new warning has recorded evidence.
 

@@ -102,6 +102,9 @@ public static class SetupResolver
         else if (game.FixedRounds == 0 && game.Cut < 20 + 5 * setup.Seats.Count)
             add(SetupSeverity.Warning, SetupSection.Table,
                 "At this cut, a round may run out of cards, which stops the run. Leave more cards undealt.", field: SetupField.Cut);
+        else if (game.FixedRounds > Math.Max(0, (52L * game.Decks - game.Burns - 15) / (5 * setup.Seats.Count + 2)))
+            add(SetupSeverity.Warning, SetupSection.Table,
+                "With this many rounds, the shoe may run out of cards, which stops the run. Play fewer rounds per shoe.", field: SetupField.FixedRounds);
         if (game.MaxHands < 1) Error(SetupSection.Table, "Allow at least one hand per spot.", SetupField.MaxHands);
         if (game.NaturalNumerator == 0 || game.NaturalDenominator == 0)
             Error(SetupSection.Table, "Enter a blackjack payout.", SetupField.Payout);

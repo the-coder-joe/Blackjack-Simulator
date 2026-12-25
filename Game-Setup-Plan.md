@@ -132,7 +132,7 @@ Early surrender uses a fixed built-in policy that the chart cannot change yet. S
 
 **The first-round rule matters for back-counting.** The simulator stops with an error if every seat is empty at the start of a shoe. A lone back-counter therefore needs another player at the table. If everyone leaves later in a shoe, that shoe ends.
 
-The count-edited warning belongs in the editor. The deep-cut warning appears below 20 cards plus 5 per occupied seat, from the [measured limits](Validation.md#cards-left-at-the-cut). It does not cover shoes that end after fixed rounds.
+The count-edited warning belongs in the editor. The deep-cut warning appears below 20 cards plus 5 per occupied seat, from the [measured limits](Validation.md#cards-left-at-the-cut). Shoes that end after fixed rounds have their own measured warning.
 
 ## Models and contracts
 
