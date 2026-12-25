@@ -1,0 +1,29 @@
+/* Only this file needs to change to recolor all three surfaces. */
+#bj-studio {
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff,#171f29);
+  --ink: light-dark(#162c36,#edf4fa);
+  --muted: light-dark(#546873,#a4b7c9);
+  --soft: light-dark(#f3f6f6,#1d2835);
+  --rule: light-dark(#dae3e5,#33414f);
+  --brand: light-dark(#006e61,#61ddbf);
+  --profit: light-dark(#00745d,#63dfba);
+  --loss: light-dark(#b3422b,#ff9886);
+  --contrast: light-dark(#ffffff,#10241f);
+  --second: light-dark(#46669b,#9cbcff);
+  --tint: color-mix(in srgb,var(--brand) 9%,var(--paper));
+  --tone: color-mix(in srgb,var(--brand) 20%,var(--paper));
+  --thin: color-mix(in srgb,var(--rule) 64%,var(--paper));
+}
+#bj-studio[data-palette="jade"] { color-scheme:light }
+#bj-studio[data-palette="night"] { color-scheme:dark }
+#bj-studio[data-palette="cobalt"] {
+  color-scheme:light;
+  --brand:#2852bc;--ink:#182643;--soft:#f2f5fb;--second:#974a27;
+  --muted:#51627d;--rule:#d7dfed;
+}
+#bj-studio[data-palette="clay"] {
+  color-scheme:light;
+  --paper:#fffdf7;--soft:#f5f1e8;--rule:#e1dacc;--ink:#342f2a;
+  --brand:#984321;--muted:#736352;--second:#386285;
+}

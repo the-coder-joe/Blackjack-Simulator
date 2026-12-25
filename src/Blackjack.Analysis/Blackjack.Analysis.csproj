@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Blackjack.Contracts/Blackjack.Contracts.csproj" />
+  </ItemGroup>
+</Project>

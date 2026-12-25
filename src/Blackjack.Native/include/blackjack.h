@@ -1,0 +1,126 @@
+#pragma once
+
+#include <stdint.h>
+
+#if defined(_WIN32) && defined(BLACKJACK_BUILD_DLL)
+#define BLACKJACK_API __declspec(dllexport)
+#elif defined(_WIN32)
+#define BLACKJACK_API __declspec(dllimport)
+#else
+#define BLACKJACK_API
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+BLACKJACK_API uint32_t blackjack_abi_version(void);
+
+typedef struct bj_plan_v2 bj_plan_v2;
+typedef struct {
+    int32_t player, slot;
+} bj_seat_v2;
+typedef struct {
+    int32_t counting, second_enabled, second_at; // INT32_MIN always plays two spots
+    int32_t initial_play, enter_at, leave_at; // INT32_MAX enter never, INT32_MIN leave never
+} bj_player_v2;
+// Count thresholds here and in options are RC in running mode, otherwise the rounded TC.
+//
+// count_tags: ten integers, A,2..9,ten, then optional ";key=value" settings:
+//   mode=true|running  round=floor|truncate|up|even  estimate=1..52 (cards per deck-estimation step)
+// strategy: one cell per line. GRID is H, S or P. ROW is the total, or the pair value with ace 1.
+//   "= GRID ROW UP ACTIONS"      replaces the basic cell. ACTIONS is a preference list such as DH,
+//                                or - on a pair to continue to the hard or soft total.
+//   "+ GRID ROW UP ACTION LIMIT" adds a deviation. LIMIT is >=N or <=N. The first match in file order
+//                                wins, then the basic cell. A cell may have a base and several deviations.
+//   "GRID ROW UP ACTION [LIMIT]" older single overlay, at most one per cell.
+typedef struct {
+    const char* count_tags; uint64_t count_length;
+    const char* strategy; uint64_t strategy_length;
+} bj_profile_v2;
+typedef struct { int32_t initial_running_count, insurance_enabled, insurance_threshold; } bj_player_options_v2;
+typedef struct {
+    uint32_t size_bytes, version, double_hard, double_soft, early_upcards;
+    int32_t surrender_after_split, surrender_multi, dealer_sequence, liability, hit_split_aces;
+    const bj_player_options_v2* players; uint64_t player_count;
+} bj_options_v2;
+typedef struct {
+    int32_t player, flags, signal, steps, rounding; // signal 0 none, 1 RC, 2 raw, 3 rounded
+    int32_t minimum, maximum, depth_width, histogram_count_width, histogram_depth_factor;
+} bj_coverage_v2;
+typedef struct {
+    uint32_t size_bytes, version;
+    int32_t decks, cut, fixed_rounds, burns; // fixed_rounds 0 selects cut
+    int32_t h17, das, rsa, insurance, max_hands, pair_mode;
+    uint32_t late_upcards, natural_num, natural_den, rng_version, shuffle_version, template_version;
+    uint64_t max_shoes, budget_bytes;
+    const bj_player_v2* players;
+    uint64_t player_count;
+    const bj_seat_v2* seats;
+    uint64_t seat_count;
+    const bj_coverage_v2* coverage;
+    uint64_t coverage_count;
+} bj_config_v2;
+typedef struct {
+    int32_t player, columns;
+    uint32_t wide_mask, flags;
+    uint64_t slots, dense_bytes;
+} bj_info_v2;
+typedef struct {
+    uint32_t size_bytes, version;
+    uint64_t seed, stream, batch_id, group_id, shoes;
+    const uint8_t* faces; // diagnostic single-shoe prefix, null for seeded batches
+    uint64_t face_count;
+} bj_batch_v2;
+typedef struct {
+    int32_t player, activity, has_count, count_key, depth, reserved;
+    uint64_t rounds, original_hands, split_hands;
+} bj_row_v2;
+typedef struct { uint64_t low; int64_t high; } bj_wide_v2;
+typedef struct {
+    uint64_t negative, zero, positive, hit, stand, doubled, split, surrender, insurance;
+} bj_extra_v2;
+typedef struct {
+    int32_t player, activity, has_count, count_key, depth, reserved;
+    int64_t x, y;
+    uint64_t frequency;
+} bj_joint_v2;
+typedef struct {
+    uint32_t size_bytes, version;
+    bj_row_v2* rows;
+    uint64_t row_capacity;
+    int64_t* narrow;
+    uint64_t narrow_capacity;
+    bj_wide_v2* wide;
+    uint64_t wide_capacity;
+    bj_extra_v2* extras;
+    uint64_t extra_capacity;
+    bj_joint_v2* joint;
+    uint64_t joint_capacity;
+} bj_buffers_v2;
+typedef struct {
+    uint64_t rows, narrow, wide, extras, joint;
+    uint64_t batch_id, shoes, dealer_rounds;
+    int64_t scale;
+} bj_totals_v2;
+// Outputs in coverage order. Columns are contiguous in exponent order within each
+// width. One extra record per row only for players requesting signs or actions.
+// Status 1 writes only required sizes. Error text is UTF-8, nul terminated.
+BLACKJACK_API int32_t bj_compile_v2(const bj_config_v2*, bj_plan_v2**, bj_info_v2* info,
+    uint64_t info_capacity, char* error, uint64_t error_capacity);
+BLACKJACK_API int32_t bj_compile_profiles_v2(const bj_config_v2*, const bj_profile_v2*, uint64_t,
+    bj_plan_v2**, bj_info_v2*, uint64_t info_capacity, char* error, uint64_t error_capacity);
+BLACKJACK_API int32_t bj_compile_options_v2(const bj_config_v2*, const bj_profile_v2*, uint64_t,
+    const bj_options_v2*, bj_plan_v2**, bj_info_v2*, uint64_t, char*, uint64_t);
+// Built-in basic strategy for a rule set. Writes 1800 bytes: 36 rows (hard 4-20, soft 12-20,
+// pairs A-10) by dealer A-10 by up to five action codes in preference order, zero filled.
+// Codes: 1 hit, 2 stand, 4 double, 8 split, 16 surrender. An all-zero pair follows its total.
+BLACKJACK_API int32_t bj_builtin_chart_v2(int32_t decks, int32_t h17, int32_t das, uint8_t* actions,
+    uint64_t capacity, char* error, uint64_t error_capacity);
+BLACKJACK_API void bj_release_v2(bj_plan_v2*);
+BLACKJACK_API int32_t bj_run_batch_v2(bj_plan_v2*, const bj_batch_v2*, const bj_buffers_v2*,
+    bj_totals_v2*, char* error, uint64_t error_capacity);
+
+#ifdef __cplusplus
+}
+#endif

@@ -1,0 +1,52 @@
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform.Storage;
+using Blackjack.Application;
+
+namespace Blackjack.Desktop.Views;
+
+public partial class Workbench : Window
+{
+    readonly RunRepository repo;
+    readonly string root;
+    readonly bool verify;
+    int selection;
+    Task evaluation = Task.CompletedTask;
+    Func<Task>? replyGate;
+
+    public Workbench()
+    {
+        InitializeComponent();
+        var args = Environment.GetCommandLineArgs();
+        int index = Array.IndexOf(args, "--verify-outlook");
+        verify = index >= 0;
+        root = verify ? Path.GetFullPath(args[index + 1]) :
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlackjackSimulator");
+        Directory.CreateDirectory(root);
+        repo = new(Path.Combine(root, "runs"));
+        SetupOutlook();
+        SetOutlookVisible(true);
+        if (verify) Opened += async (_, _) =>
+        {
+            int code = 0;
+            try { await WalkthroughOutlook(args[index + 2]); }
+            catch (Exception ex) { code = 1; File.WriteAllText(Path.Combine(root, "failure.txt"), ex.ToString()); }
+            finally { if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown(code); }
+        };
+    }
+
+    async void Guard(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception ex) { Notice.Text = ex.Message; outlook.Invalidate(ex.Message); }
+    }
+
+    async Task OpenOutlookResult()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "Open simulation archive", AllowMultiple = false });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is not string path) return;
+        var summary = await repo.ImportAsync(path);
+        SetOutlookVisible(true);
+        await SelectOutlookRun(summary.Run.RunId);
+    }
+}

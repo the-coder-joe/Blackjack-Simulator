@@ -1,0 +1,178 @@
+using System.Collections.Immutable;
+
+namespace Blackjack.Application;
+
+public sealed record SetupUser(string Name, Guid Id, bool IsSavedPlayer);
+public sealed record SetupDeleteResult(GameSetup Setup, SetupLibrary Library, ImmutableList<SetupUser> Users, bool Deleted);
+
+public static class SetupEditing
+{
+    private static TablePlayer Player(GameSetup setup, Guid id) => setup.Players.First(p => p.Id == id);
+    private static GameSetup Put(GameSetup setup, TablePlayer player) => setup with { Players = setup.Players.Replace(Player(setup, player.Id), player) };
+    private static string Name(GameSetup setup, string name)
+    {
+        var names = setup.Players.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!names.Contains(name)) return name;
+        var n = 2;
+        while (names.Contains($"{name} {n}")) n++;
+        return $"{name} {n}";
+    }
+    private static void Empty(GameSetup setup, int position)
+    {
+        if (position is < 1 or > 7 || setup.Seats.Any(s => s.Position == position)) throw new ArgumentException("Seat must be empty and between 1 and 7.");
+    }
+    public static GameSetup AddPlayer(GameSetup setup, SetupLibrary library, int position, Guid? savedPlayerId = null)
+    {
+        Empty(setup, position);
+        var saved = savedPlayerId is Guid id ? library.Player(id) ?? throw new ArgumentException("Saved player not found.") : null;
+        var player = new TablePlayer(Guid.NewGuid(), Name(setup, saved?.Name ?? "Player"), saved?.Id,
+            saved == null ? new(SetupLibrary.BasicId, SetupLibrary.HiLoId) : null);
+        return setup with { Players = setup.Players.Add(player), Seats = setup.Seats.Add(new(position, player.Id)) };
+    }
+    public static GameSetup MoveSeat(GameSetup setup, int from, int to)
+    {
+        if (to is < 1 or > 7) throw new ArgumentOutOfRangeException(nameof(to));
+        var source = setup.Seats.First(s => s.Position == from);
+        var target = setup.Seats.Find(s => s.Position == to);
+        if (from == to) return setup;
+        return setup with { Seats = setup.Seats.Select(s => s == source ? s with { Position = to } : s == target ? s with { Position = from } : s).ToImmutableList() };
+    }
+    public static GameSetup AddSecondSpot(GameSetup setup, Guid id, int position)
+    {
+        _ = Player(setup, id); Empty(setup, position);
+        if (setup.Seats.Any(s => s.PlayerId == id && s.Slot == 2)) throw new ArgumentException("Player already has a second spot.");
+        return setup with { Seats = setup.Seats.Add(new(position, id, 2)) };
+    }
+    public static GameSetup RemoveSecondSpot(GameSetup setup, Guid id) => setup with { Seats = setup.Seats.RemoveAll(s => s.PlayerId == id && s.Slot == 2) };
+    public static GameSetup DuplicatePlayer(GameSetup setup, Guid id, int position)
+    {
+        Empty(setup, position);
+        var copy = Player(setup, id) with { Id = Guid.NewGuid(), Name = Name(setup, Player(setup, id).Name), Record = null };
+        return setup with { Players = setup.Players.Add(copy), Seats = setup.Seats.Add(new(position, copy.Id)) };
+    }
+    public static GameSetup RemovePlayer(GameSetup setup, Guid id)
+    {
+        var players = setup.Players.Remove(Player(setup, id));
+        return setup with { Players = players, Seats = setup.Seats.RemoveAll(s => s.PlayerId == id),
+            FocalPlayerId = setup.FocalPlayerId == id ? players.FirstOrDefault(p => p.Record != null)?.Id ?? Guid.Empty : setup.FocalPlayerId };
+    }
+    public static GameSetup Analyze(GameSetup setup, Guid id) => Put(setup, Player(setup, id) with { Record = Player(setup, id).Record ?? CollectionFlags.Standard }) with { FocalPlayerId = id };
+    public static GameSetup SetRecording(GameSetup setup, Guid id, CollectionFlags? flags)
+    {
+        setup = Put(setup, Player(setup, id) with { Record = flags });
+        return flags == null && setup.FocalPlayerId == id ? setup with { FocalPlayerId = setup.Players.FirstOrDefault(p => p.Id != id && p.Record != null)?.Id ?? Guid.Empty } : setup;
+    }
+    private static PlayerSettings Normalize(PlayerSettings settings) => settings.CountId == null ? settings with
+        { EnterAt = null, LeaveAt = null, SecondSpotAt = null, StartsPlaying = true } : settings;
+    public static GameSetup SetSettings(GameSetup setup, SetupLibrary library, Guid id, PlayerSettings settings)
+    {
+        var player = Player(setup, id); settings = Normalize(settings);
+        var saved = player.SavedPlayerId is Guid savedId ? library.Player(savedId) : null;
+        return Put(setup, player with { Overrides = saved != null && saved.Settings == settings ? null : settings });
+    }
+    public static bool IsModified(TablePlayer player) => player.SavedPlayerId != null && player.Overrides != null;
+    public static GameSetup Reset(GameSetup setup, SetupLibrary library, Guid id)
+    {
+        var player = Player(setup, id);
+        if (player.SavedPlayerId is not Guid saved || library.Player(saved) == null) throw new ArgumentException("Saved player not found.");
+        return Put(setup, player with { Overrides = null });
+    }
+    public static (GameSetup Setup, SetupLibrary Library) UpdateSavedPlayer(GameSetup setup, SetupLibrary library, Guid id)
+    {
+        var player = Player(setup, id);
+        var saved = player.SavedPlayerId is Guid savedId ? library.Player(savedId) : null;
+        if (saved == null) throw new ArgumentException("Saved player not found.");
+        library = library.Save(saved with { Settings = Normalize(library.Settings(player) ?? throw new ArgumentException("Settings missing.")) });
+        return (Put(setup, player with { Overrides = null }), library);
+    }
+    public static (GameSetup Setup, SetupLibrary Library) SaveAsNewPlayer(GameSetup setup, SetupLibrary library, Guid id, string name, Guid newId)
+    {
+        var player = Player(setup, id);
+        if (library.Player(newId) != null) throw new ArgumentException("ID already exists.");
+        library = library.Save(new SavedPlayer(newId, name, Normalize(library.Settings(player) ?? throw new ArgumentException("Settings missing."))));
+        return (Put(setup, player with { SavedPlayerId = newId, Overrides = null }), library);
+    }
+    public static ImmutableList<SetupUser> StrategyUsers(GameSetup setup, SetupLibrary library, Guid id) => Users(setup, library, s => s.StrategyId == id);
+    public static ImmutableList<SetupUser> CountUsers(GameSetup setup, SetupLibrary library, Guid id) => Users(setup, library, s => s.CountId == id);
+    private static ImmutableList<SetupUser> Users(GameSetup setup, SetupLibrary library, Func<PlayerSettings, bool> matches) =>
+        library.Players.Where(p => matches(p.Settings)).Select(p => new SetupUser(p.Name, p.Id, true))
+            .Concat(setup.Players.Where(p => library.Settings(p) is PlayerSettings s && matches(s)).Select(p => new SetupUser(p.Name, p.Id, false))).ToImmutableList();
+    public static ImmutableList<SetupUser> SavedPlayerUsers(GameSetup setup, Guid id) => setup.Players.Where(p => p.SavedPlayerId == id).Select(p => new SetupUser(p.Name, p.Id, false)).ToImmutableList();
+    // Counts every player at the table that changes, plus saved players that no unmodified seat already represents.
+    public static int Reach(GameSetup setup, SetupLibrary library, Guid id, bool count = false) =>
+        (count ? CountUsers(setup, library, id) : StrategyUsers(setup, library, id)).Count(user => !user.IsSavedPlayer ||
+            !setup.Players.Any(p => p.SavedPlayerId == user.Id && p.Overrides == null));
+    public static (GameSetup Setup, SetupLibrary Library) SaveStrategyAsNew(GameSetup setup, SetupLibrary library, Guid playerId, BasicStrategy item)
+    {
+        if (library.Strategy(item.Id) != null) throw new ArgumentException("ID already exists.");
+        library = library.Save(item); var settings = library.Settings(Player(setup, playerId)) ?? throw new ArgumentException("Settings missing.");
+        return (SetSettings(setup, library, playerId, settings with { StrategyId = item.Id }), library);
+    }
+    public static (GameSetup Setup, SetupLibrary Library) SaveCountAsNew(GameSetup setup, SetupLibrary library, Guid playerId, CountingSystem item)
+    {
+        if (library.Count(item.Id) != null) throw new ArgumentException("ID already exists.");
+        library = library.Save(item); var settings = library.Settings(Player(setup, playerId)) ?? throw new ArgumentException("Settings missing.");
+        return (SetSettings(setup, library, playerId, settings with { CountId = item.Id }), library);
+    }
+    public static SetupDeleteResult DeleteStrategy(GameSetup setup, SetupLibrary library, Guid id, Guid? replacement = null) => DeleteItem(setup, library, id, replacement, false);
+    public static SetupDeleteResult DeleteCount(GameSetup setup, SetupLibrary library, Guid id, Guid? replacement = null) => DeleteItem(setup, library, id, replacement, true);
+    public static SetupDeleteResult DeleteCountToNone(GameSetup setup, SetupLibrary library, Guid id) => DeleteItem(setup, library, id, null, true, true);
+    private static SetupDeleteResult DeleteItem(GameSetup setup, SetupLibrary library, Guid id, Guid? replacement, bool count, bool replaceWithNone = false)
+    {
+        if (SetupLibrary.IsBuiltIn(id)) throw new ArgumentException("Built-ins cannot be deleted.");
+        if ((count ? library.Count(id) == null : library.Strategy(id) == null)) throw new ArgumentException("Item not found.");
+        var users = count ? CountUsers(setup, library, id) : StrategyUsers(setup, library, id);
+        if (users.Count > 0 && replacement == null && !replaceWithNone) return new(setup, library, users, false);
+        if (replacement != null && (replacement == id || (count ? library.Count(replacement.Value) == null : library.Strategy(replacement.Value) == null))) throw new ArgumentException("Replacement not found.");
+        PlayerSettings Replace(PlayerSettings s) => Normalize(count ? s.CountId == id ? s with { CountId = replacement } : s : s.StrategyId == id ? s with { StrategyId = replacement!.Value } : s);
+        library = library with { Players = library.Players.Select(p => p with { Settings = Replace(p.Settings) }).ToImmutableList(),
+            Counts = count ? library.Counts.RemoveAll(c => c.Id == id) : library.Counts,
+            Strategies = count ? library.Strategies : library.Strategies.RemoveAll(s => s.Id == id) };
+        foreach (var player in setup.Players.Where(p => p.Overrides is { } s && (count ? s.CountId == id : s.StrategyId == id))) setup = SetSettings(setup, library, player.Id, Replace(player.Overrides!));
+        return new(setup, library, users, true);
+    }
+    public static SetupDeleteResult DeleteSavedPlayer(GameSetup setup, SetupLibrary library, Guid id, Guid? replacement = null)
+    {
+        if (library.Player(id) == null) throw new ArgumentException("Saved player not found.");
+        var users = SavedPlayerUsers(setup, id);
+        if (users.Count > 0 && replacement == null) return new(setup, library, users, false);
+        var target = replacement is Guid rid ? library.Player(rid) : null;
+        if (replacement != null && (target == null || replacement == id)) throw new ArgumentException("Replacement not found.");
+        setup = setup with { Players = setup.Players.Select(p => p.SavedPlayerId != id ? p : p with
+        { SavedPlayerId = replacement, Overrides = p.Overrides == target?.Settings ? null : p.Overrides }).ToImmutableList() };
+        return new(setup, library with { Players = library.Players.RemoveAll(p => p.Id == id) }, users, true);
+    }
+    public static BasicStrategy SetActions(BasicStrategy strategy, IEnumerable<StrategySquare> squares, ImmutableList<PlayAction> actions, Soft17 when = Soft17.Any)
+    {
+        if (!Enum.IsDefined(when)) throw new ArgumentException("Invalid rule.");
+        var edits = strategy.Edits;
+        foreach (var square in squares.Distinct())
+        {
+            if (!StrategyChart.Contains(square)) throw new ArgumentException("Invalid square.");
+            if (when == Soft17.Any) edits = edits.RemoveAll(e => e.Square == square).Add(new(square, actions));
+            else
+            {
+                var any = edits.LastOrDefault(e => e.Square == square && e.When == Soft17.Any);
+                edits = edits.RemoveAll(e => e.Square == square && (e.When == when || e.When == Soft17.Any));
+                if (any != null && !edits.Any(e => e.Square == square && e.When != when))
+                    edits = edits.Add(any with { When = when == Soft17.DealerHits ? Soft17.DealerStands : Soft17.DealerHits });
+                edits = edits.Add(new(square, actions, when));
+            }
+        }
+        return strategy with { Edits = edits };
+    }
+    public static BasicStrategy ResetSquares(BasicStrategy strategy, IEnumerable<StrategySquare> squares)
+    { var set = squares.ToHashSet(); return strategy with { Edits = strategy.Edits.RemoveAll(e => set.Contains(e.Square)) }; }
+    public static BasicStrategy ResetAll(BasicStrategy strategy) => strategy with { Edits = [] };
+    public static CountingSystem AddDeviation(CountingSystem count, Deviation deviation) => count.Deviations.Contains(deviation)
+        ? throw new ArgumentException("Duplicate deviation.") : count with { Deviations = count.Deviations.Add(deviation) };
+    public static CountingSystem RemoveDeviation(CountingSystem count, Deviation deviation) => count with { Deviations = count.Deviations.Remove(deviation) };
+    public static CountingSystem ReplaceDeviation(CountingSystem count, Deviation old, Deviation replacement)
+    {
+        if (!count.Deviations.Contains(old)) throw new ArgumentException("Deviation not found.");
+        return AddDeviation(RemoveDeviation(count, old), replacement);
+    }
+    public static bool TagsBalanced(CountingSystem count) => count.Tags.Count == 10 && count.Tags.Take(9).Sum() + 4 * count.Tags[9] == 0;
+}
+
+

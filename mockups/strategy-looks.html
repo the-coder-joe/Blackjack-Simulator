@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strategy menu looks · Blackjack Simulator</title>
+<style>
+:root{color-scheme:light;--ink:#12302a;--muted:#5b7069;--jade:#006b53;--line:#e0e8e3;font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#e6ebe8;color:var(--ink)}h2,h3,p{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid #1b9c7c;outline-offset:2px}
+.pick{display:flex;justify-content:center;align-items:center;gap:22px;flex-wrap:wrap;padding:12px}
+.pick div{display:flex;gap:4px}.pick button{padding:7px 14px;border-radius:99px;font-weight:600;color:var(--muted)}.pick [aria-pressed=true]{background:#12302a;color:#fff}
+.pick div+div [aria-pressed=true]{background:#fff;color:var(--jade)}
+.app{width:min(1210px,100%);height:790px;margin:0 auto 24px;display:grid;grid-template-rows:46px 60px 1fr;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 30px 60px -30px #12302a55}
+.bar{background:#12302a;color:#fff;display:flex;align-items:center;gap:22px;padding:0 20px}.bar span{color:#b8cfc6}.bar .on{color:#fff;background:#ffffff1f;padding:5px 12px;border-radius:8px}
+.head{display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:1px solid var(--line)}
+.head h2{font-size:19px;letter-spacing:-.02em}.head p{font-size:12px;color:var(--muted)}.head .r{margin-left:auto;display:flex;gap:8px}
+.btn{border-radius:9px;padding:7px 14px;font-weight:600;font-size:13px;box-shadow:inset 0 0 0 1px #cfdbd5}.btn.go{background:var(--jade);color:#fff;box-shadow:none}
+.body{min-height:0;overflow:hidden;display:grid}
+.seg{display:inline-flex;gap:3px;background:var(--segbg,#edf2ef);border-radius:10px;padding:3px}.seg button{padding:5px 13px;border-radius:8px;font-weight:600;font-size:13px;color:var(--sub,var(--muted))}.seg [aria-pressed=true]{background:var(--segon,#fff);color:var(--segink,var(--jade));box-shadow:0 1px 3px #0003}
+/* action colors */
+.H{--c:#f8d9c8;--t:#7d3212}.S{--c:#dfe8e3;--t:#234a3e}.D{--c:#ffe08a;--t:#5c4200}.P{--c:#a5dcc1;--t:#004a36}.R{--c:#d9cdf5;--t:#3d2a72}.N{--c:#fff;--t:#7c8f87}
+.B .H{--c:#fbe0d2}.B .S{--c:#e8efeb}.B .D{--c:#ffdf7e}
+.A .H{--c:#8a4833;--t:#ffe3d6}.A .S{--c:#24594a;--t:#cde5db}.A .D{--c:#c39a3c;--t:#231a02}.A .P{--c:#1f9c77;--t:#f0fff9}.A .R{--c:#66529f;--t:#efe8ff}.A .N{--c:#ffffff12;--t:#a9c5ba}
+table{border-collapse:separate;border-spacing:var(--gap,4px);table-layout:fixed;width:100%;user-select:none}
+th{font-size:12px;font-weight:600;color:var(--sub,var(--muted));padding:0}tbody th{width:44px}
+td{padding:0}.cell{display:block;width:100%;height:var(--row,28px);border-radius:var(--rad,7px);background:var(--c);color:var(--t);font-weight:700;font-size:12.5px;position:relative}
+.cell:hover{filter:brightness(1.06)}.cell[aria-selected=true]{box-shadow:0 0 0 2px var(--selgap,#fff),0 0 0 4px var(--sel,#12302a);z-index:2}
+.cell.changed::after{content:"";position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--mark,#12302a)}
+.dev .cell:not(.has){opacity:.38;font-weight:500}.cell.has{box-shadow:inset 0 0 0 1.5px var(--t)}.cell.has[aria-selected=true]{box-shadow:0 0 0 2px var(--selgap,#fff),0 0 0 4px var(--sel,#12302a)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}.pill{background:var(--c);color:var(--t);border-radius:10px;padding:7px 13px;font-weight:650;font-size:13px;opacity:.85}.pill:hover{opacity:1}.pill[aria-pressed=true]{opacity:1;box-shadow:0 0 0 2px var(--selgap,#fff),0 0 0 4px var(--sel,#12302a)}
+.lab{font-size:12px;color:var(--sub,var(--muted));margin:0 0 7px}
+.cards{display:flex}.card{width:46px;height:64px;border-radius:7px;background:#fff;color:#18302a;font:700 20px/1 Georgia,serif;padding:8px;box-shadow:0 6px 14px -5px #0007,0 0 0 .5px #0002}.card{font-variant-numeric:lining-nums}.card.red{color:#b3362a}.cards .card+.card{margin-left:-16px;transform:rotate(5deg)}
+.hand{display:flex;align-items:center;gap:20px}.hand small{display:block;font-size:11.5px;color:var(--sub,var(--muted));margin-bottom:6px}.hand .vs{font-size:12px;color:var(--sub,var(--muted));margin-top:20px}
+.num{display:flex;gap:3px}.num button{flex:1;min-width:0;height:34px;background:var(--c);color:var(--t);border-radius:5px;font-weight:700;font-size:12px}.num.t{margin-top:4px}.num.t span{flex:1;text-align:center;font-size:10.5px;color:var(--sub,var(--muted));min-width:0}
+.rule{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;padding:8px 0;border-top:1px solid var(--rl,var(--line))}.rule i{width:10px;height:10px;border-radius:3px;background:var(--c)}.rule button{margin-left:auto;color:var(--sub,var(--muted));font-size:16px;padding:0 6px}
+.step{display:inline-flex;align-items:center;gap:4px;font-weight:700}.step button{width:28px;height:28px;border-radius:8px;background:var(--segbg,#edf2ef);font-size:16px}.step b{min-width:34px;text-align:center;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--sub,var(--muted))}.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--c);margin-right:6px;vertical-align:-1px}
+
+/* A Felt: dark, matches the table */
+.A .body{background:radial-gradient(80% 90% at 40% 0,#17604d,#0a3328 55%,#071f19);color:#f2f7f4;--sub:#b1cdc2;--segbg:#ffffff14;--segon:#f0d999;--segink:#2a2208;--sel:#f3dfa9;--selgap:#0b3a2f;--mark:#fff;--rl:#ffffff22;grid-template-columns:1fr 340px}
+.A .main{padding:18px 26px;min-width:0}.A .top{display:flex;justify-content:space-between;margin-bottom:10px}
+.A .side{background:#06211acc;border-left:1px solid #dcc68c44;padding:22px;display:flex;flex-direction:column;gap:20px;overflow:auto}
+.A .big{font-size:25px;font-weight:650;letter-spacing:-.02em;color:#f3e6c1;line-height:1.15}.A .btn2{color:#e9f3ee;box-shadow:inset 0 0 0 1px #ffffff40}
+/* B Paint: light, brushes, one seamless map */
+.B .body{grid-template-rows:auto 1fr auto;--gap:1px;--rad:0;--row:30px;background:#fbfcfb}
+.B .tools{display:flex;align-items:center;gap:14px;padding:14px 24px 6px;flex-wrap:wrap}.B .tools .seg{margin-right:8px}
+.B .pill{opacity:1;padding:9px 15px}.B .pill small{font-weight:500;opacity:.8}
+.B .main{padding:6px 24px}.B table{border-radius:14px}
+.B .cell{font-size:13px}.B td:first-of-type .cell{border-radius:0}
+.B tbody tr:first-child td:nth-child(2) .cell{border-top-left-radius:12px}.B tbody tr:first-child td:last-child .cell{border-top-right-radius:12px}.B tbody tr:last-child td:nth-child(2) .cell{border-bottom-left-radius:12px}.B tbody tr:last-child td:last-child .cell{border-bottom-right-radius:12px}
+.B .strip{border-top:1px solid var(--line);padding:0 24px;height:60px;display:flex;align-items:center;gap:20px;background:#fff}.B .strip b{font-size:15px}.B .strip .num{width:470px;margin-left:auto}.B .strip .num button{height:28px}
+/* C Atlas: every chart at once */
+.C .body{grid-template-rows:1fr 176px;background:#f3f6f4}
+.C .maps{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px 18px;min-height:0}
+.C .maps section{background:#fff;border-radius:14px;padding:9px 14px 8px 6px;box-shadow:0 1px 3px #12302a14}.C .maps h3{font-size:13px;margin:0 0 0 12px}.C .col{display:grid;gap:12px;align-content:space-between}
+.C .maps{--gap:2px;--rad:4px;--row:23.5px}.C .col{--row:16px}.C .cell{font-size:11px}.C .col .cell{font-size:10.5px}.C th{font-size:11px;line-height:13px}
+.C .sheet{background:#fff;border-top:1px solid var(--line);box-shadow:0 -14px 30px -24px #12302a88;padding:18px 24px;display:grid;grid-template-columns:210px 1fr 330px;gap:28px}
+.C .big{font-size:18px;font-weight:650}
+/* Count */
+.count{padding:30px 40px;display:grid;gap:30px;align-content:start;grid-column:1/-1;grid-row:1/-1}
+.tags{display:flex;gap:10px;justify-content:space-between}.tag{display:grid;justify-items:center;gap:12px}.tag .card{width:74px;height:104px;font-size:28px;padding:11px;border-radius:10px;position:relative}.tag .card::after{content:"♠";position:absolute;right:10px;bottom:8px;font-size:22px;opacity:.85}.tag .card.red::after{content:"♥"}
+.tag .step b{min-width:26px;font-size:17px}.pos b{color:var(--posc,#00795d)}.neg b{color:var(--negc,#b04530)}.A{--posc:#8fe0bf;--negc:#ffb49a}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.opt{padding:18px 20px;border-radius:14px;background:var(--optbg,#fff);box-shadow:inset 0 0 0 1px var(--rl,var(--line))}.A .opt{--optbg:#06211a99}.opt h3{font-size:15px;margin-bottom:12px}.opt p{font-size:12px;color:var(--sub,var(--muted));margin-top:10px}
+.good{font-size:14px;font-weight:600}.count h3{font-size:16px}
+</style>
+<div class="pick"><div role="group" aria-label="Look"><button data-look="A">A · Felt</button><button data-look="B">B · Paint</button><button data-look="C">C · Atlas</button></div>
+<div role="group" aria-label="Screen"><button data-view="chart">Basic strategy</button><button data-view="dev">Deviations</button><button data-view="count">Count</button></div></div>
+<div class="app" id="app"></div>
+<script>
+const NAME={H:"Hit",S:"Stand",D:"Double",P:"Split",R:"Surrender",N:"Play as total"},UP=[2,3,4,5,6,7,8,9,10,1],range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i),bt=(v,a,b)=>v>=a&&v<=b;
+const ROWS={hard:range(4,20),soft:range(12,20),pair:[2,3,4,5,6,7,8,9,10,1]},LABEL={hard:"Hard",soft:"Soft",pair:"Pairs"};
+// Six decks, dealer stands on soft 17, double after split: same rules as the simulator's built-in chart.
+function basic(h,r,u){if(h==="hard"){const s=r>=17||(r===12&&bt(u,4,6))||(bt(r,13,16)&&bt(u,2,6)),d=(r===9&&bt(u,3,6))||(r===10&&bt(u,2,9))||(r===11&&u!==1),x=(r===15&&u===10)||(r===16&&(u===1||u>=9));return(x?"R":"")+(d?"D":"")+(s?"S":"H")}
+ if(h==="soft"){const s=r>=19||(r===18&&bt(u,2,8)),d=(bt(r,13,14)&&bt(u,5,6))||(bt(r,15,16)&&bt(u,4,6))||(bt(r,17,18)&&bt(u,3,6));return(d?"D":"")+(s?"S":"H")}
+ return r===1||r===8||(bt(r,2,3)&&bt(u,2,7))||(r===4&&bt(u,5,6))||(r===6&&bt(u,2,6))||(r===7&&bt(u,2,7))||(r===9&&(bt(u,2,6)||bt(u,8,9)))?"P":"N"}
+const k=(h,r,u)=>`${h}:${r}:${u}`,plus=n=>n>0?"+"+n:n<0?"−"+-n:"0",card=n=>n===1?"A":n;
+const S={look:"A",view:"chart",hand:"hard",sel:["hard",16,10],brush:"S",at:4,low:false,edits:{"hard:16:10":"S","hard:12:4":"H"},
+ devs:{"hard:16:10":[{a:"S",at:0}],"hard:15:10":[{a:"S",at:4}],"hard:12:3":[{a:"S",at:2}],"hard:12:2":[{a:"S",at:3}],"hard:10:10":[{a:"D",at:4}],"hard:9:2":[{a:"D",at:1}],"hard:13:2":[{a:"H",at:-1,low:true}]},
+ tags:[-1,1,1,1,1,1,0,0,0,-1],mode:"True",ins:3};
+const act=(h,r,u)=>S.edits[k(h,r,u)]??basic(h,r,u),say=a=>a.length>1?`${NAME[a[0]]}, otherwise ${NAME[a[1]].toLowerCase()}`:NAME[a];
+const base=(...q)=>S.view==="dev"?basic(...q):act(...q);
+function plays(q,c){const d=S.devs[k(...q)]||[],hi=d.filter(x=>!x.low&&c>=x.at).sort((a,b)=>b.at-a.at)[0],lo=d.filter(x=>x.low&&c<=x.at).sort((a,b)=>a.at-b.at)[0];return(hi||lo)?.a||base(...q)[0]}
+const devText=d=>`${NAME[d.a]} at ${plus(d.at)} or ${d.low?"lower":"higher"}`;
+function grid(h){const dev=S.view==="dev";return `<table class="${dev?"dev":""}" aria-label="${LABEL[h]} hands"><thead><tr><th style="width:44px"></th>${UP.map(u=>`<th>${card(u)}</th>`).join("")}</tr></thead><tbody>${ROWS[h].map(r=>`<tr><th>${h==="soft"?"A,"+card(r-11):h==="pair"?card(r)+","+card(r):r}</th>${UP.map(u=>{const a=base(h,r,u),ds=dev&&S.devs[k(h,r,u)],on=S.sel.join()===[h,r,u].join();
+ return `<td><button class="cell ${ds?ds[0].a+" has":a[0]} ${!dev&&S.edits[k(h,r,u)]?"changed":""}" data-cell="${h},${r},${u}" aria-selected="${on}" aria-label="${LABEL[h]} ${r} against ${card(u)}: ${say(a)}">${ds?(ds[0].low?"≤":"")+plus(ds[0].at):a[0]==="N"?"–":a[0]}</button></td>`}).join("")}</tr>`).join("")}</tbody></table>`}
+const tabs=()=>`<div class="seg" role="group" aria-label="Hand type">${Object.keys(ROWS).map(h=>`<button data-hand="${h}" aria-pressed="${S.hand===h}">${LABEL[h]}</button>`).join("")}</div>`;
+const soft=()=>`<div class="seg" role="group" aria-label="Dealer rule"><button aria-pressed="true">Stands on 17</button><button aria-pressed="false">Hits soft 17</button></div>`;
+const cardEl=n=>`<div class="card ${n%2?"red":""}">${card(n)}</div>`;
+function hand(){const[h,r,u]=S.sel;let a,b;if(h==="pair")a=b=r;else if(h==="soft"){a=1;b=r-11}else{a=Math.min(10,r-2);b=r-a}return `<div class="hand"><div><small>Your hand</small><div class="cards">${cardEl(a)}${cardEl(b)}</div></div><div class="vs">against</div><div><small>Dealer</small><div class="cards">${cardEl(u)}</div></div></div>`}
+const title=()=>`${S.sel[0]==="pair"?"Pair of "+card(S.sel[1])+"s":LABEL[S.sel[0]]+" "+S.sel[1]} against ${card(S.sel[2])}`;
+const acts=()=>["H","S","D",...(S.sel[0]==="pair"?["P","N"]:[]),"R"];
+const pills=(cur,attr,list=acts())=>`<div class="pills">${list.map(a=>`<button class="pill ${a}" data-${attr}="${a}" aria-pressed="${cur===a}">${NAME[a]}</button>`).join("")}</div>`;
+const line=(a=-6,b=8)=>`<div><div class="num" role="group" aria-label="Play at each count">${range(a,b).map(c=>{const p=plays(S.sel,c);return `<button class="${p}" data-at="${c}" aria-label="Count ${plus(c)}: ${NAME[p]}">${p==="N"?"–":p}</button>`}).join("")}</div><div class="num t">${range(a,b).map(c=>`<span>${plus(c)}</span>`).join("")}</div></div>`;
+const rules=()=>(S.devs[k(...S.sel)]||[]).map((d,i)=>`<div class="rule ${d.a}"><i></i>${devText(d)}<button data-del="${i}" aria-label="Remove">×</button></div>`).join("")||`<p class="lab">No deviations here yet.</p>`;
+const dir=()=>`<div class="seg"><button data-low="0" aria-pressed="${!S.low}">And higher</button><button data-low="1" aria-pressed="${S.low}">And lower</button></div>`;
+const stepper=(id,v)=>`<span class="step"><button data-step="${id},-1" aria-label="Lower">−</button><b>${plus(v)}</b><button data-step="${id},1" aria-label="Raise">+</button></span>`;
+const legend=()=>`<div class="legend">${["H","S","D","P","R"].map(a=>`<span class="${a}"><i></i>${NAME[a]}</span>`).join("")}</div>`;
+function second(){const a=act(...S.sel);return a.length>1||"DR".includes(a[0])?`<div><p class="lab">If that isn’t allowed</p>${pills(a[1]||"H","b2",["H","S"])}</div>`:""}
+function count(){const sum=S.tags.slice(0,9).reduce((a,b)=>a+b,0)+4*S.tags[9];return `<div class="count"><div style="display:flex;justify-content:space-between;align-items:baseline"><h3>What each card is worth</h3><span class="good">${sum?`Unbalanced · a deck adds to ${plus(sum*4)}`:"✓ Balanced"}</span></div>
+ <div class="tags">${S.tags.map((t,i)=>`<div class="tag ${t>0?"pos":t<0?"neg":""}"><div class="card ${i%2?"":"red"}">${["A",2,3,4,5,6,7,8,9,10][i]}</div>${stepper("tag"+i,t)}</div>`).join("")}</div>
+ <div class="opts"><div class="opt"><h3>Count type</h3><div class="seg">${["Running","True"].map(m=>`<button data-mode="${m}" aria-pressed="${S.mode===m}">${m} count</button>`).join("")}</div><p>${S.mode==="True"?"Running count divided by the decks left, rounded down.":"The plain total of the cards seen."}</p></div>
+ <div class="opt"><h3>Starting count</h3><div class="step" style="font-size:16px">0</div><p>The count after each shuffle, for 6 decks.</p></div>
+ <div class="opt"><h3>Insurance</h3>${stepper("ins",S.ins)}<p>Take insurance at this count or higher.</p></div></div></div>`}
+function body(){if(S.view==="count")return count();const dev=S.view==="dev",a=act(...S.sel);
+ if(S.look==="A")return `<div class="main" style="--row:${S.hand==="hard"?28:44}px"><div class="top">${tabs()}${soft()}</div>${grid(S.hand)}<div style="margin:10px 0 0 48px">${legend()}</div></div><div class="side">${hand()}<div><p class="lab">${title()}${dev?" · without a deviation":""}</p><div class="big">${dev?"":""}${say(dev?basic(...S.sel):a)}</div></div>
+  ${dev?`<div><p class="lab">What you play at each count</p>${line(-5,6)}</div><div>${rules()}</div><div><p class="lab">Change it: pick a play, then click a count above</p>${pills(S.brush,"brush")}<div style="height:12px"></div>${dir()}</div>`:`<div><p class="lab">Play</p>${pills(a[0],"act")}</div>${second()}<div><p class="lab">Applies to</p><div class="seg"><button aria-pressed="true">Both rules</button><button aria-pressed="false">S17</button><button aria-pressed="false">H17</button></div></div><div><button class="btn btn2" data-reset>Reset square</button></div>`}</div>`;
+ if(S.look==="B"){const br=dev?["H","S","D","P","R"]:["H","S","DH","DS","P","RH"];return `<div class="tools">${tabs()}${br.map(x=>`<button class="pill ${x[0]}" data-brush="${x}" aria-pressed="${S.brush===x}">${NAME[x[0]]}${x[1]?` <small>or ${NAME[x[1]].toLowerCase()}</small>`:""}</button>`).join("")}${dev?`<span class="lab" style="margin:0">at</span>${stepper("at",S.at)}${dir()}`:`<button class="btn" data-brush="reset" aria-pressed="${S.brush==="reset"}">Eraser</button>`}</div>
+  <div class="main" style="--row:${S.hand==="hard"?30:50}px">${grid(S.hand)}</div><div class="strip"><b>${title()}</b><span>${say(dev?basic(...S.sel):a)}${dev?"":S.edits[k(...S.sel)]?` · was ${say(basic(...S.sel)).toLowerCase()}`:""}</span>${dev?line():`<span class="lab" style="margin:0 0 0 auto">Pick a play, then click or drag across squares</span>`}</div>`}
+ return `<div class="maps"><section><h3>Hard</h3>${grid("hard")}</section><div class="col"><section><h3>Soft</h3>${grid("soft")}</section><section><h3>Pairs</h3>${grid("pair")}</section></div></div>
+  <div class="sheet">${hand()}<div><p class="lab">${title()}${dev?" · without a deviation":""}</p><div class="big" style="margin-bottom:12px">${say(dev?basic(...S.sel):a)}</div>${dev?line(-8,8):pills(a[0],"act")}</div><div>${dev?`<p class="lab">Pick a play, then click a count</p>${pills(S.brush,"brush")}<div style="height:10px"></div>${dir()}`:second()||`<p class="lab">Applies to both soft 17 rules</p><button class="btn" data-reset>Reset square</button>`}</div></div>`}
+function draw(){const app=document.getElementById("app");app.className="app "+S.look;app.innerHTML=`<div class="bar"><b>♠&ensp;Blackjack Simulator</b><span>Outlook</span><span class="on">Game setup</span></div><div class="head"><button class="btn">← Back</button><div><h2>${S.view==="chart"?"My basic strategy":"My Hi-Lo"}</h2><p>${S.view==="chart"?"Basic strategy · used by 3 players":"Counting system · used by 2 players"}</p></div>${S.view==="chart"?"":`<div class="seg" style="margin-left:18px"><button data-view="count" aria-pressed="${S.view==="count"}">Count</button><button data-view="dev" aria-pressed="${S.view==="dev"}">Deviations</button></div>`}<div class="r"><button class="btn">Save as new</button><button class="btn go">Save</button></div></div><div class="body">${body()}</div>`;
+ document.querySelectorAll(".pick [data-look]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.look===S.look));document.querySelectorAll(".pick [data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===S.view));history.replaceState(null,"",`#${S.look}-${S.view}`)}
+const setAct=a=>{const q=k(...S.sel);if(a===basic(...S.sel)||a==="reset")delete S.edits[q];else S.edits[q]=a};
+const addDev=c=>{const q=k(...S.sel),list=(S.devs[q]||[]).filter(d=>!(d.at===c&&!!d.low===S.low));list.push({a:S.brush[0],at:c,low:S.low});S.devs[q]=list};
+let painting=false;
+function paint(b){const[h,r,u]=b.dataset.cell.split(",");S.sel=[h,+r,+u];if(S.look==="B"){if(S.brush==="P"&&h!=="pair")return;if(S.view==="dev"){delete S.devs[k(...S.sel)];addDev(S.at)}else setAct(S.brush)}}
+onpointerdown=e=>{const b=e.target.closest(".cell");if(b){painting=S.look==="B";paint(b);draw()}};
+onpointerover=e=>{const b=painting&&e.target.closest?.(".cell");if(b){paint(b);draw()}};onpointerup=()=>painting=false;
+onclick=e=>{const b=e.target.closest("button");if(!b||b.matches(".cell")&&e.detail)return;const d=b.dataset;
+ if(b.matches(".cell"))paint(b);else if(d.look){S.look=d.look;S.brush="S"}else if(d.view){S.view=d.view;S.brush="S"}else if(d.hand){S.hand=d.hand;S.sel=[d.hand,{hard:16,soft:18,pair:8}[d.hand],10]}
+ else if(d.act)setAct("DR".includes(d.act)?d.act+"H":d.act);else if(d.b2)setAct(act(...S.sel)[0]+d.b2);else if("reset"in d)setAct("reset");else if(d.brush)S.brush=d.brush;else if(d.low)S.low=d.low==="1";
+ else if(d.at)addDev(+d.at);else if(d.del){const q=k(...S.sel);S.devs[q].splice(+d.del,1);if(!S.devs[q].length)delete S.devs[q]}else if(d.mode)S.mode=d.mode;
+ else if(d.step){const[i,n]=d.step.split(",");if(i==="ins")S.ins+=+n;else if(i==="at")S.at+=+n;else S.tags[i.slice(3)]+=+n}else return;draw()};
+const m=location.hash.match(/^#([ABC])-(chart|dev|count)$/);if(m){S.look=m[1];S.view=m[2]}draw();
+</script>
+</html>

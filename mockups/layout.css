@@ -1,0 +1,180 @@
+#bj-studio {container-type:inline-size;--density:1}
+#bj-studio .bj {
+  box-sizing:border-box;background:var(--paper);color:var(--ink);font: 13px/1.4 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;letter-spacing:0;border:1px solid var(--rule);border-radius:9px;
+  min-height:770px;flex-direction:column;--pad:24px;overflow:clip;
+  &:not([hidden]){display:flex}
+  & *{box-sizing:border-box;min-width:0}
+  & h2,& h3,& dl,& dd{margin:0;color:var(--ink);line-height:1.35}
+  & h2{font-size:21px;font-weight:620;letter-spacing:-.55px}
+  & h2 span{color:var(--muted);font-weight:350;margin:0 4px}
+  & h3{font-size:15px;letter-spacing:-.2px;font-weight:640;display:flex;align-items:center;gap:8px}
+  & h3 svg,.brand svg{color:var(--brand)}
+  & small,dt,.spread,.axis{color:var(--muted);font-size:12px}
+  & b,dd{font-weight:600}
+  & button,& select,& input{font:inherit;color:inherit;letter-spacing:inherit;line-height:1.25;border:1px solid var(--rule);border-radius:5px;background:var(--paper);height:31px;padding:0 9px}
+  & button,& select{cursor:pointer;font-weight:550;font-size:12px}
+  & button:hover,& select:hover,& input:hover{border-color:var(--brand)}
+  & button[aria-pressed=true]{background:var(--brand);color:var(--contrast)}
+  & button:focus-visible,& input:focus-visible,& select:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+  & input{appearance:textfield;font-variant-numeric:tabular-nums;text-align:right;width:61px;padding:0 6px;font-weight:570}
+  & input::-webkit-inner-spin-button,& input::-webkit-outer-spin-button{appearance:none}
+  & input:invalid{color:var(--loss);border-color:var(--loss)}
+  & header,& footer,.scenario,.rowhead,.comparison,.controls,.menu,.theme,.brand,& button,.spread,& dl>div,& footer span,.axis,.bounds,.controls label,.controls label span{display:flex;align-items:center;gap:8px}
+  & header,& footer,.scenario,.rowhead,.spread,& dl>div,.axis,.bounds{justify-content:space-between}
+  & header,& footer,.scenario,.menu,.controls,.comparison,.rowhead{flex-wrap:wrap}
+  & header{border-bottom:1px solid var(--rule);padding:12px var(--pad)}
+  .brand{font-size:17px;font-weight:700;letter-spacing:-.55px;gap:4px}
+  .brand span{font-weight:420}
+  .brand svg{margin-right:6px}
+  .theme{position:relative}
+  .theme svg{position:absolute;left:9px;pointer-events:none}
+  .theme select{padding-left:30px}
+  .scenario{padding:18px var(--pad)}
+  .scenario small{display:block;margin-top:4px}
+  .controls{gap:16px}
+  .controls label{font-size:12px;color:var(--muted);font-weight:500}
+  .controls label span{color:var(--ink);font-size:13px;gap:5px}
+  .controls input[data-bank]{width:76px}
+  .metrics{display:grid;grid-template-columns:repeat(5,1fr);row-gap:12px;padding:15px 0;background:var(--soft);border-block:1px solid var(--rule)}
+  .metrics>div{padding:0 var(--pad);border-left:1px solid var(--rule)}
+  .metrics>div:first-child{border:0}
+  .metrics b{display:block;font-size:clamp(17px,2.38cqw,29px);letter-spacing:-.7px;margin-top:3px;line-height:1.25}
+  .metrics small{font-weight:500}
+  .up{color:var(--profit)}
+  .down{color:var(--loss)}
+  .comparison{justify-content:space-between;padding:12px var(--pad);background:var(--tint);font-size:12px}
+  .comparison b{margin-left:4px}
+  .two{display:grid;grid-template-columns:1.48fr 1fr;flex:1}
+  .ramp,.plot,.readout{padding:16px var(--pad)}
+  .two aside{border-left:1px solid var(--rule)}
+  .rowhead{margin-bottom:12px}
+  .ramp button,.horizontal button{border-color:transparent;color:var(--brand);padding:0 4px}
+  .ramp button:hover,.horizontal button:hover{background:var(--tint)}
+  .gridwrap{overflow:auto}
+  & table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right;font-size:13px}
+  & td,& th{padding:calc(4px * var(--density)) 6px;text-align:right;border-bottom:1px solid var(--thin);font-weight:400;height:0}
+  & th:first-child{padding-left:2px;text-align:left;font-weight:600}
+  & td:last-child,& th:last-child{padding-right:2px}
+  & thead th{font-size:12px;color:var(--muted);font-weight:500;padding-block:6px;border-bottom:1px solid var(--rule)}
+  & tbody tr:last-child>*{border:0}
+  & tbody tr:hover{background:var(--tint)}
+  & tbody tr:focus-within{background:var(--tint)}
+  & td input,.rungs input{width:58px;height:26px;border-color:var(--rule);background:var(--soft);border-radius:3px}
+  .barcell{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+  .meter{display:block;position:relative;flex:1;height:6px;border-radius:1px;background:var(--soft);min-width:30px}
+  .barcell .meter{width:100%;max-width:85px;margin-right:auto}
+  .barcell{display:grid;grid-template-columns:1fr 43px}
+  .meter i,.split i{display:block;height:100%;background:var(--brand);border-radius:1px}
+  .split{position:relative;height:12px;background:linear-gradient(90deg,transparent 26%,var(--rule) 26% 27%,transparent 27%)}
+  .split i{position:absolute;left:27%;background:currentColor}
+  .split.down i{left:auto;right:73%;max-width:27%}
+  .plot>svg{display:block;width:100%;height:auto;max-height:205px;overflow:visible;font-size:12px}
+  .guide{stroke:var(--muted);stroke-dasharray:3 4;fill:none;opacity:.65}
+  .stroke{stroke:var(--brand);stroke-width:2.25;fill:none;vector-effect:non-scaling-stroke}
+  .key{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:6px 0 10px;color:var(--muted);font-size:11px}
+  .key span{display:flex;align-items:center;gap:5px}
+  .key span:before{content:"";width:13px;height:3px;background:var(--brand)}
+  .key span:nth-child(2):before{height:10px;background:var(--tone)}
+  .key span:nth-child(3):before{height:10px;background:var(--tint)}
+  .axis{border-top:1px solid var(--rule);padding-top:10px}
+  .axis,.bounds{font-size:11px;margin-top:5px;gap:4px}
+  .bounds{font-size:14px}
+  .bounds>div:nth-child(2){color:var(--brand);text-align:center}
+  .bounds>div:last-child{text-align:right}
+  .bounds b{display:block}
+  .readout{border-top:1px solid var(--rule)}
+  .readout h3{margin-bottom:9px}
+  & dl>div,.spread{padding:7px 0}
+  & dd,.spread b{font-size:13px;color:var(--ink)}
+  & footer{margin-top:auto;border-top:1px solid var(--rule);padding:9px var(--pad);font-size:11px;color:var(--muted);background:var(--soft)}
+  .work{display:grid;grid-template-columns:197px 1fr;flex:1}
+  .work aside{background:var(--soft);border-right:1px solid var(--rule);padding:0 17px 12px}
+  .work h3{padding:16px 0 9px}
+  .work aside h3:not(:first-child){border-top:1px solid var(--rule);margin-top:14px}
+  .work dl>div{padding:5px 0}
+  .work .controls{display:grid;gap:8px}
+  .work label{justify-content:space-between}
+  .work input[data-bank]{width:67px}
+  .main h2{padding:17px var(--pad)}
+  .main .metrics{background:var(--paper)}
+  .main .metrics>div{padding:0 12px}
+  .main .metrics b{font-size:clamp(16px,2cqw,25px)}
+  .main .ramp{padding-top:0}
+  .main .ramp .rowhead{margin-bottom:1px}
+  .main td,.main th{padding-inline:5px}
+  .main td .barcell{display:block}
+  .main .barcell .meter{display:none}
+  .fore{display:grid;grid-template-columns:34% 1fr;background:var(--soft);border-block:1px solid var(--rule);padding:23px 0}
+  .hero{padding:0 2.8cqw;border-right:1px solid var(--rule)}
+  .hero strong{display:block;font:normal clamp(40px,6cqw,78px)/1.2 Georgia,serif;letter-spacing:-2px;color:var(--brand);margin-bottom:10px}
+  .hero dl>div{border-top:1px solid var(--rule);padding:10px 0}
+  .fore .plot{padding:0 3cqw;display:flex;flex-direction:column}
+  .fore .plot>svg{max-height:170px}
+  .fore .axis{order:1;border:0;margin:0;padding:0}
+  .fore .key{order:2;padding:4px 0 0}
+  .fore .bounds{order:3}
+  .fore .plot .rowhead{margin-bottom:0}
+  .fore .plot{--tint:color-mix(in srgb,var(--brand) 12%,var(--paper));--tone:color-mix(in srgb,var(--brand) 26%,var(--paper))}
+  .fore .bounds{border-top:1px solid var(--rule);padding-top:11px;margin-top:11px;font-size:16px}
+  .horizontal{padding:12px var(--pad)}
+  .rungs{display:grid;grid-template-columns:repeat(10,1fr);margin-bottom:12px}
+  .rungs>div{display:grid;justify-items:center;gap:6px;border-right:1px solid var(--thin)}
+  .rungs>div:last-child{border:0}
+  .tower{height:77px;display:flex;align-items:end;width:100%;justify-content:center;background:repeating-linear-gradient(to top,var(--thin) 0 1px,transparent 1px 50%)}
+  .tower i{width:43%;background:var(--brand);border-radius:2px 2px 0 0}
+  @container(max-width:920px){
+    --pad:15px;
+    .main .ramp{padding-inline:10px}
+    .main table{font-size:12px}
+    .main .metrics>div{padding:0 8px}
+    .main th:nth-child(6),.main td:nth-child(6){display:none}
+    .work{grid-template-columns:180px 1fr}
+    .work aside{padding-inline:10px}
+    .axis,.bounds small{font-size:10px}
+    .two{grid-template-columns:1.4fr 1fr}
+    .barcell{display:block}
+    .barcell .meter{display:none}
+  }
+  @container(max-width:780px){
+    .main th:last-child,.main td:last-child{display:none}
+    .metrics>div{padding-inline:10px}
+    .main .metrics small{font-size:11px}
+    .main .metrics b{font-size:15px}
+    .hero strong{font-size:39px}
+    .rungs input{width:49px}
+  }
+  @container(max-width:680px){
+    .two,.fore,.work{display:block}
+    .two aside,.fore .plot{border:0;border-top:1px solid var(--rule)}
+    .hero{border:0;padding:0 var(--pad)}
+    .fore .plot{padding-top:15px}
+    .work aside{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px}
+    .work aside dl{display:flex;gap:10px;flex-wrap:wrap}
+    .work aside dl>div{gap:4px;padding:0}
+    .work aside h3{display:none}
+    .work .controls{display:flex}
+    .rungs{grid-template-columns:repeat(5,1fr);row-gap:12px}
+    .metrics{grid-template-columns:repeat(3,1fr)}
+    .two .plot>svg{max-height:175px}
+    .main .metrics b{font-size:17px}
+    .metrics>div:nth-child(4){border:0}
+  }
+  @container(max-width:450px){
+    --pad:10px;
+    .controls{gap:6px}
+    .controls label{gap:4px}
+    .rungs input{width:44px;padding:1px}
+    .rungs small{font-size:10px}
+    .axis,.bounds small{font-size:10px}
+    .bounds,.fore .bounds{font-size:12px}
+    .metrics small,.metrics b{font-size:11px}
+    .metrics b{font-size:16px}
+    .metrics>div{padding-inline:6px}
+    & th,& td,.main th,.main td{padding-inline:3px;font-size:11px}
+    & td input{width:44px;padding:1px}
+    .main th:nth-child(4),.main td:nth-child(4){display:none}
+    & header,.scenario{gap:12px}
+    .brand{font-size:16px}
+  }
+}

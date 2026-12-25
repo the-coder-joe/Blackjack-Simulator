@@ -1,0 +1,87 @@
+using System.Collections.Immutable;
+using Blackjack.Application;
+
+internal static class SetupEditingChecks
+{
+    private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+    private static void Reject(Action action) { try { action(); } catch (ArgumentException) { return; } throw new InvalidOperationException("Expected rejection"); }
+    public static void Run()
+    {
+        var square = new StrategySquare(HandKind.Hard, 16, 10);
+        var strategy = new BasicStrategy(Guid.NewGuid(), "Shared");
+        var saved = new SavedPlayer(Guid.NewGuid(), "Sam", new(strategy.Id, SetupLibrary.HiLoId));
+        var library = new SetupLibrary().Save(strategy).Save(saved);
+        var setup = new GameSetup();
+        setup = SetupEditing.AddPlayer(setup, library, 1, saved.Id);
+        setup = SetupEditing.AddPlayer(setup, library, 4, saved.Id);
+        var a = setup.Players[0]; var b = setup.Players[1];
+        Check(a.Name != b.Name && SetupEditing.Reach(setup, library, strategy.Id) == 2, "unique names and reach");
+        strategy = SetupEditing.SetActions(strategy, [square], [PlayAction.Stand]);
+        library = library.Save(strategy);
+        Check(library.Settings(a)!.StrategyId == strategy.Id && library.Settings(b)!.StrategyId == strategy.Id &&
+            StrategyChart.BuiltIn(6, false, true).With(library.Strategy(strategy.Id)!, false)[square].SequenceEqual([PlayAction.Stand]), "shared strategy");
+        var fork = strategy with { Id = Guid.NewGuid(), Name = "Fork" };
+        (setup, library) = SetupEditing.SaveStrategyAsNew(setup, library, a.Id, fork);
+        fork = SetupEditing.SetActions(fork, [square], [PlayAction.Hit]); library = library.Save(fork);
+        Check(library.Settings(setup.Players[0])!.StrategyId == fork.Id && library.Settings(setup.Players[1])!.StrategyId == strategy.Id, "strategy fork");
+        Check(SetupEditing.IsModified(setup.Players[0]), "modified");
+        setup = SetupEditing.Reset(setup, library, a.Id);
+        Check(!SetupEditing.IsModified(setup.Players[0]), "reset");
+        setup = SetupEditing.SetSettings(setup, library, a.Id, saved.Settings with { EnterAt = 2 });
+        setup = SetupEditing.SetSettings(setup, library, b.Id, saved.Settings with { EnterAt = 3 });
+        (setup, library) = SetupEditing.UpdateSavedPlayer(setup, library, a.Id);
+        Check(library.Player(saved.Id)!.Settings.EnterAt == 2 && !SetupEditing.IsModified(setup.Players[0]) && library.Settings(setup.Players[1])!.EnterAt == 3, "save player preserves overrides");
+        (setup, library) = SetupEditing.SaveAsNewPlayer(setup, library, b.Id, "Other", Guid.NewGuid());
+        Check(setup.Players[1].SavedPlayerId != saved.Id && !SetupEditing.IsModified(setup.Players[1]), "save new player");
+        setup = SetupEditing.SetSettings(setup, library, a.Id, library.Settings(setup.Players[0])! with { CountId = null, StartsPlaying = false, LeaveAt = 1, SecondSpotAt = 4 });
+        var cleared = library.Settings(setup.Players[0])!;
+        Check(cleared is { CountId: null, EnterAt: null, LeaveAt: null, SecondSpotAt: null, StartsPlaying: true }, "clear count settings");
+        setup = SetupEditing.AddSecondSpot(setup, a.Id, 7);
+        setup = SetupEditing.MoveSeat(setup, 1, 4);
+        Check(setup.Seats.Any(s => s.PlayerId == a.Id && s.Position == 4) && setup.Seats.Any(s => s.PlayerId == b.Id && s.Position == 1), "swap seats");
+        setup = SetupEditing.RemoveSecondSpot(setup, a.Id);
+        setup = SetupEditing.Analyze(setup, a.Id);
+        setup = SetupEditing.DuplicatePlayer(setup, a.Id, 2);
+        Check(setup.Players.Last().Record == null && setup.FocalPlayerId == a.Id, "duplicate coverage");
+        setup = SetupEditing.Analyze(setup, b.Id);
+        setup = SetupEditing.SetRecording(setup, b.Id, null);
+        Check(setup.FocalPlayerId == a.Id, "recording reassignment");
+        setup = SetupEditing.RemovePlayer(setup, a.Id);
+        Check(setup.FocalPlayerId == Guid.Empty && setup.Seats.All(s => s.PlayerId != a.Id), "remove focal");
+        var blocked = SetupEditing.DeleteStrategy(setup, library, strategy.Id);
+        Check(!blocked.Deleted && blocked.Users.Count > 0, "delete blocked");
+        var deleted = SetupEditing.DeleteStrategy(setup, library, strategy.Id, SetupLibrary.BasicId);
+        Check(deleted.Deleted && deleted.Library.Player(saved.Id)!.Settings.StrategyId == SetupLibrary.BasicId, "replace strategy");
+        var seated = SetupEditing.AddPlayer(new(), library, 1, saved.Id);
+        var spare = new BasicStrategy(Guid.NewGuid(), "Spare");
+        var swapped = SetupEditing.SaveStrategyAsNew(seated, library, seated.Players[0].Id, spare);
+        Check(SetupEditing.IsModified(swapped.Setup.Players[0]) && !SetupEditing.IsModified(SetupEditing.DeleteStrategy(
+            swapped.Setup, swapped.Library, spare.Id, library.Player(saved.Id)!.Settings.StrategyId).Setup.Players[0]), "replacement matching saved player");
+        var twins = SetupEditing.AddPlayer(seated, library, 2, saved.Id);
+        var changed = library.Settings(twins.Players[0])! with { EnterAt = 7 };
+        foreach (var twin in twins.Players) twins = SetupEditing.SetSettings(twins, library, twin.Id, changed);
+        var updated = SetupEditing.UpdateSavedPlayer(twins, library.Save(spare), twins.Players[0].Id);
+        Check(SetupEditing.IsModified(SetupEditing.DeleteStrategy(updated.Setup, updated.Library, spare.Id).Setup.Players[1]),
+            "deleting an unrelated item keeps overrides");
+        Reject(() => SetupEditing.DeleteStrategy(setup, library, SetupLibrary.BasicId));
+        var count = SetupLibrary.HiLo with { Id = Guid.NewGuid(), Name = "Count" };
+        (setup, library) = SetupEditing.SaveCountAsNew(setup, library, b.Id, count);
+        Check(library.Settings(setup.Players.First(p => p.Id == b.Id))!.CountId == count.Id, "count fork");
+        Check(SetupEditing.DeleteCount(setup, library, count.Id, SetupLibrary.KnockOutId).Deleted, "replace count");
+        var savedId = setup.Players.First(p => p.Id == b.Id).SavedPlayerId!.Value;
+        Check(!SetupEditing.DeleteSavedPlayer(setup, library, savedId).Deleted && SetupEditing.DeleteSavedPlayer(setup, library, savedId, saved.Id).Deleted, "replace saved player");
+        var chart = SetupEditing.SetActions(new BasicStrategy(Guid.NewGuid(), "Chart"), [square], [PlayAction.Stand]);
+        chart = SetupEditing.SetActions(chart, [square], [PlayAction.Hit], Soft17.DealerHits);
+        Check(StrategyChart.BuiltIn(6, false, true).With(chart, false)[square].SequenceEqual([PlayAction.Stand]) &&
+            StrategyChart.BuiltIn(6, true, true).With(chart, true)[square].SequenceEqual([PlayAction.Hit]), "rule-specific edit");
+        chart = SetupEditing.SetActions(chart, [square], [PlayAction.Stand]);
+        Check(chart.Edits.Count == 1 && SetupEditing.ResetSquares(chart, [square]).Edits.IsEmpty && SetupEditing.ResetAll(chart).Edits.IsEmpty, "chart reset");
+        var deviation = new Deviation(square, PlayAction.Stand, 4);
+        count = SetupEditing.AddDeviation(count, deviation);
+        Reject(() => SetupEditing.AddDeviation(count, deviation));
+        count = SetupEditing.ReplaceDeviation(count, deviation, deviation with { Threshold = 5 });
+        Check(SetupEditing.RemoveDeviation(count, count.Deviations[0]).Deviations.IsEmpty && SetupEditing.TagsBalanced(SetupLibrary.HiLo) && !SetupEditing.TagsBalanced(SetupLibrary.KnockOut), "deviations and tags");
+        var workspace = new GameSetup(); workspace = SetupEditing.AddPlayer(workspace, library, 6, saved.Id);
+        Check(library.Settings(workspace.Players[0]) == library.Player(saved.Id)!.Settings && workspace.Players[0].Record == null && workspace.FocalPlayerId == Guid.Empty && workspace.Seats[0].Position == 6, "saved player travels without seat and coverage");
+    }
+}

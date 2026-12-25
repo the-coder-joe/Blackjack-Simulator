@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table looks · Blackjack Simulator</title>
+<style>
+:root{color-scheme:light;--ink:#12302a;--muted:#5b7069;--jade:#006b53;--line:#e2eae5;font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#e6ebe8;color:var(--ink)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid #1b9c7c;outline-offset:3px}
+.pick{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:12px}
+.pick button{padding:7px 15px;border-radius:99px;font-weight:600;color:var(--muted)}
+.pick button[aria-pressed=true]{background:#12302a;color:#fff}
+.app{width:min(1210px,100%);height:790px;margin:0 auto 24px;display:grid;grid-template:46px 1fr 58px/104px 164px 1fr auto;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 30px 60px -30px #12302a55}
+.bar{grid-column:1/-1;background:#12302a;color:#fff;display:flex;align-items:center;gap:22px;padding:0 20px}
+.bar b{font-weight:650}.bar span{color:#b8cfc6}.bar .on{color:#fff;background:#ffffff1f;padding:5px 12px;border-radius:8px}
+.nav{padding:16px 8px;display:grid;gap:4px;align-content:start;color:var(--muted);font-weight:600;background:#f7f9f8}
+.nav div{padding:8px 12px;border-radius:9px}.nav .on{background:#fff;color:var(--jade);box-shadow:0 1px 3px #12302a22}
+.tray{padding:16px 12px;border-right:1px solid var(--line)}
+.tray h2{font-size:13px;margin:0 0 10px}
+.tray div{padding:9px 0;border-top:1px solid var(--line);font-weight:600;font-size:13px}
+.tray small{display:block;font-weight:400;color:var(--muted)}
+.foot{grid-column:1/-1;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 20px;font-size:13px}
+.foot .run{margin-left:auto;background:var(--jade);color:#fff;font-weight:650;border-radius:9px;padding:8px 28px}
+.panel{width:330px;border-left:1px solid var(--line);padding:18px;background:#fff}
+.panel[hidden]{display:none}
+.panel h2{margin:0;font-size:19px}.panel p{margin:3px 0 18px;color:var(--muted);font-size:13px}
+.panel dl{margin:0}.panel dt{color:var(--muted);font-size:12px}.panel dd{margin:2px 0 14px;font-weight:600;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.panel button{float:right;font-size:20px;line-height:1;color:var(--muted);padding:4px 8px}
+.stage{position:relative;overflow:hidden;min-width:0}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.dealer{position:absolute;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}
+.dealer b{display:block;font-size:14px;margin-top:8px}.dealer small{font-size:12px;opacity:.75}
+.cards{display:flex;justify-content:center}
+.cards i{width:32px;height:45px;border-radius:5px;background:#fff;box-shadow:0 5px 12px -3px #0b2a2266,0 0 0 .5px #0b2a2222;font:700 15px/1 Georgia,serif;color:#1b2f2a;padding:6px;text-align:left}
+.cards i+i{margin-left:-9px;transform:rotate(7deg) translateY(1px)}
+.cards i:first-child{transform:rotate(-5deg)}
+.cards .back{background:repeating-linear-gradient(45deg,#0b7a60 0 3px,#086a53 3px 6px);box-shadow:0 5px 12px -3px #0b2a2266,inset 0 0 0 2.5px #fff}
+.seat{position:absolute;transform:translate(-50%,-26px);display:flex;flex-direction:column;align-items:center;text-align:center;width:var(--w,136px);transition:transform .18s}
+.token{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font:650 17px "Segoe UI Variable Display","Segoe UI",sans-serif;flex:none;transition:.18s}
+.name{font-weight:650;margin-top:8px;line-height:1.2}
+.sub{font-size:12px;line-height:1.35;margin-top:2px}
+.tags{display:flex;gap:4px;justify-content:center;margin-top:5px;flex-wrap:wrap}
+.tag{font-size:11px;font-weight:650;border-radius:99px;padding:1px 8px}
+.empty .name{font-weight:550}
+.narrow .strategy{display:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* A Porcelain */
+.A .stage{background:radial-gradient(90% 80% at 50% 0,#fbfdfc,#edf2ef)}
+.A .token{background:#fff;color:var(--ink);box-shadow:0 8px 18px -6px #0c463855,0 1px 2px #0c463822}
+.A .seat:hover .token{transform:translateY(-3px)}
+.A .sub{color:var(--muted)}
+.A .empty .token{background:#ffffff80;box-shadow:inset 0 0 0 1.5px #a9c7bb;color:#4d8272;font-size:22px;font-weight:400}
+.A .empty .name{color:#4b6f64}
+.A .focal .token{background:linear-gradient(160deg,#0c9072,#005c47);color:#fff}
+.A .sel .token{box-shadow:0 0 0 4px #fff,0 0 0 6.5px #0c9072,0 10px 20px -6px #0c463866}
+.A .tag{background:#fff;color:var(--jade)}.A .mod{color:#8a5a00;background:#fff3d6}
+.A .main{background:var(--jade);color:#fff}
+
+/* B Evening */
+.B .stage{background:radial-gradient(80% 90% at 50% 10%,#163a32,#081815);color:#f2f7f4}
+.B .token{border:1.5px solid #dcc68c;color:#f3e6c1;background:#06271f}
+.B .seat:hover .token{background:#0e4436}
+.B .sub{color:#b4d0c5}
+.B .empty .token{border:1.5px solid #ffffff4d;background:none;color:#cfe2da;font-size:22px;font-weight:300}
+.B .empty .name{color:#c3d8cf}
+.B .focal .token{background:linear-gradient(150deg,#f3dfa9,#c9a657);color:#1f1a08;border-color:#f7e9bf;box-shadow:0 0 34px #e6c97a66}
+.B .sel .token{box-shadow:0 0 0 4px #0b3a2f,0 0 0 6px #f3dfa9}
+.B .tag{background:#ffffff1c;color:#e9f3ee}.B .mod{background:#e9b9543d;color:#ffdf9c}.B .main{background:#f0d999;color:#2a2208}
+.B .dealer small{opacity:.8}
+
+/* C Line */
+.C .stage{background:#fff}
+.C .token{background:#fff;border:1.25px solid #12302a;font-weight:500}
+.C .seat:hover .token{background:#12302a;color:#fff}
+.C .sub{color:var(--muted)}
+.C .empty .token{border:1.25px solid #b9c8c1;color:#5d776d;font-weight:300;font-size:22px}
+.C .empty .name{color:#5d746b;font-weight:450}
+.C .focal .token{background:#006b53;border-color:#006b53;color:#fff}
+.C .sel .token{box-shadow:0 0 0 4px #fff,0 0 0 5.5px #12302a}
+.C .tag{padding:0;color:var(--jade)}.C .tag+.tag::before{content:"· "}.C .mod{color:#8f5b00}
+.C .right,.C .left{align-items:flex-start;flex-direction:row;gap:12px;text-align:left;width:auto;transform:translate(-26px,-26px)}
+.C .left{flex-direction:row-reverse;text-align:right;transform:translate(calc(-100% + 26px),-26px)}
+.C .right .name,.C .left .name{margin-top:5px}.C .right.empty .name,.C .left.empty .name{margin-top:16px}.C .narrow .right .name,.C .narrow .left .name{max-width:80px}.narrow .left .sub,.narrow .right .sub{max-width:90px}
+.C .right .tags{justify-content:flex-start}.C .left .tags{justify-content:flex-end}
+.C .name{font-size:15px}
+
+/* D Emerald */
+.D .stage{background:#f4f7f5}
+.D .dealer{color:#fff}
+.D .seat{background:#fff;border-radius:16px;padding:12px 10px 11px;transform:translate(-50%,-50%);box-shadow:0 16px 28px -14px #00241b99;color:var(--ink)}
+.D .seat:hover{transform:translate(-50%,calc(-50% - 3px))}
+.D .token{width:34px;height:34px;font-size:14px;background:#e4f1eb;color:var(--jade)}
+.D .name{margin-top:6px}.D .sub{color:var(--muted)}
+.D .empty{background:#ffffff14;box-shadow:inset 0 0 0 1.25px #ffffff59;color:#fff}
+.D .empty .token{background:#ffffff24;color:#fff;font-size:19px;font-weight:400}
+.D .focal .token{background:var(--jade);color:#fff}
+.D .sel{box-shadow:0 0 0 3px #bff0d8,0 16px 28px -14px #00241b99}
+.D .tag{background:#e4f1eb;color:var(--jade)}.D .mod{background:#fff0cf;color:#7d5200}.D .main{background:var(--jade);color:#fff}
+</style>
+<div class="pick" role="group" aria-label="Table look">
+  <button data-look="A">A · Porcelain</button><button data-look="B">B · Evening</button><button data-look="C">C · Line</button><button data-look="D">D · Emerald</button>
+</div>
+<div class="app" id="app">
+  <div class="bar"><b>♠&ensp;Blackjack Simulator</b><span>Outlook</span><span class="on">Game setup</span></div>
+  <div class="nav"><div>Table</div><div class="on">Players</div><div>Run</div></div>
+  <div class="tray"><h2>Saved players</h2>
+    <div>Default player<small>Hi-Lo</small></div><div>Basic player<small>No count</small></div><div>Hi-Lo counter<small>Hi-Lo</small></div><div>Back-counter<small>Hi-Lo</small></div><div>Two-spot counter<small>My Hi-Lo</small></div></div>
+  <div class="stage" id="stage"></div>
+  <div class="panel" id="panel" hidden></div>
+  <div class="foot"><b>6 decks · S17 · 3:2 · 100 million rounds</b><span class="run">Run</span></div>
+</div>
+<script>
+const seats=[
+ {name:"Player 1",count:"Hi-Lo",strategy:"Basic strategy",tags:[["Analyzed","main"]],focal:1},
+ null,
+ {name:"Basic player",count:"No count",strategy:"My basic strategy",tags:[]},
+ {name:"Two-spot counter",count:"My Hi-Lo",strategy:"My basic strategy",tags:[["Modified","mod"]],pair:5},
+ null,
+ {name:"Two-spot counter",count:"My Hi-Lo",strategy:"My basic strategy",tags:[["Modified","mod"]],pair:3},
+ null];
+const stage=document.getElementById("stage"),panel=document.getElementById("panel"),app=document.getElementById("app");
+let look="A",selected=null;
+function table(cx,top,rx,bottom,r){const y=top+r,ry=bottom-y,k=.7;return `M${cx-rx+r},${top}H${cx+rx-r}Q${cx+rx},${top} ${cx+rx},${top+r}C${cx+rx},${y+ry*k} ${cx+rx*k},${bottom} ${cx},${bottom}S${cx-rx},${y+ry*k} ${cx-rx},${y}Q${cx-rx},${top} ${cx-rx+r},${top}Z`}
+function draw(){
+  app.className="app "+look;
+  document.querySelectorAll("[data-look]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.look===look));
+  const W=stage.clientWidth,H=stage.clientHeight,cx=W/2,narrow=W<720;
+  stage.classList.toggle("narrow",narrow);
+  const pad=narrow?14:34;
+  // Where the seats sit. Each look has its own ellipse so labels never cross the table edge.
+  const g={A:{rx:cx-pad-(narrow?58:92),cy:150,ry:H-150-172,a:4},B:{rx:cx-pad-(narrow?58:96),cy:150,ry:H-150-178,a:4},
+    C:{rx:cx-(narrow?128:190),cy:150,ry:H-150-150,a:2},D:{rx:cx-(narrow?66:104),cy:158,ry:H-158-114,a:0}}[look];
+  const at=(i,k=1)=>{const t=(g.a+(180-2*g.a)*i/6)*Math.PI/180;return[cx+g.rx*k*Math.cos(t),g.cy+g.ry*k*Math.sin(t)]};
+  const rx=cx-pad,bottom=H-(narrow?16:24);
+  const [x1,y1]=at(3),[x2,y2]=at(5);
+  const arc=k=>`M${cx+g.rx*k},${g.cy}A${g.rx*k},${g.ry*k} 0 0 1 ${cx-g.rx*k},${g.cy}`;
+  const link=(c,w,k=.62)=>{const[qx,qy]=at(4,k);return `<path d="M${x1},${y1}Q${qx},${qy} ${x2},${y2}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`};
+  const print=(k,text,fill,size)=>`<path id="p${k*100|0}" d="M${cx-g.rx*k},${g.cy}A${g.rx*k},${g.ry*k} 0 0 0 ${cx+g.rx*k},${g.cy}" fill="none"/><text fill="${fill}" font-size="${size}" letter-spacing="${narrow?1.5:4}" font-weight="600" font-family="Segoe UI Variable Display,Segoe UI,sans-serif"><textPath href="#p${k*100|0}" startOffset="50%" text-anchor="middle">${text}</textPath></text>`;
+  const art={
+   A:()=>`<defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#f6fbf8"/><stop offset="1" stop-color="#cfe6da"/></linearGradient><filter id="s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dy="22" stdDeviation="22" flood-color="#0c4638" flood-opacity=".2"/></filter></defs>
+     <path d="${table(cx,22,rx,bottom,46)}" fill="url(#a)" filter="url(#s)"/><path d="${table(cx,23,rx-1,bottom-1,45)}" fill="none" stroke="#fff" stroke-width="2"/>${link("#0c907255",3)}`,
+   B:()=>`<defs><radialGradient id="b" cx=".5" cy=".12" r=".95"><stop stop-color="#17715a"/><stop offset=".55" stop-color="#0c4a3b"/><stop offset="1" stop-color="#072c23"/></radialGradient></defs>
+     <path d="${table(cx,22,rx,bottom,46)}" fill="url(#b)"/><path d="${table(cx,31,rx-9,bottom-9,40)}" fill="none" stroke="#dcc68c" stroke-opacity=".55"/>
+     ${print(narrow?.5:.56,"BLACKJACK PAYS 3 TO 2","#e8d7a6",narrow?12:17)}${narrow?"":print(.44,"DEALER STANDS ON SOFT 17","#ffffff80",11)}${link("#f3dfa966",2,.76)}`,
+   C:()=>`<path d="${arc(1)}" fill="none" stroke="#12302a" stroke-width="1.25"/><path d="M${cx-g.rx},${g.cy}V24M${cx+g.rx},${g.cy}V24" stroke="#12302a" stroke-width="1.25"/>
+     ${[.86,.72,.58].map((k,i)=>`<path d="${arc(k)}" fill="none" stroke="#006b53" stroke-opacity="${.3-i*.08}"/>`).join("")}${link("#006b53",2.5,.8)}`,
+   D:()=>`<defs><linearGradient id="d" x1=".1" x2=".9" y2="1"><stop stop-color="#0d9474"/><stop offset=".55" stop-color="#046650"/><stop offset="1" stop-color="#014536"/></linearGradient></defs>
+     <ellipse cx="${cx}" cy="-60" rx="${cx*1.36}" ry="${H+36}" fill="url(#d)"/><ellipse cx="${cx}" cy="-60" rx="${cx*.86}" ry="${H*.74}" fill="#fff" fill-opacity=".05"/><ellipse cx="${cx}" cy="-60" rx="${cx*.56}" ry="${H*.54}" fill="#fff" fill-opacity=".05"/>${link("#bff0d8",3,.62)}`};
+  const w=narrow?(look==="D"?104:92):look==="D"?146:140;
+  stage.innerHTML=`<svg aria-hidden="true">${art[look]()}</svg>
+   <div class="dealer" style="top:${look==="D"?20:42}px"><div class="cards"><i>A</i><i class="back"></i></div><b>Dealer</b><small>Stands on soft 17 · 6 decks</small></div>`+
+   seats.map((s,i)=>{const[x,y]=at(i),side=look==="C"?(i<2?"right":i>4?"left":""):"";
+    const sel=selected!==null&&(selected===i||seats[selected]?.pair===i);
+    return `<button class="seat ${s?"":"empty"} ${s?.focal?"focal":""} ${sel?"sel":""} ${side}" data-i="${i}" style="left:${x}px;top:${y}px;--w:${w}px" aria-label="Seat ${i+1}, ${s?s.name:"empty, add player"}"><span class="token">${s?i+1:"+"}</span><span><span class="name" style="display:block">${s?s.name:"Seat "+(i+1)}</span>${s?`<span class="sub" style="display:block">${s.count}<span class="strategy"><br>${s.strategy}</span></span><span class="tags">${s.tags.map(([t,c])=>`<span class="tag ${c}">${t}</span>`).join("")}</span>`:""}</span></button>`}).join("");
+}
+stage.onclick=e=>{const b=e.target.closest(".seat");if(!b)return;const i=+b.dataset.i;if(!seats[i])return;
+  selected=i;const s=seats[i];panel.hidden=false;
+  panel.innerHTML=`<button aria-label="Close">×</button><h2>${s.name}</h2><p>Seat ${s.pair!=null?`${Math.min(i,s.pair)+1} and ${Math.max(i,s.pair)+1}`:i+1}</p><dl><dt>Counting</dt><dd>${s.count}</dd><dt>Basic strategy</dt><dd>${s.strategy}</dd><dt>Hands</dt><dd>${s.pair!=null?"Two spots":"One spot"}</dd></dl>`;
+  draw();stage.querySelector(`[data-i="${i}"]`).focus()};
+panel.onclick=e=>{if(e.target.closest("button")){panel.hidden=true;selected=null;draw()}};
+document.querySelector(".pick").onclick=e=>{const b=e.target.closest("[data-look]");if(b){look=b.dataset.look;history.replaceState(null,"","#"+look);draw()}};
+if("ABCD".includes(location.hash.slice(1))&&location.hash)look=location.hash.slice(1);
+new ResizeObserver(draw).observe(stage);draw();
+</script>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blackjack Simulator · Design studies</title>
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="layout.css">
+<style>
+body{margin:0 auto;padding:2vw;max-width:1260px;background:Canvas;color:CanvasText;color-scheme:light dark;font:14px system-ui}
+nav{display:flex;gap:1.5em;flex-wrap:wrap;margin-bottom:1em;align-items:center}
+nav a{color:inherit;text-underline-offset:5px}
+nav a[aria-current]{font-weight:700}
+</style>
+<nav aria-label="Design studies">
+  <strong>Design studies</strong>
+  <a href="#ledger">Ledger</a>
+  <a href="#workbench">Workbench</a>
+  <a href="#horizon">Horizon</a>
+</nav>
+<div id="bj-studio">
+  <div class="viz-carousel" aria-label="Blackjack Simulator designs">
+    <section class="bj ledger" data-variant="Ledger" aria-label="Ledger"></section>
+    <section class="bj bench" data-variant="Workbench" aria-label="Workbench" hidden></section>
+    <section class="bj horizon" data-variant="Horizon" aria-label="Horizon" hidden></section>
+  </div>
+</div>
+<script src="scenario.js"></script>
+<script src="studio.js"></script>
+<script>
+function followLink(){
+  const name=location.hash.slice(1)||'ledger';
+  document.querySelectorAll('[data-variant]').forEach(s=>s.hidden=s.dataset.variant.toLowerCase()!==name);
+  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+name));
+}
+window.onhashchange=followLink;
+followLink();
+</script>
+</html>

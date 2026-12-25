@@ -1,0 +1,152 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Blackjack.Desktop"
+        x:Class="Blackjack.Desktop.Views.MainWindow"
+        Title="Blackjack Simulator · Performance prototype"
+        Width="1140" Height="780" MinWidth="900" MinHeight="640"
+        RequestedThemeVariant="Light" Background="#F1F4F8" Foreground="#182D45"
+        WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="14"/>
+    </Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="Foreground" Value="#50647C"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="16"/>
+    </Style>
+    <Style Selector="TextBlock.metric">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="24"/>
+    </Style>
+    <Style Selector="Border.panel">
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="BorderBrush" Value="#D4DEE8"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="5"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="GridSplitter">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="GridSplitter:pointerover">
+      <Setter Property="Background" Value="#BDD1E8"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border Background="White" Padding="20,12" BorderThickness="0,0,0,1" BorderBrush="#D4DEE8">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <PathIcon Width="26" Height="26" Foreground="#2361AB" Margin="0,0,12,0"
+                  Data="M0,12 H5 V23 H0 Z M8,6 H13 V23 H8 Z M16,0 H21 V23 H16 Z"/>
+        <StackPanel Grid.Column="1" Spacing="2">
+          <TextBlock FontSize="19" FontWeight="SemiBold" Text="Blackjack Simulator"/>
+          <TextBlock Classes="caption" Text="Performance prototype  /  Synthetic data  ·  100 rounds per hour"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+          <TextBlock Classes="caption" x:Name="Rate" Text="CPU load off"/>
+          <TextBlock Text="Workers"/>
+          <NumericUpDown x:Name="Workers" Width="126" Minimum="1" Increment="1" FormatString="0"
+                         AutomationProperties.Name="CPU workers"/>
+          <Button x:Name="LoadButton" Background="#2361AB" Foreground="White" Width="110" Content="Start load" Click="ToggleLoad"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Classes="panel" Margin="18,14,18,0" Padding="20,12">
+      <UniformGrid Columns="4">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="caption" Text="Expected win / hour"/>
+          <TextBlock Classes="metric" x:Name="Win" Foreground="#087D72"/>
+        </StackPanel>
+        <StackPanel Spacing="2">
+          <TextBlock Classes="caption" Text="Std. deviation / hour"/>
+          <TextBlock Classes="metric" x:Name="Deviation"/>
+        </StackPanel>
+        <StackPanel Spacing="2">
+          <TextBlock Classes="caption" Text="Average wager"/>
+          <TextBlock Classes="metric" x:Name="Average"/>
+        </StackPanel>
+        <StackPanel Spacing="2">
+          <TextBlock Classes="caption" Text="Player advantage"/>
+          <TextBlock Classes="metric" x:Name="Edge"/>
+        </StackPanel>
+      </UniformGrid>
+    </Border>
+    <Grid x:Name="Workspace" Grid.Row="2" Margin="18,12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="490" MinWidth="442"/>
+        <ColumnDefinition Width="12"/>
+        <ColumnDefinition Width="*" MinWidth="352"/>
+      </Grid.ColumnDefinitions>
+      <Border Classes="panel">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <Grid ColumnDefinitions="*,Auto" Margin="16,10">
+            <TextBlock Classes="heading" Text="Betting ramp"/>
+            <Button Grid.Column="1" Content="Reset bets" Click="ResetBets"/>
+          </Grid>
+          <Border Grid.Row="1" Background="#EDF2F8" Padding="6,8,24,8">
+            <Grid ColumnDefinitions="*,1.2*,1.1*,86,1.25*">
+              <TextBlock Classes="caption" HorizontalAlignment="Center" Text="Count"/>
+              <TextBlock Classes="caption" Grid.Column="1" HorizontalAlignment="Right" Text="Frequency"/>
+              <TextBlock Classes="caption" Grid.Column="2" HorizontalAlignment="Right" Text="Edge"/>
+              <TextBlock Classes="caption" Grid.Column="3" HorizontalAlignment="Right" Text="Bet ($)"/>
+              <TextBlock Classes="caption" Grid.Column="4" HorizontalAlignment="Right" Text="Win / h"/>
+            </Grid>
+          </Border>
+          <ScrollViewer Grid.Row="2" x:Name="Scroller" VerticalScrollBarVisibility="Visible"
+                        AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="Rows"/>
+          </ScrollViewer>
+          <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="#DFE6EF" Padding="14,9">
+            <TextBlock Classes="caption" x:Name="Hint" Text="Edit a bet to reprice the ramp. Enter moves down."/>
+          </Border>
+        </Grid>
+      </Border>
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Resize table and charts"/>
+      <Grid Grid.Column="2">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" MinHeight="158"/>
+          <RowDefinition Height="12"/>
+          <RowDefinition Height="*" MinHeight="158"/>
+        </Grid.RowDefinitions>
+        <Border Classes="panel" Padding="15,12,15,6">
+          <Grid RowDefinitions="Auto,*">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="heading" Text="Wager by count"/>
+              <TextBlock Grid.Column="1" Classes="caption" Text="Dollars"/>
+            </Grid>
+            <local:Plot Grid.Row="1" x:Name="Wagers" ClipToBounds="True" Margin="0,6,0,0"/>
+          </Grid>
+        </Border>
+        <GridSplitter Grid.Row="1" ResizeDirection="Rows" VerticalAlignment="Stretch"
+                      AutomationProperties.Name="Resize charts"/>
+        <Border Classes="panel" Grid.Row="2" Padding="15,12,15,6">
+          <Grid RowDefinitions="Auto,*">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="heading" Text="Hourly win by count"/>
+              <TextBlock Grid.Column="1" Classes="caption" Text="Dollars / hour"/>
+            </Grid>
+            <local:Plot Grid.Row="1" x:Name="Profit" ClipToBounds="True" Margin="0,6,0,0"/>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+    <Border Grid.Row="3" Background="White" Padding="18,9" BorderThickness="0,1,0,0" BorderBrush="#D4DEE8">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <StackPanel Spacing="2" VerticalAlignment="Center">
+          <TextBlock x:Name="Timing" FontWeight="SemiBold" Text="Measuring UI callbacks…"/>
+          <TextBlock x:Name="Detail" Classes="caption"/>
+        </StackPanel>
+        <Button Grid.Column="1" Content="Reset metrics" Click="ResetMetrics"/>
+        <Button Grid.Column="2" x:Name="SweepButton" Content="Resize test · 10 s" Width="144" Click="ToggleSweep"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

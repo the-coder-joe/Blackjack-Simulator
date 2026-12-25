@@ -1,0 +1,274 @@
+# Simulator validation
+
+## Rule and strategy checks
+
+The managed scripted tests compare Hi-Lo to neutral tags, then check hard 16 against ten with surrender, stand and conditional stand. Invalid counts, duplicate overrides and thresholds without a count must fail. Storage tests check omitted default fields, legacy player JSON, distinct specification IDs and multiline strategy preservation.
+
+The short-deck variants use selected total-dependent adjustments from the [single- and double-deck reference charts](https://www.888casino.com/blog/blackjack-strategy-guide/blackjack-charts/) and [double-deck rule discussion](https://www.888casino.com/blog/blackjack-strategy/how-play-double-deck-blackjack-game/). A scripted hard eight against six distinguishes the single-deck decision from the two- and six-deck decisions. The three-deck game uses the shoe chart. These checks do not establish optimal play for every rule set.
+
+## Phase 11B — count audit and production runner scaling
+
+[count_oracle_test](tests/count_oracle_test.cpp) is part of CTest. It replays 32 six-deck shoes with seed 42 and stream 54. Its own tag arithmetic uses only public reveals. The denominator uses all dealt cards, including unseen cards. It floors negative fractions using integer division and a remainder correction. Across 1,383 rounds and 19 occupied buckets it matched frequencies, total net ticks and squared ticks exactly, including +3. This checks the count and aggregation against a separate calculation using the same engine settlements. A second engine or a published, rule-matched per-count distribution would provide additional independent evidence.
+
+The [runner benchmark](benchmarks/Runner/Program.cs) uses the Phase 11A cut-card baseline. It includes runner setup, simulation, ordered delivery and exact managed aggregation into count buckets. It excludes archive writing, pricing, the desktop and the final digest calculation. Peak working set covers the whole process. SHA-256 covers each occupied count, its rounds, original and split hands and exact moment totals in count order. Compare fingerprints only for identical targets and settings. A final whole batch can take the result above the requested minimum.
+
+Run these commands in PowerShell after building native Release. The sweep checks every run against the same expected digest and reverses worker order on alternating passes. The long runs are separate so ordinary regression checks stay short.
+
+```powershell
+dotnet build benchmarks/Runner -c Release -m:1
+./benchmarks/Runner/Measure.ps1 -ReferenceHash ef90de145866edcfd825af95769fa53cecd26cb3c9ed8e5a693258528d83eec4 | Export-Csv build/scaling.csv
+foreach ($target in 100000000,1000000000,10000000000) {
+    dotnet benchmarks/Runner/bin/Release/net10.0/Runner.dll $target 20
+}
+```
+
+### Windows x64 Release results
+
+Seed 20261223, first stream 54, 64 shoes per batch, 20 workers. These individual sustained observations were taken after the count arithmetic shortcut and before spot storage reuse.
+
+| Dealer rounds | Seconds | Million rounds/s | Peak working set (MiB) | Result digest prefix |
+|---:|---:|---:|---:|---|
+| 100,001,639 | 5.583 | 17.91 | 45.8 | 373a36c902ef |
+| 1,000,002,035 | 64.253 | 15.56 | 44.9 | be08ccfc33a6 |
+| 10,000,001,869 | 672.291 | 14.87 | 45.3 | 4df0d4983f74 |
+
+Three sweeps of 10,002,184 rounds per process produced identical per-count fingerprints in all 15 runs. Median throughput was 2.36, 7.19, 12.06, 15.03 and 15.83 million rounds/s with 1, 4, 10, 16 and 20 workers respectively. Twenty workers gave 6.7× the single-worker rate. The last four workers added about 5% throughput. This test excludes active desktop rendering and does not establish the preferred interactive worker count.
+
+### Optimization and regression protocol
+
+The count reducer skips integer, zero and already coprime work where possible. A three-pair comparison showed no clear throughput improvement from that change alone. Inspecting the round loop then identified two repeated allocations for a single active spot. The table now transfers the last round's spot and hand vector capacity to the next round within the shoe. Traced rounds retain their own ledgers. A scripted push tests that changed seats, previous splits, insurance, liability and prior money do not leak into the next round.
+
+For the paired Release comparison, retain a copy of the original runner directory before rebuilding the native DLL and runner. Alternate old/new, new/old, old/new for 100 million rounds at 20 workers, comparing the entire digest after each run. Median rates were 16.755 million rounds/s originally and 20.087 million rounds/s with both changes, a 19.9% increase. All six runs matched digest `373a36c902ef02da50b4ed9649e6836d38691180375b5990d77db39211171ee1`. Rates vary with machine load and sustained clock speed.
+
+After storage reuse the 1,000,002,035-round test took 54.901 s (18.21 million rounds/s, 45.4 MiB peak) and matched the prior billion-round digest exactly. Repeating the three short sweeps on the optimized build yielded median rates of 2.70, 8.38, 13.83, 18.18 and 18.83 million rounds/s at 1, 4, 10, 16 and 20 workers. All 15 fingerprints matched. The ten-billion run above predates storage reuse. At that time, 17 native tests, managed runner and analysis checks passed after rebuilding. These are historical results, not evidence for the current desktop.
+
+## Phase 11A — six-deck regression checks
+
+Build native Release first. The argument is the minimum number of dealer rounds per cut-card scenario. Use 1000000 for a quick check or reproduce the recorded run below.
+
+```powershell
+dotnet build tests/Validation -c Release -m:1
+dotnet tests/Validation/bin/Release/net10.0/Validation.dll 100000000
+dotnet build tests/Analysis -c Release -m:1
+dotnet tests/Analysis/bin/Release/net10.0/Analysis.dll
+```
+
+Seed 20261223, first stream 54, one spot, 3:2, US peek, double on any two, up to four hands and no insurance. The baseline stands on soft 17, allows doubling after splitting, disallows surrender and disallows resplitting aces. Each variant changes one rule and retains the engine's fixed six-deck strategy. House edge is the negative mean unit return per initial wager. Group SE uses residuals of batch profit minus pooled player mean times batch rounds. Batches contain 64 shoes with 78 cards cut off. Scenarios reuse streams, so their estimates may be correlated.
+
+| Game | Dealer rounds | House edge | SE in percentage points |
+|---|---:|---:|---:|
+| Baseline | 100,001,639 | 0.4167% | 0.0116 |
+| Hit soft 17 | 100,002,669 | 0.6419% | 0.0116 |
+| Disable double after split | 100,001,155 | 0.5641% | 0.0114 |
+| Allow late surrender | 100,002,544 | 0.3560% | 0.0114 |
+| Allow resplitting aces | 100,000,780 | 0.3487% | 0.0116 |
+| Baseline, first round only | 5,000,192 | 0.4670% | 0.0525 |
+
+The first-round check isolates the [cut-card effect](https://wizardofodds.com/games/blackjack/cut-card-effect/) by reshuffling every round. It caps the target at five million rounds, finishes the last 1,024-shoe group and checks that every prebet count is zero. The estimate was 1.16 SE from the [six-deck total-dependent reference of 0.4062%](https://wizardofodds.com/games/blackjack/appendix/15/). A deviation above five SE fails this smoke test. The other scenarios are diagnostics. The H17 and no-DAS variants retain the baseline strategy, so exact agreement with rule-optimized tables is not expected.
+
+The CLI prints all floored Hi-Lo count frequencies and conditional player returns. At TC 0 the baseline observed 26.2502% of rounds with −0.1793% player EV. At +3 it observed 3.3729% with +1.2594% EV. Independent per-count reference validation remains open. The analysis checks separately verify an eight-opportunity ledger with two correlated spots, unequal wager repricing, paired differences, DI, comparative score and modeled ruin. A benchmark stake scaling check verifies standardized SCORE at 13.5% modeled ruin on $10,000.
+
+Use small, targeted checks at the layers where failures can occur. Track each test or fixture against relevant [requirements](Blackjack-Requirements.md) and retain seeds, input versions and reproduction commands with failures. A full second engine and Lean proofs are optional follow-up work. Neither is a gate for implementing the simulator or validating its production path.
+
+## Native build and tests
+
+Use Windows x64, Visual Studio 2022 with **Desktop development with C++** (MSVC v143 and Windows SDK), and CMake 3.21 or newer with `cmake` and `ctest` on PATH. Run these commands in PowerShell from the repository root. The native project needs no .NET SDK.
+
+```powershell
+cmake -S . -B build/native -G "Visual Studio 17 2022" -A x64
+cmake --build build/native --config Release
+ctest --test-dir build/native -C Release --output-on-failure
+```
+
+Expect sixteen passes. The [smoke test](tests/native_smoke.c) checks ABI v2 and the [boundary test](tests/abi_test.cpp) compares DLL output against the C++ collector, including each undersized transfer buffer. Five [standalone fixtures](#existing-fixtures) remain independent reference cases. Nine native tests use the C++ engine objects built for the DLL. Rebuild after edits before rerunning CTest.
+
+### Managed runner
+
+After the native Release build, use the .NET 10 SDK on Windows x64. The test project copies the DLL from `build/native/Release`.
+
+```powershell
+dotnet build tests/Runner -c Release -m:1
+dotnet tests/Runner/bin/Release/net10.0/Runner.dll --benchmark
+```
+
+Omit `--benchmark` for just the checks. The [test driver](tests/Runner/Program.cs) verifies scripted surrender and split/double settlement, signed 128-bit reconstruction, short-buffer replay, invalid inputs, ordered commits under forced out-of-order completion, minimum-round overshoot, per-scenario failure isolation, early stop and cancellation. The one-worker and four-worker replays compare every returned value except retry counts.
+
+For SIM-03–06, the Release run on an i9-13900H used seed 42, first stream 54 and 2,048 shoes in batches of 16. Both runs completed 89,128 dealer rounds. One worker reached 1.65 million rounds/s and four reached 5.92 million rounds/s. Median time from requesting cancellation at the first commit to returning after draining workers was 0.43 ms and 1.16 ms respectively over five trials. These local measurements include managed batch conversion and omit storage and rendering.
+
+The [scheduler](src/Blackjack.Application/SimulationRunner.cs) defaults to one fewer than the available logical processors, with a minimum of one. Automatic batching currently uses 16 shoes capped by the plan limit. Each scenario reserves a disjoint stream range for its seed. Treat callback data as provisional until the terminal status is Completed or SavedEarly. Discard provisional batches on failure or cancellation. Use [RunAndSaveAsync](src/Blackjack.Application/Storage/RunPublication.cs) to publish the accepted result.
+
+The [managed configuration](src/Blackjack.Application/Simulation.cs) exposes the six-deck American peek profile, Hi-Lo or non-counting players, ordered X/Y seats, rounded-count participation thresholds and per-player collection. Custom strategy grids, delayed dealer rules and detailed event traces remain native-only. The adapter pins pooled transfer buffers during each call and holds the plan through retry and conversion.
+
+### Storage and recovery
+
+After the native Release build, run the [storage checks](tests/Storage/Program.cs) in two processes from the repository root. A fresh directory keeps each run independent. The offline process rejects attempts to load the simulator DLL.
+
+```powershell
+$root = "build/store-" + [guid]::NewGuid().ToString("N")
+$test = "tests/Storage/bin/Release/net10.0/Storage.dll"
+dotnet build tests/Storage -c Release -m:1
+dotnet $test save $root build/native/Release/blackjack_native.dll
+dotnet $test offline $root
+```
+
+The writer runs two cuts, 78 and 77, with no analysis settings. The reader compares every stored key, counter, joint outcome and moment to the original batches. It checks incomplete and duplicate publication, a fresh catalog, recovery after rename, missing files, invalid versions and digests, and legacy binary64 bit preservation. One test corrupts an unrelated frame and opens only the requested player and group, then verifies that opening the whole archive fails.
+
+#### Phase 17 bounded storage
+
+Windows x64 Release, .NET SDK 10.0.400, .NET 10.0.16, VS 2022 MSBuild 17.14.10, BJARCHV2 2.0. The native Release rebuild and 17 CTest cases passed. The solution, Runner, Analysis and Storage built with zero warnings or errors. Runner, Analysis and Storage save/offline passed. The new offline reader also passed against a fresh copy of the pre-change V2 source folder, run ID and expected payload.
+
+The native regression retains the first batch and forces the rest to disk. It compares exact rows, joint outcomes, replay, coverage, profit, variance and grouped errors against the same inputs held in memory. It exercises stop-and-save, discard, injected spill I/O failure, sibling isolation and temporary file cleanup. The offline split-frame fixture uses 192-byte chunks and checks all five families, canonical hashes and duplicate keys across frame boundaries. Analysis also checks interleaved groups against materialized results.
+
+Run [the large fixture](tests/Storage/LargeArchive.cs) after the small checks. Use a fresh folder for each size. The first offline invocation included `import`, the second omitted it.
+
+```powershell
+$test = 'tests/Storage/bin/Release/net10.0/Storage.dll'
+foreach ($shoes in 122880,245760) {
+    $store = 'build/phase17-large-' + [guid]::NewGuid().ToString('N')
+    dotnet $test large-save $store build/native/Release/blackjack_native.dll $shoes 256
+    if ($LASTEXITCODE) { throw 'Large save failed' }
+    $extra = @()
+    if ($shoes -eq 122880) { $extra = @('import') }
+    dotnet $test large-offline $store @extra
+    if ($LASTEXITCODE) { throw 'Large offline check failed' }
+}
+```
+
+Both runs used seed 42, first stream 54, four workers, 256 shoes per batch, one two-spot player and all optional families. The save process replayed the first and last groups independently against the DLL. The offline process rejected simulator DLL loads, checked that refusing a whole-array read left the catalog verified, read a selected group, and repriced the full player with unequal X/Y wagers. Rounds and opportunities matched. The first archive also imported into a fresh verified catalog in 4.476 s.
+
+| Measurement | 122,880 shoes | 245,760 shoes |
+|---|---:|---:|
+| Statistical groups | 480 | 960 |
+| Dealer rounds and opportunities | 4,386,590 | 8,772,396 |
+| Decoded payload bytes | 416,443,282 | 832,913,624 |
+| Final archive bytes | 36,056,971 | 66,546,715 |
+| Sampled peak spill bytes | 429,677,138 | 870,422,469 |
+| Sampled peak save directory bytes | 465,841,205 | 937,084,488 |
+| Save process peak working set bytes | 144,031,744 | 145,944,576 |
+| Offline process peak working set bytes | 81,170,432 | 83,165,184 |
+| Save time in seconds | 15.969 | 31.309 |
+| Offline reopen and pricing time in seconds | 9.512 | 15.022 |
+| Profit in dollars | 10,302 | 40,504 |
+| Variance | 115.80509844903071 | 115.877341319806 |
+| Grouped SE of mean profit | 0.004869214193290664 | 0.003544155882962131 |
+
+Disk figures sample file lengths every 100 ms and may miss brief peaks. Working sets include the runtime and test harness. Doubling the decoded data added under 2 MiB of peak working set in each process on this machine. These observations cover the tested batch size and coverage. See [storage limits](Storage.md#working-memory-and-disk) for constraints on individual batches, replay metadata, result arrays and histogram output.
+
+### Native engine checks
+
+| Test | Coverage | Related requirements |
+|---|---|---|
+| [cards_test](tests/cards_test.cpp) | All 52 packed faces, soft totals, capacity, locations, scripted prefixes, PCG32 reference words, rejected triples, replay and conservation through eight decks | GAME-01–03, GAME-11, GAME-13, SIM-06 |
+| [round_test](tests/round_test.cpp) | Ordered exposure and action traces, both dealer sequences, surrender, insurance, split and resplit order, doubles, soft 17, exact spot settlement and all four delayed-natural liability policies | GAME-11–13, RULE-07–16, RULE-19, QA-01 |
+| [strategy_test](tests/strategy_test.cpp) | Exact tags, depth conventions, negative ties, conversion segments, side counts, ordered exceptions, pair fallback and legal masks | COUNT-04, COUNT-15, PLAY-03, PLAY-15 |
+| [table_test](tests/table_test.cpp) | Cut and fixed-round stops, burns, first exposure per observer, simultaneous entry and exit, cooldowns, X/Y outcome masks, residual search and storage order | GAME-04, GAME-06, GAME-08, GAME-10–13, SEAT-01–08, SEAT-11 |
+| [replay_test](tests/replay_test.cpp) | Six-deck replay, Hi-Lo reconstructed independently from public reveals, scripted split and double, second spot at +3, collection selection and stream continuity | COUNT-15, PLAY-15, SIM-06, SIM-09, QA-01 |
+| [exact_test](tests/exact_test.cpp) | Signed limb arithmetic, carry, extrema, width transitions and rejection beyond 128 bits | SIM-02, SIM-08 |
+| [histogram_test](tests/histogram_test.cpp) | Exact signed pairs, page allocation, budget failure, ordered export and reuse against a map | SIM-08–11 |
+| [collection_test](tests/collection_test.cpp) | Mixed 64/128-bit columns, insufficient budgets, failed-batch reset, count tails, fractional keys and unavailable counts | SIM-02, SIM-08–11 |
+| [aggregation_test](tests/aggregation_test.cpp) | Rebuild occupied rows from ledger events, reconcile all activities and optional families, change the +3 wager, compare repeated batches and separate workers | SIM-08–11, BET-08–09, SEAT-11 |
+
+To see the six-deck regression run, use `ctest --test-dir build/native -C Release -R '^replay_test$' -V`. The first shoe uses seed 42, stream 54, S17, DAS, no RSA, late surrender, 3:2, insurance offered and declined, Hi-Lo and a cut at 78 remaining. It finishes 42 dealer rounds with two additional split hands. The first hand is a queen and four against seven. The jack drawn on a hit busts the player. The dealer's hidden five goes straight to discard, leaving the next pre-bet running count at −1. The multiplayer check replays twelve consecutive shoes under different collection settings.
+
+The first-card frequency check uses 13,312 six-deck samples from seed 20250317, stream 221. It checks a broad 144–368 range per face around 256 expected occurrences. It catches gross distribution failures. The independent mixed-radix calculation checks the actual bounded draws and rejection decisions.
+
+### Optimized benchmarks
+
+Benchmarks are separate from the default build and test suite. After configuring above, build and run the fixed-seed six-deck shuffle comparison.
+
+```powershell
+cmake --build build/native --config Release --target benchmark_shuffle
+.\build\native\benchmarks\Release\benchmark_shuffle.exe original
+```
+
+The [shuffle benchmark](benchmarks/shuffle.cpp) checks the generators and shuffle variants, then prints median times, ranges and a checksum. Compare timings on the same machine and toolchain. This measures synthetic shoe preparation and draws. Other opt-in targets are `benchmark_count_tags`, `benchmark_strategy` and `benchmark_accumulation`.
+
+For full rounds including production collection, occupied-slot reset and export, run the [collector benchmark](benchmarks/collector.cpp).
+
+```powershell
+cmake --build build/native --config Release --target benchmark_collector
+.\build\native\benchmarks\Release\benchmark_collector.exe
+```
+
+On December 23, 2026, a Windows x64 Release build with MSVC 19.44 on an Intel Core i9-13900H produced these single-worker medians. Each mode warmed up once and repeated five identical 500-shoe batches with seed 42, stream 54, six decks, a cut at 78, Hi-Lo, and a second spot at rounded TC ≥ +3. Coverage used floored raw half-count keys and individual card depths. Each batch contained 21,278 rounds and occupied 4,075 of 56,864 slots. Distribution returned 10,652 joint rows.
+
+| Mode | Dealer rounds/s | Reset µs | Dense bytes | Retained histogram bytes |
+|---|---:|---:|---:|---:|
+| Standard | 2,178,359 | 20.9 | 3,868,016 | 0 |
+| Extended | 1,878,072 | 52.8 | 12,056,432 | 0 |
+| Distribution | 1,858,827 | 35.6 | 3,868,016 | 734,400 |
+
+Timings include reset and exclude plan compilation. Memory figures cover [collector storage](Aggregation.md#native-collector). Machine load and compiler settings affect throughput. These measurements do not establish parallel scaling or UI responsiveness.
+
+**Phase 1 verification.** With CMake 4.2.3 and MSVC 19.44.35209 on Windows x64, both the working tree and a fresh source-only copy passed all six Release tests and printed shuffle checksum `4220538812977` in `original` mode. This is a reference for that toolchain, since the benchmark includes standard library distributions.
+
+## Production checks to build
+
+| Method | Scope |
+|---|---|
+| C++ unit tests | Exercise card and count updates, legality, settlement components, overflow bounds, checked arithmetic, occupied-slot reset and deterministic reductions. Include supported extremes and rejected inputs |
+| Scripted shoes | Supply fixed faces and, where applicable, forced actions through diagnostic entry points. Reconcile ordered deals, reveals, decisions, ledgers and batch counters by hand. Cover both dealer hole-card procedures, split and double interactions, simultaneous seat changes, forced shuffle, exposure order, pre-round cuts and residual search |
+| Property tests | Generate table, rule and play states satisfying the engine’s preconditions. Check conservation of cards, established count and activity identities, valid legal actions and exact ledger reconciliation. Save seed, configuration and generated sequence on failure. Shrink the case while preserving validity and the failure. Generate malformed configurations separately to check rejection |
+| Independent mathematical calculators | Implement small standalone examples for tick payoffs, wager-weighted moments, covariance or an enumerable toy shoe. Use exact arithmetic where possible and a separate derivation or enumeration, so comparisons can expose a production formula or implementation error |
+| Statistical checks | Declare the expected quantity, null or reference model, sampling unit, sample size and tolerance or interval before running. Use independent shoes or groups and account for overlap in paired comparisons. Check expected means, variation and interval coverage with suitable repeated samples. Report seed and uncertainty alongside results |
+| Deterministic regression | Freeze small expected traces and aggregates by version. Replay fixed batch streams across worker counts, retry insufficient capacity, reopen archives and reproduce shallow runs from the saved shared horizon. Compare exact fields exactly and apply a documented tolerance only to derived numeric results |
+
+## Boundary coverage
+
+Run integrated cases through the production C# adapter and its versioned `LibraryImport` calls. Check sizes, alignment where relevant, field offsets, width metadata, signed value reconstruction from both limbs, capacities and schema validation on each supported target. Compare the same scripted inputs through C++ and C# against independently expected outcomes. Force short buffers, overflows, unsupported versions, failed compile validation and cancellation during calls. Verify ownership, retry identity, deterministic committed rows, absence of duplicate batches and correct plan lifetime. Round-trip narrow and wide moments, legacy precision and sample lineage through storage without calling C++ when reopening saved data. See the [contract register](Data-Contracts.md#simulator-contract-register).
+
+## Existing fixtures
+
+- [Round](tests/round_fixture.cpp), [table](tests/table_fixture.cpp) and [participation](tests/participation_fixture.cpp) use scripted or synthetic inputs for selected engine behavior.
+- [Aggregation](tests/aggregation_fixture.cpp) and [collection](tests/collection_fixture.cpp) compare supplied observations and repriced summaries with direct calculations.
+- [ExactInterop](tests/ExactInterop/README.md) verifies a scalar signed 128-bit limb transfer and managed widening on Windows x64. The production batch buffers, native wide multiplication, archives and other targets still require separate coverage.
+
+These fixtures provide starting evidence for their individual cases. Track production integration, end-to-end determinism and statistical coverage separately as their checks are implemented.
+
+## Outlook reference sample
+
+A historical six-deck saved result used with 128 shoes, seed 42, first stream 0, 78 cards cut off, 5,575 original hands, $10,000 bankroll and 100 original hands/hour. The two rows come from its exported comparison, with 100-hour endpoints independently calculated from the unrounded hourly figures. Run IDs vary. Only the X wager at +3 changes.
+
+| +3 | Sample profit | Win/hour | SD/hour | 100 h expected | 5th percentile | 95th percentile |
+|---|---:|---:|---:|---:|---:|---:|
+| $50 | $2,955 | $53.00 | $325.09 | $5,300.45 | −$46.88 | $10,647.77 |
+| $75 | $2,930 | $52.56 | $343.82 | $5,255.61 | −$399.79 | $10,911.00 |
+
+The extra $25 loses one net betting unit in this particular sample. The +3 hourly contribution and total hourly win should therefore both change by −$25 × 100 / 5,575 before rounding. Other counts stay fixed. Undo should restore the first row. The 90% range describes outcomes at the selected time. Its half-width at 100 hours is approximately 1.644854 × 10 × hourly SD.
+
+## Analysis and desktop walkthrough
+
+The [saved-run analysis](Analysis-Plan.md) checks use a three-group individual ledger to verify hourly, edge, positive played fraction and comparative score errors. A second fixture checks standardized SCORE uncertainty conditional on fixed benchmark wagers. The tests also cover unequal groups, coarse histograms, unsupported players, zero-variance omissions, separate hand and round dispersion, and exported metrics.
+
+After the [Release build](README.md#build-and-launch), run the analysis checks from the repository root in PowerShell:
+
+```powershell
+dotnet build tests/Analysis -c Release -m:1
+dotnet tests/Analysis/bin/Release/net10.0/Analysis.dll
+```
+
+The earlier Workbench and Outlook walkthroughs exercised the retired shell; their commands and reported timings do not verify the current UI. Recheck Outlook using the [plan](Outlook-Plan.md), a supported saved archive and the reference values above. Verify empty state, opening a result, wager edits and undo, the projection, stale replies, errors and resize behavior. Measure actual frame presentation separately from control updates.
+
+For the current Outlook walkthrough, provide a compatible `.bjarchive` fixture and a fresh output folder. The historical values above apply only to the matching 128-shoe fixture.
+
+```powershell
+$fixture = 'C:\path\to\fixture.bjarchive'
+$outlook = Join-Path 'build' ('outlook-' + [guid]::NewGuid().ToString('N'))
+dotnet src/Blackjack.Desktop/bin/Release/net10.0/Blackjack.Desktop.dll --verify-outlook $outlook $fixture
+Get-Content (Join-Path $outlook 'outlook-walkthrough.txt')
+```
+
+A successful log ends in `PASS`; a failed run writes `failure.txt`. The walkthrough tests the current shell against the supplied archive.
+
+## Cards left at the cut
+
+The engine checks the cut between rounds. A draw from an empty shoe during a round fails the batch and therefore the run. The table shows the deepest cut that failed and the first clean cut, stepping by two cards, over 4 million shoes per row. All seats played basic strategy with H17, DAS, resplit aces and no surrender (2026-12-24).
+
+| Seats | 2 decks: failed / clean | 6 decks: failed / clean | Warning below |
+|---|---|---|---|
+| 1 | 17 / 19 | 19 / 21 | 25 |
+| 2 | 20 / 22 | 24 / 26 | 30 |
+| 4 | 26 / 28 | 30 / 32 | 40 |
+| 7 | 41 / 43 | 41 / 43 | 55 |
+
+The warning uses 20 cards plus 5 per seat. Longer runs, custom strategies that draw more, one, four and eight decks, and shoes ended by fixed rounds were not measured at this scale.
