@@ -115,7 +115,21 @@ Rules stay in `Blackjack.Application`. The page never repeats a legality check, 
 - **Rules:** extend the Runner checks for every change to the application code.
 - **Page:** add a `--verify-setup` walkthrough beside the existing `--verify-outlook`. It drives the real window, saves screenshots at both sizes and uses a temporary data folder. Add a step with each stage.
 - **Speed:** record the response targets with the chart open during a real run, starting in stage 4. Fix a miss before moving on.
-- **Review:** compare each stage with the mockup and get an independent code review before the user tries it.
+- **Review:** compare each stage with the mockup and get one independent code review before the user tries it.
+
+## Who does the work
+
+To keep costs down, Sonnet and Terra subagents do as much of the implementation as possible.
+
+| Who | Work |
+|---|---|
+| **Sonnet** | Mockups, page layout, Avalonia controls and visual fixes |
+| **Terra** | Application code, view model, saving, Runner checks and the `--verify-setup` walkthrough |
+| **Lead model** | Short task briefs, decisions, combining the work, final checks and user updates |
+
+- Give each subagent a whole piece of a stage, the exact files it owns and the checks it must pass. Name the few files to read so it does not explore the whole project.
+- Run pieces in parallel only when they touch different files. Return problems to a Sonnet or Terra subagent unless the fix is a few lines.
+- Use one independent review per stage, also by Sonnet or Terra: whichever did not write the code. Use a costlier model only when both are stuck or a mistake could corrupt results, and say so.
 
 ## Known limits to show clearly
 
