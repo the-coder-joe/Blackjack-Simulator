@@ -24,10 +24,14 @@ struct Coverage {
     int histogram_count_width = 1, histogram_depth_factor = 1;
 };
 
+// Both engines give identical results. The general one covers every setup.
+enum class Engine { automatic, general, fast };
+
 struct CollectionPlan {
     std::vector<Coverage> players; // empty selects the focal player
     std::uint64_t max_shoes = 100;
     std::size_t budget_bytes = 128ull << 20;
+    Engine engine = Engine::automatic;
 };
 
 struct Batch {
@@ -96,6 +100,7 @@ public:
     Collector new_worker() const;
     const std::vector<CollectionInfo>& info() const;
     std::size_t bytes() const;
+    bool fast() const;
     void reset(); // Optional early clear. Each new batch also does this automatically.
     BatchResult run(Batch batch);
     BatchResult scripted(Batch batch, const std::vector<std::vector<int>>& shoes);

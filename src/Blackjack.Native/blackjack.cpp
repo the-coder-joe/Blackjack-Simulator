@@ -830,6 +830,14 @@ struct bj_plan_v2 {
 
     using Lease = std::unique_ptr<Worker, ReturnWorker>;
 
+    // A batch that did not fit the caller's buffers waits here for the larger ones.
+    struct Waiting {
+        bj::Batch batch;
+        std::vector<std::uint8_t> faces;
+        bj::BatchResult result;
+    };
+    static constexpr std::size_t max_waiting = 64;
+
     const bj::TableConfig table;
     const bj::CollectionPlan collection;
     Worker first;
@@ -837,10 +845,30 @@ struct bj_plan_v2 {
     // Stable worker addresses allow recycling without allocating in lease destruction.
     std::vector<std::unique_ptr<Worker>> workers;
     Worker* free = nullptr;
+    std::vector<Waiting> waiting;
 
     bj_plan_v2(bj::TableConfig config, bj::CollectionPlan coverage)
         : table(std::move(config)), collection(std::move(coverage)), first(table, collection) {
         free = &first;
+    }
+
+    std::optional<bj::BatchResult> resume(const bj::Batch& batch, std::span<const std::uint8_t> faces) {
+        const std::lock_guard lock(mutex);
+        const auto found = std::find_if(waiting.begin(), waiting.end(), [&](const Waiting& entry) {
+            return entry.batch == batch && std::ranges::equal(entry.faces, faces);
+        });
+        if (found == waiting.end()) return std::nullopt;
+        auto result = std::move(found->result);
+        waiting.erase(found);
+        return result;
+    }
+
+    void hold(const bj::Batch& batch, std::span<const std::uint8_t> faces, bj::BatchResult result) {
+        Waiting entry{batch, {faces.begin(), faces.end()}, std::move(result)};
+        const std::lock_guard lock(mutex);
+        // A caller may never come back. Dropping its result only costs a repeat run.
+        if (waiting.size() == max_waiting) waiting.erase(waiting.begin());
+        waiting.push_back(std::move(entry));
     }
 
     Lease checkout() {
@@ -892,6 +920,9 @@ bj::BatchResult run(bj_plan_v2& plan, const bj_batch_v2& input) {
     require(input.stream <= INT64_MAX, "stream ID must be less than 2^63");
     require(valid_array(input.faces, input.face_count), "invalid script faces array");
     const bj::Batch batch{input.seed, input.stream, input.batch_id, input.group_id, input.shoes};
+
+    if (auto held = plan.resume(batch, {input.faces, static_cast<std::size_t>(input.face_count)}))
+        return std::move(*held);
 
     if (!input.faces) {
         auto worker = plan.checkout();
@@ -1173,7 +1204,7 @@ int32_t bj_run_batch_v2(bj_plan_v2* plan, const bj_batch_v2* batch, const bj_buf
         validate_header(buffers, "invalid buffers header", "unsupported buffers version");
         validate_buffers(*buffers);
 
-        const auto result = run(*plan, *batch);
+        auto result = run(*plan, *batch);
         const auto required = totals_for(result);
         if (!fits(required, *buffers)) {
             totals->rows = required.rows;
@@ -1181,6 +1212,7 @@ int32_t bj_run_batch_v2(bj_plan_v2* plan, const bj_batch_v2* batch, const bj_buf
             totals->wide = required.wide;
             totals->extras = required.extras;
             totals->joint = required.joint;
+            plan->hold(result.identity, {batch->faces, static_cast<std::size_t>(batch->face_count)}, std::move(result));
             return short_buffer;
         }
         copy_results(result, *buffers);

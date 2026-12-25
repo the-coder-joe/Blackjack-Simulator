@@ -142,6 +142,8 @@ public:
     ShoeResult run(Stream& stream, const RunOptions& options = {}) const;
 
 private:
+    friend struct fast::Compiler;
+
     struct Binding {
         bool counting;
         CompiledCount count;

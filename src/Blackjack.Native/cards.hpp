@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
@@ -73,6 +74,48 @@ private:
     std::uint64_t state_ = 0;
     std::uint64_t increment_;
 };
+
+inline std::uint32_t Stream::next() noexcept {
+    const auto previous = state_;
+    state_ = previous * 6364136223846793005ULL + increment_;
+    const auto mixed = static_cast<std::uint32_t>(((previous >> 18) ^ previous) >> 27);
+    return std::rotr(mixed, static_cast<int>(previous >> 59));
+}
+
+// Unbiased choices from a pool of 3 to 416 cards. See Shuffle.md.
+inline constexpr std::uint64_t word_range = std::uint64_t{1} << 32;
+
+inline constexpr auto triple_thresholds = [] {
+    std::array<std::uint32_t, 417> thresholds{};
+    for (std::uint64_t pool = 3; pool <= 416; ++pool) {
+        const auto tuples = pool * (pool - 1) * (pool - 2);
+        thresholds[pool] = static_cast<std::uint32_t>(word_range % tuples);
+    }
+    return thresholds;
+}();
+
+inline std::array<int, 3> select_triple(Stream& stream, std::uint32_t pool) noexcept {
+    std::array<int, 3> indices{};
+    std::uint32_t remainder;
+    do {
+        remainder = stream.next();
+        for (std::uint32_t index = 0; index < indices.size(); ++index) {
+            const auto product = std::uint64_t{remainder} * (pool - index);
+            indices[index] = static_cast<int>(product >> 32);
+            remainder = static_cast<std::uint32_t>(product);
+        }
+    } while (remainder < triple_thresholds[pool]);
+    return indices;
+}
+
+inline int select_single(Stream& stream, std::uint32_t pool) noexcept {
+    const auto threshold = word_range % pool;
+    std::uint64_t product;
+    do {
+        product = std::uint64_t{stream.next()} * pool;
+    } while (static_cast<std::uint32_t>(product) < threshold);
+    return static_cast<int>(product >> 32);
+}
 
 enum class CardZone : std::uint8_t { shoe, player, dealer, burn, discard };
 
