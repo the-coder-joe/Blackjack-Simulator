@@ -60,6 +60,9 @@ public sealed partial class SetupView
         ];
         readonly TextBlock outlookLimit = Small("Outlook cannot edit wagers for a player with two spots or without a count.");
 
+        // Styled as the Border it is.
+        protected override Type StyleKeyOverride => typeof(Border);
+
         public PlayerPanel(SetupView view)
         {
             this.view = view;
@@ -79,7 +82,7 @@ public sealed partial class SetupView
             var update = ActionButton("Update saved player");
             var saveModified = ActionButton("Save as new player");
             var warning = Note("Modified at this seat only");
-            warning.FontWeight = FontWeight.SemiBold;
+            warning.FontWeight = FontWeight.Bold;
             modified = Box("warn", new StackPanel { Spacing = 4, Children = { warning, Buttons(update, saveModified, reset) } });
             top.Children.Add(modified);
             AnalyzeButton.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -391,8 +394,8 @@ public sealed partial class SetupView
             modified.IsVisible = SetupEditing.IsModified(player);
             reset.IsEnabled = saved != null;
             saveNew.IsVisible = saved == null;
-            var analyze = analyzed ? "✓ Analyzing this player" : "Analyze this player";
-            AnalyzeButton.Content = analyze;
+            var analyze = analyzed ? "Analyzing this player" : "Analyze this player";
+            AnalyzeButton.Content = analyzed ? $"✓ {analyze}" : analyze;
             AnalyzeButton.Classes.Set("primary", analyzed);
             AutomationProperties.SetName(AnalyzeButton, analyze);
 

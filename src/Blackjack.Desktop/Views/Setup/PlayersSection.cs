@@ -166,7 +166,9 @@ public sealed partial class SetupView
         Grid.SetColumn(playerPanel, over ? 0 : 1);
         playerPanel.Classes.Set("over", over);
         // Room to scroll the selected seat out from under the panel.
-        panelSpace.Width = over && openPlayer != null ? PanelWidth : 0;
+        var covered = over && openPlayer != null ? PanelWidth : 0;
+        panelSpace.Width = covered;
+        toast.Margin = new(10, 10, 10 + covered, 10);
     }
 
     void RevealSoon() => Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Loaded);
@@ -373,12 +375,8 @@ public sealed partial class SetupView
         {
             var body = new StackPanel { Spacing = 8 };
             var list = new StackPanel();
-            foreach (var user in users) list.Children.Add(DialogText($"Seat {MainSeat(user.Id)} · {user.Name}"));
-            body.Children.Add(new Border
-            {
-                Child = new ScrollViewer { Content = list, MaxHeight = 140 }, BorderBrush = Line,
-                BorderThickness = new(1), CornerRadius = new(8), Padding = new(10, 6)
-            });
+            foreach (var user in users) list.Children.Add(DialogText($"•  Seat {MainSeat(user.Id)} · {user.Name}"));
+            body.Children.Add(new ScrollViewer { Content = list, MaxHeight = 140 });
             var others = model.Library.Players.Where(other => other.Id != id).ToArray();
             var choice = new ComboBox
             {

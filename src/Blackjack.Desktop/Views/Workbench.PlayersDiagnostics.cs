@@ -40,9 +40,14 @@ public partial class Workbench
             window.UpdateLayout();
         }
 
+        // Menus close when the window loses focus, which someone using this machine can cause at any moment.
+        Control? opener = null;
+        var (lost, lostBefore) = (0, 0);
+
         async Task Open()
         {
             window = new Workbench(folder);
+            window.Deactivated += (_, _) => lost++;
             window.Show();
             model = window.setup;
             await Settle(150);
@@ -126,6 +131,7 @@ public partial class Workbench
 
         async Task Click(Control control)
         {
+            if (!control.Classes.Contains("menuitem")) (opener, lostBefore) = (control, lost);
             control.BringIntoView();
             await Settle(30);
             var point = Middle(control);
@@ -140,9 +146,18 @@ public partial class Workbench
         Task ClickName(string name) => Click(Get<Button>(name));
         async Task Choose(string item)
         {
-            var button = Visible<Button>(window).FirstOrDefault(b => b.Classes.Contains("menuitem") && Named(b) == item) ??
+            Button Item() => Visible<Button>(window).FirstOrDefault(b => b.Classes.Contains("menuitem") && Named(b) == item) ??
                 throw new InvalidOperationException($"No menu item: {item}");
-            await Click(button);
+            try
+            {
+                await Click(Item());
+            }
+            catch (InvalidOperationException) when (lost != lostBefore && opener != null)
+            {
+                File.AppendAllText(log, $"note The window lost focus; opening the menu for {item} again{Environment.NewLine}");
+                await Click(opener);
+                await Click(Item());
+            }
         }
 
         async Task Drag(Point from, Point to, bool drop = true, string? shot = null)
@@ -428,6 +443,8 @@ public partial class Workbench
         await Scenario("none-undo", async () =>
         {
             await Click(Seat(6));
+            // Arrowing to None passes through every system above it, and Undo returns to the last one.
+            await Pick("Counting system", "Hi-Lo");
             await ClickName("Spots: Second at a count");
             await ClickName("Entry: Enter and leave by count");
             await ClickName("Start of shoe: Out");
@@ -540,7 +557,7 @@ public partial class Workbench
             await Choose("Delete");
             dialog = await Dialog();
             var names = Visible<TextBlock>(dialog).Select(text => text.Text ?? "").ToArray();
-            Check(names.Any(text => text.StartsWith("Seat 1 · ")), "Delete lists the seats that use it");
+            Check(names.Any(text => text.Contains("Seat 1 · ")), "Delete lists the seats that use it");
             Capture(dialog, "dialog-delete");
             var cancel = Get<Button>("Cancel", dialog);
             cancel.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = cancel, Key = Avalonia.Input.Key.Escape });
