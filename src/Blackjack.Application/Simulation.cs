@@ -14,7 +14,8 @@ public sealed record PlayerConfig(bool Counting = true, int? SecondAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CountTags = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Strategy = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int InitialRunningCount = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? InsuranceThreshold = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? InsuranceThreshold = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Participation = null);
 public readonly record struct Seat(int Player, int Slot);
 public sealed record Coverage(int Player = 0, CollectionFlags Flags = CollectionFlags.Standard,
     CountKey Signal = CountKey.Rounded, int Steps = 1, CountRounding Rounding = CountRounding.Floor,

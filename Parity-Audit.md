@@ -37,7 +37,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 
 | ID | Status | Evidence and remaining work |
 |---|---|---|
-| RULE-01 | Partial | Rules switches exist; full 16-profile batch acceptance remains. |
+| RULE-01 | Supported | ReplayChecks matches all 16 profiles exactly with 1, 2, 6 and 8 decks. [Validation](Validation.md#phase-19--independent-engine-validation) records house edges. |
 | RULE-02 | Supported | CompiledRules::dealer_hits and round_test. |
 | RULE-03 | Partial | Rules double masks exist; mixed-deck override workflow needs verification. |
 | RULE-04 | Supported | Rules::double_after_split and round_test. |
@@ -45,13 +45,13 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | RULE-06 | Supported | PairMode, max_hands_per_spot and hit_split_aces in round rules. |
 | RULE-07 | Supported | Round actions and round_test fixtures. |
 | RULE-08 | Supported | Hand totals and natural handling in cards.cpp and round.cpp. |
-| RULE-09 | Partial | Early/late upcard masks and multi-card options exist; verify all combinations. |
+| RULE-09 | Supported | ReplayChecks covers early, late, split-hand and multi-card surrender by upcard, with peek and delayed dealers. |
 | RULE-10 | External | Standalone V6 restriction inventory requires installation evidence. |
 | RULE-11 | Supported | American peek and insurance phases in round.cpp. |
-| RULE-12 | Supported | Liability policies in round.cpp; exercise four policies on one fixture. |
+| RULE-12 | Supported | ReplayChecks matches all four liability policies on random shoes. Vendor wording of code 2 remains unverified. |
 | RULE-13 | Supported | HandLedger and SpotLedger keep base and double stakes separately. |
 | RULE-14 | Supported | Natural payout numerator/denominator in CompiledRules. |
-| RULE-15 | Supported | Insurance enum and round settlement; verify full-insurance natural cases. |
+| RULE-15 | Supported | ReplayChecks covers full insurance, naturals only and disabled. |
 | RULE-16 | Supported | Round ledger net components in round.cpp. |
 | RULE-17 | Open | Rules::bonus_count currently supports only the empty profile. |
 | RULE-18 | External | Obtain verified bonus inventory and independent payout fixtures. |
@@ -62,13 +62,13 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | ID | Status | Evidence and remaining work |
 |---|---|---|
 | COUNT-01 | Supported | Custom integer tags, net per deck and initial RC. Runner checks an unbalanced system. |
-| COUNT-02 | Partial | Rational face tags; validate named fractional and color presets. |
+| COUNT-02 | Supported | Runner checks Halves exposure totals, an unbalanced half-point count with a fractional start, and Red 7 with a hidden hole card. |
 | COUNT-03 | Supported | CountDefinition initial and offset; strategy_test. |
 | COUNT-04 | Supported | CountObserver and observer history; count_oracle_test. |
-| COUNT-05 | Partial | Side counts tracked; betting adjustment not established. |
-| COUNT-06 | Partial | Segment conversions available; TKO conventions need fixtures. |
+| COUNT-05 | Supported | An ace surplus adjusts the betting count and leaves the primary count unchanged; CountTextChecks. Weights for named systems are user input. |
+| COUNT-06 | Partial | CountTextChecks verifies pivot-based and drift-removed true counts for Knock-Out tags, saved with their start and depth settings. Published TKO values are unverified. |
 | COUNT-07 | Supported | CountObserver supports RC and TC; strategy_test. |
-| COUNT-08 | Supported | CountSegment supports factors and lookup; strategy_test. |
+| COUNT-08 | Supported | CountSegment supports factors and lookup; strategy_test. Factors are checked through C#. Lookup tables are native-only. |
 | COUNT-09 | Supported | divisor_unit_cards supports units; count oracle. |
 | COUNT-10 | Supported | CountBasis discarded; count oracle. |
 | COUNT-11 | Supported | estimation_cards and minimum_remaining_cards; count oracle. |
@@ -76,7 +76,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | COUNT-13 | Supported | floor and truncate quantization; strategy_test. |
 | COUNT-14 | Supported | nearest_up and nearest_even; strategy_test. |
 | COUNT-15 | Supported | Decision and prebet snapshots in table.cpp. |
-| COUNT-16 | Partial | Raw and rounded counts retained; aggregate equivalence needs fixture. |
+| COUNT-16 | Supported | Runner matches half-count raw buckets to direct whole-count runs under floor and truncate, including negative counts near zero. PricingChecks verifies whole-count wagers on half-count data. |
 | COUNT-17 | Supported | Pricing count buckets retain outside ranges; PricingChecks. |
 | PLAY-01 | Partial | Backend strategy definitions exist; named preset management and game setup UI remain unplanned. |
 | PLAY-02 | Open | No strategy configuration UI is currently planned. |
@@ -88,21 +88,21 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | PLAY-08 | Supported | StrategyEntry predicates and action fallbacks; strategy_test. |
 | PLAY-09 | Supported | CountSignal running supports RC overrides. |
 | PLAY-10 | Supported | StrategyOrigin split distinguishes resplit; strategy_test. |
-| PLAY-11 | Partial | Composition entries exist; verify 500-entry round trip. |
-| PLAY-12 | Partial | Runner checks insurance acceptance and decline. Exact composition editing remains native-only; game setup UI is unplanned. |
-| PLAY-13 | Open | Color of Blackjack insurance adjustment absent. |
+| PLAY-11 | Supported | CountTextChecks round-trips 500 exact-card entries through the saved JSON specification, 100 in each category, then compiles them and executes one from each. |
+| PLAY-12 | Partial | CountTextChecks separates raw 2.49 from 2.50 and checks insurance by total and exact cards. Indices are per player config, not selected by deck count within one definition. |
+| PLAY-13 | Partial | A separate insurance count changes only insurance decisions; CountTextChecks. The published Color of Blackjack values are not verified or shipped. |
 | PLAY-14 | Supported | CompiledStrategy resolves priorities and legal actions; strategy_test. |
 | PLAY-15 | Supported | Frozen run specifications in ArchiveModel and WorkspaceChecks. |
 | SEAT-01 | Supported | Participation second gate and TablePlan; table_test. |
 | SEAT-02 | Supported | Participation modes and gates; table_test. |
-| SEAT-03 | Supported | DepthBand enter/leave/abandon; table_test. |
-| SEAT-04 | Supported | Participation return and wait policy; table_test. |
-| SEAT-05 | Supported | last_entry bounds entry; table_test. |
-| SEAT-06 | Supported | blocked_outcomes policy; table_test. |
-| SEAT-07 | Supported | shuffle_on_exit; table_test. |
-| SEAT-08 | Supported | search_rounds and residual activity; table_test. |
-| SEAT-09 | Open | Separate estimated departure adjustment not established. |
-| SEAT-10 | Open | Labeled approximation and refusal workflow absent. |
+| SEAT-03 | Supported | DepthBand enter/leave/abandon; table_test, and ParticipationChecks through C#. |
+| SEAT-04 | Supported | Participation return and wait policy; table_test, and ParticipationChecks through C#. |
+| SEAT-05 | Supported | last_entry bounds entry; table_test, and ParticipationChecks through C#. |
+| SEAT-06 | Supported | blocked_outcomes policy; table_test, and ParticipationChecks through C#. |
+| SEAT-07 | Supported | shuffle_on_exit; table_test, and ParticipationChecks through C#. |
+| SEAT-08 | Supported | search_rounds and residual activity; table_test, and ParticipationChecks through C#. |
+| SEAT-09 | Supported | QuickEstimates takes separate entry and exit counts and refreshes win rate and comparative score; PricingChecks. It overstates time in play for wide gaps; see Participation.md. |
+| SEAT-10 | Supported | QuickEstimates labels back-counting and two-spot estimates, refuses to combine them or switch mid-shoe, and offers a direct configuration; PricingChecks and QuickEstimateChecks. No UI. |
 | SEAT-11 | Supported | Activity tracks played/watched/missed and hand counts; table_test. |
 | SIM-01 | Partial | RunGroupAsync submits independent scenarios; no simulation submission UI is planned. |
 | SIM-02 | Partial | The streaming runner completed 10 billion rounds without saving. [Phase 17](Validation.md#storage-and-recovery) published and repriced a real run above 256 MiB decoded. Whole-result desktop reads, V2 manifest size and replay staging still limit sample size. |
@@ -172,7 +172,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | LINK-03 | Partial | Imported archive model exists; advanced 1–7 hand formats unsupported. |
 | LINK-04 | External | Authorized casino data source and integration unavailable. |
 | QA-01 | Partial | Trace events and native fixtures exist; user-facing complete trace needs verification. |
-| QA-02 | Partial | Oracle and fixture tests exist. A [second simulator](tests/Reference/README.md) matches round for round in the settings it covers. Comparison with an outside simulator remains. |
+| QA-02 | Partial | ReplayChecks and a [second simulator](tests/Reference/README.md) match round for round in the settings they cover. Published house edges and Hi-Lo results by count agree. No outside simulator has been compared directly. |
 | QA-03 | Partial | PricingChecks and CalculatorChecks cover arithmetic; confirm complete scale/time suite. |
 | QA-04 | Supported | CalculatorChecks and pricing validation handle limiting cases. |
 | QA-05 | Partial | Benchmark files exist; production UI p95 on reference hardware outstanding. |

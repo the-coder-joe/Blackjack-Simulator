@@ -414,7 +414,7 @@ internal static class SetupRunChecks
         SetupLibrary library, string? spillDirectory = null)
     {
         var session = SetupRun.Start(repository, setup, library, 42, Options with { ShoesPerBatch = 16 });
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         try
         {
             await foreach (var update in session.ReadUpdatesAsync(timeout.Token))

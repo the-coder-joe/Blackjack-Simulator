@@ -26,18 +26,62 @@ typedef struct {
 } bj_player_v2;
 // Count thresholds here and in options are RC in running mode, otherwise the rounded TC.
 //
-// count_tags: ten integers, A,2..9,ten, then optional ";key=value" settings:
-//   mode=true|running  round=floor|truncate|up|even  estimate=1..52 (cards per deck-estimation step)
+// count_tags (up to 4096 bytes): ten comma-separated NUMBERs for A,2..9,all tens, then
+// optional ";key=value" settings. NUMBER is a signed integer, decimal (up to six places)
+// or fraction with an integer denominator from 1 to 1000000.
+//   mode=true|running  round=floor|truncate|up|even  estimate=1..52 (cards per estimation step)
+//   True-count systems only:
+//   basis=seen|dealt|discarded  cards treated as gone when estimating what remains (default dealt)
+//   depth=floor|truncate|up|even  rounding of that estimate   min=CARDS smallest remaining estimate
+//   unit=1..52 cards in one divisor unit, e.g. 26 to divide by half decks
+//   segments=FIRST-LAST[/NUMBER|*NUMBER],... divides or multiplies the RC while that many cards
+//   remain. Without an operator it divides by units remaining. Segments must cover min to the shoe.
+//   shift=NUMBER is added to the true count before final rounding. For a count that gains S per deck,
+//   start=-S*decks makes TC 0 the pivot. Adding shift=S gives the drift-corrected true count instead.
+//   start=NUMBER sets the initial RC and conflicts with nonzero initial_running_count.
+//   cards=SPEC:NUMBER,... overrides individual face tags. SPEC is A,2..9,T,J,Q,K or X
+//   (all ten-value ranks), optionally followed by c,d,h,s, R (red) or B (black).
+//   A rank without a suffix covers all suits. No face can be overridden twice.
+//   bet=TAGS and insurance=TAGS keep extra counts of the same cards. bet replaces the count used by
+//   entry, exit and second-spot settings and by coverage buckets. insurance replaces the count used by
+//   insurance limits. Playing decisions keep the primary count. TAGS is ten NUMBERs, or
+//   SPEC:WEIGHT,... which adds WEIGHT times the surplus of those cards seen, i.e. the number seen
+//   less their full-deck share of all cards seen. bet=A:-1 lowers the betting count by one for each
+//   extra ace seen. All counts share the mode, rounding, estimation and starting count.
 // strategy: one cell per line. GRID is H, S or P. ROW is the total, or the pair value with ace 1.
 //   "= GRID ROW UP ACTIONS"      replaces the basic cell. ACTIONS is a preference list such as DH,
 //                                or - on a pair to continue to the hard or soft total.
-//   "+ GRID ROW UP ACTION LIMIT" adds a deviation. LIMIT is >=N or <=N. The first match in file order
-//                                wins, then the basic cell. A cell may have a base and several deviations.
-//   "GRID ROW UP ACTION [LIMIT]" older single overlay, at most one per cell.
+//   "+ GRID ROW UP ACTION TOKENS" adds a deviation. TOKENS are at least one of, in any order:
+//       LIMIT                 [raw|rc]>=NUMBER or <=NUMBER, without spaces. raw is the true count
+//                             before final rounding and needs a true-count system. rc is the running
+//                             count. No prefix uses the thresholds above, so a rounded TC limit must
+//                             be whole. A bare integer means >= when it is the only token.
+//       cards=RRR|faces=RSRSRS two or three cards in any order: ranks, where X is any ten-value card
+//                             and T only the ten, or rank and suit pairs such as faces=Tc6h.
+//       hand=original|split   only hands that were not, or were, made by splitting.
+//   "+ I ROW 1 Y|N [TOKENS]"   accepts or declines insurance. ROW is * for any hand, or a hard or soft
+//                             total such as H16 or S21. hand= is not allowed, nor is combining these
+//                             lines with insurance_enabled.
+//   "GRID ROW UP ACTION [N]"   older single overlay, at most one per cell.
+// Precedence: matching cards= and faces= entries, then the pair cell, then the total cell, then
+// (insurance) the * row. Within each, deviations go in file order before the basic cell. An entry
+// whose action is not legal is skipped.
 typedef struct {
     const char* count_tags; uint64_t count_length;
     const char* strategy; uint64_t strategy_length;
 } bj_profile_v2;
+// Optional participation text, whitespace-separated key=value settings on any lines before, between
+// or after bands. Null text keeps the bj_player_v2 fields. Otherwise those fields must be play-all.
+//   start=play|watch    last=CARDS (latest depth, inclusive, at which to enter)
+//   return=yes|no       wait=ROUNDS (watched rounds before coming back)
+//   stay=push|push,loss|push,win   do not leave right after these results
+//   shuffle=yes|no      leaving forces a shuffle
+//   search=ROUNDS       time lost finding another table after going away
+//   "band CARDS [enter=GATE] [leave=GATE] [away=GATE] [second=GATE]"
+//       starts at that many cards dealt and lasts until the next band. The first starts at 0.
+//       GATE is always, never, or a LIMIT as in strategy text with >= or <=. Defaults are enter=always
+//       and never for the rest. away stops watching for the rest of the shoe.
+typedef struct { const char* text; uint64_t length; } bj_policy_v2;
 typedef struct { int32_t initial_running_count, insurance_enabled, insurance_threshold; } bj_player_options_v2;
 typedef struct {
     uint32_t size_bytes, version, double_hard, double_soft, early_upcards;
@@ -112,6 +156,9 @@ BLACKJACK_API int32_t bj_compile_profiles_v2(const bj_config_v2*, const bj_profi
     bj_plan_v2**, bj_info_v2*, uint64_t info_capacity, char* error, uint64_t error_capacity);
 BLACKJACK_API int32_t bj_compile_options_v2(const bj_config_v2*, const bj_profile_v2*, uint64_t,
     const bj_options_v2*, bj_plan_v2**, bj_info_v2*, uint64_t, char*, uint64_t);
+// As bj_compile_options_v2, with one policy per player, or none.
+BLACKJACK_API int32_t bj_compile_policies_v2(const bj_config_v2*, const bj_profile_v2*, uint64_t,
+    const bj_options_v2*, const bj_policy_v2*, uint64_t, bj_plan_v2**, bj_info_v2*, uint64_t, char*, uint64_t);
 // Built-in basic strategy for a rule set. Writes 1800 bytes: 36 rows (hard 4-20, soft 12-20,
 // pairs A-10) by dealer A-10 by up to five action codes in preference order, zero filled.
 // Codes: 1 hit, 2 stand, 4 double, 8 split, 16 surrender. An all-zero pair follows its total.
