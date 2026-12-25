@@ -303,6 +303,12 @@ public partial class Workbench
         await Both("failed", failing);
         failing.Close();
         await WaitForOutlook(() => !failing.IsVisible);
+        // The queue checks count saved runs, so they get a folder of their own.
+        var queued = new Workbench(Path.Combine(root, "queue"));
+        queued.Show();
+        await queued.WalkthroughQueue();
+        queued.Close();
+        await WaitForOutlook(() => !queued.IsVisible);
         await WalkthroughStrategy();
         await WalkthroughCount();
         Check(true, "Setup walkthrough passed");
