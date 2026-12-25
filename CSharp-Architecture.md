@@ -34,7 +34,7 @@ Use concrete classes and pass dependencies through constructors. Add an interfac
 
 ## Agreed changes
 
-The first three and the match lookup are built. The page does not yet offer **Repeat exactly** or use the faster lookup, and the queue runner is not built. The build plan says [when each is due](Game-Setup-Build-Plan.md#application-changes).
+Everything here is built except the queue runner. The build plan says [when each is due](Game-Setup-Build-Plan.md#application-changes).
 
 ### New cards for every run
 
@@ -69,7 +69,7 @@ Still to build: the application runs the queue, in order, one at a time, continu
 
 ### Faster match lookup
 
-The page loads the summary of every saved run after each setup change, which took 161 ms with 200 runs. `RunRepository.FindMatchAsync` filters by the indexed game ID first. The page should switch to it.
+After each setup change the page calls `RunRepository.FindMatchAsync`, which filters by the indexed game ID. Loading the summary of every saved run took 161 ms with 200 runs.
 
 ## Failures and recovery
 

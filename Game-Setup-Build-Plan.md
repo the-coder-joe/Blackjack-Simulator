@@ -28,10 +28,10 @@ Agreed on 2026-12-24 after reviewing the application code. Its structure stays a
 
 | Change | Status |
 |---|---|
-| Give every new run its own random streams, and add **Repeat exactly** | Built. The page still needs the **Repeat exactly** option |
+| Give every new run its own random streams, and add **Repeat exactly** | Done |
 | Store each queued scenario as one record and drop unused workspace fields | Done |
 | Reprice Outlook from a compact result | Done |
-| Filter match lookup by game | Built. The page should call `FindMatchAsync` |
+| Filter match lookup by game | Done |
 | Run the queue from the application code | Stage 6 |
 
 ## Stage 0 · Protect the work

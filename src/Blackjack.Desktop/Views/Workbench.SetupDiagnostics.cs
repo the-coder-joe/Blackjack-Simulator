@@ -157,10 +157,10 @@ public partial class Workbench
         await Both("finished");
         async Task Open(string name)
         {
-            var reads = materializedArchiveReads;
+            var reads = archiveReads;
             Click(name);
-            await WaitForOutlook(() => materializedArchiveReads > reads && outlook.Ready && OutlookHost.IsVisible);
-            Check(outlookRun?.Summary.Run.RunId == id && outlookInputs?.PlayerId == saved.Players.Single(p => p.Coverage.Player == 1).PlayerId,
+            await WaitForOutlook(() => archiveReads > reads && outlook.Ready && OutlookHost.IsVisible);
+            Check(outlookRun?.Header.RunId == id && outlookInputs?.PlayerId == saved.Players.Single(p => p.Coverage.Player == 1).PlayerId,
                 $"{name} selects the correct archive and second player");
             Click("Game setup");
         }
@@ -174,6 +174,15 @@ public partial class Workbench
         Check(setup.Match?.RunId == id, "The original setup finds its matching result");
         await Both("existing");
         await Open("Open existing result");
+        Click("Repeat exactly");
+        Check(setup.Run.Phase == SetupRunPhase.Running, "Repeat exactly starts from the matching result");
+        await setup.RunFinished.WaitAsync(TimeSpan.FromSeconds(60));
+        var repeated = (await repo.OpenAsync(setup.Run.RunId!.Value)).Summary;
+        Check(repeated.Run.RunId != id && repeated.Run.DealerRounds == saved.DealerRounds &&
+            repeated.Replay[0].Identity == (await repo.OpenAsync(id)).Summary.Replay[0].Identity,
+            "Repeat exactly saves the same cards as a new result");
+        await setup.MatchLookup;
+        await Both("repeated");
 
         Click("Amount: 1 billion");
         foreach (var save in new[] { true, false })
