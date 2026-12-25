@@ -37,7 +37,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 
 | ID | Status | Evidence and remaining work |
 |---|---|---|
-| RULE-01 | Partial | Rules switches exist; full 16-profile batch acceptance remains. |
+| RULE-01 | Supported | ReplayChecks matches all 16 profiles exactly with 1, 2, 6 and 8 decks. [Validation](Validation.md#phase-19--independent-engine-validation) records house edges. |
 | RULE-02 | Supported | CompiledRules::dealer_hits and round_test. |
 | RULE-03 | Partial | Rules double masks exist; mixed-deck override workflow needs verification. |
 | RULE-04 | Supported | Rules::double_after_split and round_test. |
@@ -45,13 +45,13 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | RULE-06 | Supported | PairMode, max_hands_per_spot and hit_split_aces in round rules. |
 | RULE-07 | Supported | Round actions and round_test fixtures. |
 | RULE-08 | Supported | Hand totals and natural handling in cards.cpp and round.cpp. |
-| RULE-09 | Partial | Early/late upcard masks and multi-card options exist; verify all combinations. |
+| RULE-09 | Supported | ReplayChecks covers early, late, split-hand and multi-card surrender by upcard, with peek and delayed dealers. |
 | RULE-10 | External | Standalone V6 restriction inventory requires installation evidence. |
 | RULE-11 | Supported | American peek and insurance phases in round.cpp. |
-| RULE-12 | Supported | Liability policies in round.cpp; exercise four policies on one fixture. |
+| RULE-12 | Supported | ReplayChecks matches all four liability policies on random shoes. Vendor wording of code 2 remains unverified. |
 | RULE-13 | Supported | HandLedger and SpotLedger keep base and double stakes separately. |
 | RULE-14 | Supported | Natural payout numerator/denominator in CompiledRules. |
-| RULE-15 | Supported | Insurance enum and round settlement; verify full-insurance natural cases. |
+| RULE-15 | Supported | ReplayChecks covers full insurance, naturals only and disabled. |
 | RULE-16 | Supported | Round ledger net components in round.cpp. |
 | RULE-17 | Open | Rules::bonus_count currently supports only the empty profile. |
 | RULE-18 | External | Obtain verified bonus inventory and independent payout fixtures. |
@@ -172,7 +172,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | LINK-03 | Partial | Imported archive model exists; advanced 1–7 hand formats unsupported. |
 | LINK-04 | External | Authorized casino data source and integration unavailable. |
 | QA-01 | Partial | Trace events and native fixtures exist; user-facing complete trace needs verification. |
-| QA-02 | Partial | Oracle and fixture tests exist; independent trusted simulation comparison outstanding. |
+| QA-02 | Partial | ReplayChecks matches a separate rules implementation. Published house edges and Hi-Lo results by count agree. No second commercial simulator has been compared directly. |
 | QA-03 | Partial | PricingChecks and CalculatorChecks cover arithmetic; confirm complete scale/time suite. |
 | QA-04 | Supported | CalculatorChecks and pricing validation handle limiting cases. |
 | QA-05 | Partial | Benchmark files exist; production UI p95 on reference hardware outstanding. |
