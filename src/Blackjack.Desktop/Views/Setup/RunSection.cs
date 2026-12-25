@@ -14,8 +14,12 @@ public sealed partial class SetupView
     readonly Button openMatch = ActionButton("Open existing result");
     readonly Button stop = ActionButton("Stop and save");
     readonly Button discard = ActionButton("Cancel and discard");
+    readonly Button barStatus = ActionButton("");
     readonly List<Button> starts = [];
-    readonly ProgressBar progress = new() { Maximum = 100, Height = 12, Foreground = Brush.Parse("#006b53") };
+    readonly ProgressBar progress = new()
+    {
+        Maximum = 100, Height = 8, MinHeight = 8, CornerRadius = new(4), Foreground = Brush.Parse("#006b53"), Background = Line
+    };
     readonly TextBlock editing = Small("You can keep editing. This run uses the inputs it started with.");
     readonly TextBlock blocked = Small();
     Border result = null!;
@@ -102,13 +106,18 @@ public sealed partial class SetupView
         buttons.Children.Add(openSaved);
         state.Children.Add(buttons);
         state.Children.Add(editing);
-        openSaved.Click += (_, _) => { if (model.Run.RunId is Guid id) OpenResultRequested?.Invoke(id, model.Run.PlayerIndex); };
+        openSaved.Click += (_, _) => OpenSaved();
         openMatch.Click += (_, _) => { if (model.Match is { } match) OpenResultRequested?.Invoke(match.RunId, match.PlayerIndex); };
         var details = Card(right, "What will run");
         details.Children.Add(description);
         details.Children.Add(PlayerList());
         details.Children.Add(Small("Bets are set later in Outlook."));
         return runColumns;
+    }
+
+    void OpenSaved()
+    {
+        if (model.Run.RunId is Guid id) OpenResultRequested?.Invoke(id, model.Run.PlayerIndex);
     }
 
     void UpdateRun()
@@ -126,11 +135,16 @@ public sealed partial class SetupView
         matchText.IsVisible = openMatch.IsVisible = model.Match != null && errors == 0;
         matchText.Text = $"A saved result matches these inputs · {model.Match?.DealerRounds:N0} rounds.";
         result.IsVisible = state.Phase != SetupRunPhase.Idle;
-        status.Text = state.Phase.ToString();
         progress.IsVisible = editing.IsVisible = active;
         bool shoes = frozenTarget.Kind == SimulationTargetKind.Shoes;
         ulong done = (shoes ? state.Progress?.Shoes : state.Progress?.DealerRounds) ?? 0;
         progress.Value = frozenTarget.Count == 0 ? 0 : Math.Min(100, (double)done * 100 / frozenTarget.Count);
+        var finished = done >= frozenTarget.Count ? "Run finished" : "Stopped early";
+        status.Text = state.Phase == SetupRunPhase.Saved ? finished : state.Phase.ToString();
+        // Visible from every section, so a run is never out of sight.
+        barStatus.IsVisible = active || state.RunId != null;
+        barStatus.Content = active ? $"{state.Phase} {Math.Floor(progress.Value)}%" : $"{finished} · Open in Outlook";
+        AutomationProperties.SetName(barStatus, active ? "Show run progress" : "Open latest run in Outlook");
         var unit = shoes ? "shoe" : "round";
         progressText.Text = state.Phase switch
         {

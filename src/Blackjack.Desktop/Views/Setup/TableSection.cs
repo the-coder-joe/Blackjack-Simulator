@@ -47,9 +47,10 @@ public sealed partial class SetupView
         Typed(split, "Split up to", SetupInput.MaxHands, SetupField.MaxHands, Small("hands"));
         Row(split, "Split aces", Toggle("Resplit allowed", () => model.Setup.Game.ResplitAces, v => Game(g => g with { ResplitAces = v })));
         var surrender = Card(right, "Surrender");
-        var late = Menu("Surrender", 68, new[] { ("None", 0), ("Late", 1), ("Late, some dealer cards", 2) },
+        var late = Menu("Surrender", double.NaN, new[] { ("None", 0), ("Late", 1), ("Late, some dealer cards", 2) },
             () => model.Setup.Game.LateUpcards switch { 0 => 0, 0x7fe => 1, _ => 2 },
             v => { if (v == 2) tableAdvanced.IsVisible = true; else Game(g => g with { LateUpcards = v == 1 ? 0x7feu : 0 }); });
+        late.MinWidth = 78;
         Row(surrender, "Surrender", late);
         var earlyNote = Small("Early surrender is on. It follows a fixed built-in policy.");
         surrender.Children.Add(earlyNote);

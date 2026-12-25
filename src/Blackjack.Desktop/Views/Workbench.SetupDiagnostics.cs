@@ -166,6 +166,8 @@ public partial class Workbench
         }
         await Open("Open in Outlook");
         Click("Table");
+        await Open("Open latest run in Outlook");
+        Click("Table");
         Click("Dealer on soft 17: Stands");
         Click("Run");
         await setup.MatchLookup;
@@ -186,6 +188,9 @@ public partial class Workbench
                 Check(value > 0 && Math.Abs(value - setup.Run.Progress!.DealerRounds * 100d / 1_000_000_000) < 1e-9,
                     "Live progress uses the frozen target");
                 await Both("running");
+                Click("Table");
+                Click("Show run progress");
+                Check(Find<ProgressBar>(this, "Simulation progress").IsVisible, "The bottom bar leads back to the running simulation");
                 Click("Amount: 1 billion");
             }
             await Resize(this, save ? 1210 : 1010, save ? 830 : 680);
@@ -202,7 +207,8 @@ public partial class Workbench
         }
 
         await setup.SaveNowAsync();
-        var lifetime = (IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current!.ApplicationLifetime!;
+        if (Avalonia.Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime lifetime)
+            throw new InvalidOperationException("The walkthrough needs the desktop application.");
         async Task<Workbench> Reopen()
         {
             var window = new Workbench(root);

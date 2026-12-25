@@ -57,7 +57,7 @@ public partial class Workbench
 
     async Task<int> AskCloseRun()
     {
-        var dialog = new Window { Title = "Simulation running", Width = 480, Height = 170, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = new Window { Title = "Simulation running", Width = 480, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var panel = new StackPanel { Margin = new Avalonia.Thickness(18), Spacing = 16 };
         panel.Children.Add(new TextBlock { Text = "What would you like to do with the running simulation?", TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };

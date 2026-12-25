@@ -3,7 +3,6 @@
  WindowStartupLocation="CenterScreen" RequestedThemeVariant="Light" Background="#EFF3F8" Foreground="#142E48">
  <Window.Styles>
   <Style Selector="Button.primary"><Setter Property="Background" Value="#08766C"/><Setter Property="Foreground" Value="White"/></Style>
-  <StyleInclude Source="Setup/SetupStyles.axaml"/>
  </Window.Styles>
  <Grid RowDefinitions="46,*,Auto">
   <Grid Background="#173730" ColumnDefinitions="Auto,*,Auto">

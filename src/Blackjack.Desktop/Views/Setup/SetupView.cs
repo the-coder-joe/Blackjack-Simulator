@@ -19,7 +19,7 @@ public sealed partial class SetupView : UserControl
     readonly Dictionary<SetupField, Control> fields = [];
     readonly List<Action> refresh = [];
     readonly ScrollViewer scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    readonly StackPanel problems = new();
+    readonly StackPanel problems = new() { Margin = new(3) };
     readonly Popup problemPopup = new()
     {
         Placement = PlacementMode.TopEdgeAlignedRight, IsLightDismissEnabled = true,
@@ -118,7 +118,7 @@ public sealed partial class SetupView : UserControl
 
     Border BuildBar()
     {
-        var bar = new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 10 };
+        var bar = new Grid { ColumnDefinitions = new("*,Auto,Auto,Auto"), ColumnSpacing = 10 };
         var line = new Grid { ColumnDefinitions = new("Auto,*") };
         summary.FontSize = analyzing.FontSize = 13;
         summary.FontWeight = FontWeight.Bold;
@@ -128,14 +128,16 @@ public sealed partial class SetupView : UserControl
         Add(line, summary);
         Add(line, analyzing, 1);
         Add(bar, line);
-        problemButton.MinHeight = 33;
+        barStatus.MinHeight = problemButton.MinHeight = 33;
+        barStatus.Click += (_, _) => { if (model.Run.RunId != null) OpenSaved(); else Select(SetupSection.Run); };
+        Add(bar, barStatus, 1);
         problemButton.Click += (_, _) => ShowProblems();
-        Add(bar, problemButton, 1);
+        Add(bar, problemButton, 2);
         var run = RunButton("Run simulation");
         run.MinWidth = 96;
         run.MinHeight = 33;
         run.FontSize = 13;
-        Add(bar, run, 2);
+        Add(bar, run, 3);
         return new Border
         {
             Child = bar, Padding = new Thickness(18,0,14,0), BorderBrush = Brush.Parse("#d6e3da"),
