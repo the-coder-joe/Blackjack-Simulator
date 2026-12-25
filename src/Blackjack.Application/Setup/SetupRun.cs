@@ -12,22 +12,17 @@ public sealed class SetupRunBlockedException(ImmutableList<SetupIssue> issues)
 
 public sealed record SetupRunResult(SimulationStatus Status, Guid? RunId, Exception? Error = null);
 public sealed record SetupRunUpdate(SimulationProgress? Progress, SetupRunResult? Terminal = null);
-public sealed record SetupQueueEntry(string Name, ulong Seed, SimulationTarget Target);
 
 public sealed class SetupRun
 {
-    private const ulong FirstStream = 0;
     private readonly SimulationStop stop = new();
     private readonly Channel<SetupRunUpdate> updates = Channel.CreateBounded<SetupRunUpdate>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
 
-    private SetupRun(RunRepository repository, GameSetup setup, SetupLibrary library, ulong seed,
-        SimulationRunOptions options)
-        => Completion = Task.Run(() => ExecuteAsync(repository, () => Resolve(setup, library), seed, setup.Target, options));
-
-    private SetupRun(RunRepository repository, SimulationConfig config, ulong seed, SimulationTarget target,
-        SimulationRunOptions options)
-        => Completion = Task.Run(() => ExecuteAsync(repository, () => config, seed, target, options));
+    private SetupRun(RunRepository repository, Func<SimulationConfig> resolve, ulong seed,
+        SimulationTarget target, SimulationRunOptions options, IReadOnlyList<SetupQueueEntry> queue,
+        ulong? firstStream = null, RunSummary? repeat = null)
+        => Completion = Task.Run(() => ExecuteAsync(repository, resolve, seed, target, options, queue, firstStream, repeat));
 
     public Task<SetupRunResult> Completion { get; }
 
@@ -36,14 +31,21 @@ public sealed class SetupRun
         => updates.Reader.ReadAllAsync(cancellationToken);
 
     public static SetupRun Start(RunRepository repository, GameSetup setup, SetupLibrary library, ulong seed,
-        SimulationRunOptions options) => new(repository, setup, library, seed, options);
+        SimulationRunOptions options) => Start(repository, setup, library, seed, options, []);
 
-    public static SetupRun Start(RunRepository repository, SimulationConfig config, SetupQueueEntry? entry,
-        ulong legacySeed, SimulationTarget legacyTarget, SimulationRunOptions options)
-        => new(repository, config, entry?.Seed ?? legacySeed, entry?.Target ?? legacyTarget, options);
+    public static SetupRun Start(RunRepository repository, GameSetup setup, SetupLibrary library, ulong seed,
+        SimulationRunOptions options, IReadOnlyList<SetupQueueEntry> queue)
+        => new(repository, () => Resolve(setup, library), seed, setup.Target, options, queue.ToArray());
 
-    public static SetupRun Start(RunRepository repository, SimulationConfig config, SetupQueueEntry entry,
-        SimulationRunOptions options) => new(repository, config, entry.Seed, entry.Target, options);
+    public static SetupRun Start(RunRepository repository, SetupQueueEntry entry, SimulationRunOptions options,
+        IReadOnlyList<SetupQueueEntry>? queue = null)
+        => new(repository, () => entry.Config, entry.Seed, entry.Target, options,
+            queue?.Where(other => other.Id != entry.Id).ToArray() ?? [], entry.FirstStream);
+
+    /// <summary>Runs the saved inputs again. The saved batch size overrides the supplied batch size.</summary>
+    public static SetupRun Repeat(RunRepository repository, RunSummary saved, SimulationRunOptions options)
+        => new(repository, () => WorkspaceSnapshot.FreezeConfig(saved.Run.Config), 0, saved.Run.Target, options, [],
+            repeat: saved);
 
     public void StopAndSave() => stop.Request(SimulationStopMode.StopAndSave);
     public void CancelAndDiscard() => stop.Request(SimulationStopMode.CancelAndDiscard);
@@ -53,28 +55,18 @@ public sealed class SetupRun
         => resolution.Config is { } config ? WorkspaceAnalysis.Match(config, candidates, selectedRunId) : null;
 
     /// <summary>Freezes the setup as a queued scenario. Later edits to the setup or library do not reach it.</summary>
-    public static WorkspaceSnapshot AppendToQueue(WorkspaceSnapshot workspace, GameSetup setup, SetupLibrary library,
-        ulong seed, string name)
+    public static async Task<WorkspaceSnapshot> AppendToQueueAsync(RunRepository repository, WorkspaceSnapshot workspace,
+        GameSetup setup, SetupLibrary library, ulong seed, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var config = Resolve(setup, library);
-        var metadata = workspace.QueueMetadata ?? [];
-        if (metadata.Count > workspace.Queue.Count)
-            throw new ArgumentException("Queue metadata exceeds the number of scenarios.", nameof(workspace));
-        return workspace with
-        {
-            Queue = [.. workspace.Queue, config],
-            QueueMetadata = metadata
-                .AddRange(Enumerable.Repeat<SetupQueueEntry?>(null, workspace.Queue.Count - metadata.Count))
-                .Add(new(name.Trim(), seed, setup.Target))
-        };
+        var streams = await SetupStreams.ReserveAsync(repository, workspace.Queue, enqueue: true).ConfigureAwait(false);
+        return workspace with { Queue = workspace.Queue.Add(new(Guid.NewGuid(), name.Trim(), config,
+            seed, streams.First, setup.Target)) };
     }
 
-    public static WorkspaceSnapshot RemoveFromQueue(WorkspaceSnapshot workspace, int index) => workspace with
-    {
-        Queue = workspace.Queue.Where((_, position) => position != index).ToArray(),
-        QueueMetadata = workspace.QueueMetadata is { } metadata && index < metadata.Count ? metadata.RemoveAt(index) : workspace.QueueMetadata
-    };
+    public static WorkspaceSnapshot RemoveFromQueue(WorkspaceSnapshot workspace, int index)
+        => workspace with { Queue = workspace.Queue.RemoveAt(index) };
 
     public static BetRamp DefaultOutlookRamp(RunHeader run, Guid playerId)
     {
@@ -85,22 +77,42 @@ public sealed class SetupRun
     }
 
     private async Task<SetupRunResult> ExecuteAsync(RunRepository repository, Func<SimulationConfig> resolve,
-        ulong seed, SimulationTarget target, SimulationRunOptions options)
+        ulong seed, SimulationTarget target, SimulationRunOptions options, IReadOnlyList<SetupQueueEntry> queue,
+        ulong? firstStream, RunSummary? repeat)
     {
         SetupRunResult outcome;
         SimulationProgress? last = null;
         try
         {
             var config = resolve();
-            if (options.ShoesPerBatch == null)
+            if (repeat != null)
+            {
+                var first = ValidateReplay(repeat);
+                seed = first.Seed;
+                firstStream = first.Stream;
+                options = options with { ShoesPerBatch = repeat.Run.Settings.ShoesPerBatch };
+                if (repeat.Run.Reason == "SavedEarly")
+                    target = new(SimulationTargetKind.Shoes, repeat.Run.Shoes);
+            }
+            else if (options.ShoesPerBatch == null)
             {
                 var shoes = BatchShoes(config, target);
                 options = options with { ShoesPerBatch = shoes };
                 config = config with { MaxShoes = Math.Max(config.MaxShoes, shoes) };
             }
 
+            if (target.Kind == SimulationTargetKind.Shoes && options.ShoesPerBatch is > 0 &&
+                target.Count > 0 && (target.Count - 1) / options.ShoesPerBatch.Value >= SetupStreams.MaxBatches)
+                throw new InvalidOperationException("The shoe target exceeds the saved batch limit at this batch size.");
+
+            using var streams = repeat == null
+                ? await SetupStreams.ReserveAsync(repository, queue, firstStream).ConfigureAwait(false)
+                : await SetupStreams.ReserveRepeatAsync(firstStream!.Value,
+                    target.Kind == SimulationTargetKind.Shoes ? (ulong)repeat.Replay.Length :
+                    Math.Min(SetupStreams.Limit - firstStream.Value, SetupStreams.MaxBatches + int.MaxValue))
+                    .ConfigureAwait(false);
             var jobId = Guid.NewGuid();
-            var scenario = new SimulationScenario(jobId.ToString("N"), config, seed, FirstStream, target, stop);
+            var scenario = new SimulationScenario(jobId.ToString("N"), config, seed, streams.First, target, stop);
             var saved = await repository.RunAndSaveAsync(scenario, options, jobId, progress =>
             {
                 last = progress;
@@ -116,6 +128,35 @@ public sealed class SetupRun
         updates.Writer.TryWrite(new(last is null ? null : last with { Terminal = null }, outcome));
         updates.Writer.Complete();
         return outcome;
+    }
+
+    private static BatchRequest ValidateReplay(RunSummary saved)
+    {
+        var run = saved.Run;
+        if (!WorkspaceAnalysis.CurrentGameVersions(run) ||
+            run.Reason is not ("TargetReached" or "SavedEarly") || saved.ArchiveId == Guid.Empty ||
+            saved.Replay.Length == 0 || (ulong)saved.Replay.Length > SetupStreams.MaxBatches ||
+            run.Settings.ShoesPerBatch == 0 || run.Players.Any(player => player.Precision != "exactTicks"))
+            throw new NotSupportedException("Only individual saved runs with current replay settings can be repeated.");
+
+        var first = saved.Replay[0].Identity;
+        ulong remaining = run.Shoes;
+        if (first.Stream >= SetupStreams.Limit || (ulong)saved.Replay.Length > SetupStreams.Limit - first.Stream)
+            throw new NotSupportedException("Saved replay streams exceed the generator limit.");
+        for (int index = 0; index < saved.Replay.Length; index++)
+        {
+            var batch = (ulong)index;
+            var shoes = Math.Min(remaining, run.Settings.ShoesPerBatch);
+            if (shoes == 0 || saved.Replay[index].Identity != new BatchRequest(first.Seed,
+                first.Stream + batch, batch, batch, shoes))
+                throw new NotSupportedException("The saved batch identities cannot be reproduced by the current runner.");
+            remaining -= shoes;
+        }
+        if (remaining != 0 || (run.Reason == "TargetReached" &&
+            (run.Target.Kind == SimulationTargetKind.Shoes ? run.Target.Count != run.Shoes :
+                run.Target.Count > run.DealerRounds || saved.Replay[^1].Identity.Shoes != run.Settings.ShoesPerBatch)))
+            throw new NotSupportedException("The saved target and replay disagree.");
+        return first;
     }
 
     /// <summary>
