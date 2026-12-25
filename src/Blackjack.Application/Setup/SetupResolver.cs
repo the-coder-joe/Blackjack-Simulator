@@ -176,7 +176,7 @@ public static class SetupResolver
                 section == SetupSection.Strategy ? SetupField.StrategySquare : SetupField.Deviations);
 
         foreach (var edit in strategy.Edits)
-            if (!ValidActions(edit)) Error(SetupSection.Strategy, $"{strategy.Name} has a square without a playable action.", edit.Square);
+            if (!StrategyPlays.ValidActions(edit.Square, edit.Actions)) Error(SetupSection.Strategy, $"{strategy.Name} has a square without a playable action.", edit.Square);
         foreach (var repeated in strategy.Edits.GroupBy(edit => (edit.Square, edit.When)).Where(group => group.Count() > 1))
             Error(SetupSection.Strategy, $"{strategy.Name} sets the same square twice.", repeated.Key.Square);
 
@@ -200,8 +200,7 @@ public static class SetupResolver
                          .ThenBy(group => group.Key.Upcard))
             {
                 var square = group.Key;
-                if (!StrategyChart.Contains(square) || group.Any(item => !Enum.IsDefined(item.Action) ||
-                        (item.Action == PlayAction.Split && square.Hand != HandKind.Pair)))
+                if (group.Any(item => !StrategyPlays.ValidDeviation(square, item.Action)))
                 {
                     Error(SetupSection.Counting, $"{count.Name} has a deviation that cannot be played.", square);
                     continue;
@@ -209,9 +208,7 @@ public static class SetupResolver
                 // The most extreme threshold that is met wins in each direction.
                 var high = group.Where(item => !item.AtMost).OrderByDescending(item => item.Threshold).ToArray();
                 var low = group.Where(item => item.AtMost).OrderBy(item => item.Threshold).ToArray();
-                if (high.Select(item => item.Threshold).Distinct().Count() != high.Length ||
-                    low.Select(item => item.Threshold).Distinct().Count() != low.Length ||
-                    (high.Length > 0 && low.Length > 0 && high[^1].Threshold <= low[^1].Threshold))
+                if (StrategyPlays.Overlap(group))
                     Error(SetupSection.Counting, $"{count.Name} has deviations that overlap on one square.", square);
                 var basic = chart[square];
                 if (group.All(item => basic.Count > 0 && basic[0] == item.Action))
@@ -221,14 +218,6 @@ public static class SetupResolver
             }
         }
         return lines.Count == 0 ? null : string.Join('\n', lines);
-    }
-
-    private static bool ValidActions(SquareEdit edit)
-    {
-        var (square, actions) = (edit.Square, edit.Actions);
-        return StrategyChart.Contains(square) && actions.All(Enum.IsDefined) && actions.Distinct().Count() == actions.Count &&
-            (square.Hand == HandKind.Pair || (!actions.Contains(PlayAction.Split) &&
-                actions.Any(action => action is PlayAction.Hit or PlayAction.Stand)));
     }
 
     private static string Cell(StrategySquare square) =>

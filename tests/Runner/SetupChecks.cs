@@ -14,6 +14,7 @@ internal static class SetupChecks
     {
         NativeContract();
         Resolution();
+        EditorHelpers();
         Library();
     }
 
@@ -156,6 +157,34 @@ internal static class SetupChecks
         Check(pointless.Issues.All(issue => issue.Field != null) && pointless.Issues.Any(issue => issue.ItemId == count.Id), "deviation identifies count and control");
         Check(Resolved(setup with { Game = setup.Game with { NaturalNumerator = 6, NaturalDenominator = 4 } }, library)
             is { NaturalNumerator: 3, NaturalDenominator: 2 }, "reduced payout");
+    }
+
+    private static void EditorHelpers()
+    {
+        var chart = StrategyChart.BuiltIn(6, false, true).With(
+            new BasicStrategy(Guid.NewGuid(), "Edited") { Edits = [new(Sixteen, [PlayAction.Stand])] }, false);
+        var count = SetupLibrary.HiLo with { Deviations = [
+            new(Sixteen, PlayAction.Hit, -2, true), new(Sixteen, PlayAction.Surrender, -4, true),
+            new(Sixteen, PlayAction.Double, 2), new(Sixteen, PlayAction.Hit, 4),
+            new(Sixteen, PlayAction.Surrender, 1, When: Soft17.DealerHits)] };
+        var plays = StrategyPlays.AtCounts(Sixteen, chart, count, false, -5, 5)!;
+        Check(plays.SequenceEqual(new PlayAction?[] { PlayAction.Surrender, PlayAction.Surrender, PlayAction.Hit,
+            PlayAction.Hit, PlayAction.Stand, PlayAction.Stand, PlayAction.Stand, PlayAction.Double,
+            PlayAction.Double, PlayAction.Hit, PlayAction.Hit }), "count strip boundaries and ordering");
+        Check(StrategyPlays.AtCounts(Sixteen, chart, count, true, 1, 1)![0] == PlayAction.Surrender &&
+            StrategyPlays.AtCounts(Sixteen, chart, count, false, 1, 1)![0] == PlayAction.Stand &&
+            StrategyPlays.AtCounts(Sixteen, chart, count, true, 1, 1, false)![0] == PlayAction.Stand, "rule and deviations off");
+        var pair = new StrategySquare(HandKind.Pair, 10, 6);
+        Check(StrategyPlays.AtCounts(pair, chart, count, false, 0, 0)![0] == null, "pair as total");
+        Check(StrategyPlays.ValidActions(pair, []) && !StrategyPlays.ValidActions(Sixteen, [PlayAction.Split, PlayAction.Hit]) &&
+            !StrategyPlays.ValidDeviation(Sixteen, PlayAction.Split), "allowed plays");
+        Check(StrategyPlays.AtCounts(Sixteen, chart, count with { Deviations = [new(Sixteen, PlayAction.Hit, 0),
+            new(Sixteen, PlayAction.Stand, 0, true)] }, false, -1, 1) == null &&
+            StrategyPlays.AtCounts(Sixteen, chart, count with { Deviations = [new(Sixteen, PlayAction.Hit, 0),
+            new(Sixteen, PlayAction.Stand, 0)] }, false, -1, 1) == null, "invalid overlap and duplicates");
+        var nativeCount = count with { Deviations = [new(Sixteen, PlayAction.Double, -1)] };
+        Check(StrategyPlays.AtCounts(Sixteen, chart, nativeCount, false, -1, -1)![0] == PlayAction.Double &&
+            Play(new(Strategy: "= H 16 10 S\n+ H 16 10 D >=-1")).Double == 1, "count strip matches scripted decision");
     }
 
     private static void Library()
