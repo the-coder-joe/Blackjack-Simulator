@@ -102,10 +102,12 @@ canvas { display: block; width: 100%; height: 157px; margin-top: 3px; }
 }
 </style>
 <link rel="stylesheet" href="dark-theme.css">
+<link rel="stylesheet" href="felt-colors.css">
 <header class="mast">
   <div class="wrap">
     <div class="brand"><span class="mark" aria-hidden="true">♠</span> Blackjack Simulator</div>
-    <button type="button" class="theme-btn" id="theme">Theme: Dark</button>
+    <span class="theme-group"><button type="button" class="theme-btn" id="felt-choice">Felt: Green</button>
+  <button type="button" class="theme-btn" id="theme">Theme: Dark</button></span>
   </div>
 </header>
 <main class="wrap">
@@ -127,6 +129,14 @@ canvas { display: block; width: 100%; height: 157px; margin-top: 3px; }
   <div role="status" class="sr-only" id="status"></div>
 </main>
 <script>
+document.querySelector("#felt-choice").onclick = event => {
+  const felts = ["green", "blue", "burgundy"];
+  const root = document.documentElement;
+  const next = felts[(felts.indexOf(root.dataset.felt || "green") + 1) % felts.length];
+  root.dataset.felt = next;
+  event.currentTarget.textContent = "Felt: " + next[0].toUpperCase() + next.slice(1);
+  dispatchEvent(new Event("themechange"));
+};
 document.querySelector("#theme").onclick = event => {
   const dark = document.documentElement.dataset.theme !== "dark";
   document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -253,7 +263,8 @@ window.scenario = function (bets, bankroll, pace) {
     ctx.scale(ratio, ratio);
     ctx.font = '11px "Segoe UI", sans-serif';
     const dark = document.documentElement.dataset.theme === "dark";
-    const color = (light, night) => dark ? night : light;
+    const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const color = (light, night, name) => css(name) || (dark ? night : light);
     const mid = result.win * state.hours;
     const spread = 1.645 * result.sd * Math.sqrt(state.hours);
     const low = Math.min(0, mid - spread, -spread * .55);
@@ -273,12 +284,12 @@ window.scenario = function (bets, bankroll, pace) {
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (let tick = min; tick <= max; tick += step) {
-      ctx.strokeStyle = color("#e0ebe4", "#293c35");
+      ctx.strokeStyle = color("#e0ebe4", "#293c35", "--grid");
       ctx.beginPath();
       ctx.moveTo(left, y(tick));
       ctx.lineTo(right, y(tick));
       ctx.stroke();
-      ctx.fillStyle = color("#526860", "#a1b6ac");
+      ctx.fillStyle = color("#526860", "#a1b6ac", "--muted");
       ctx.fillText(cash(tick, 0), left - 7, y(tick));
     }
     const points = (direction, reverse) => {
@@ -292,26 +303,26 @@ window.scenario = function (bets, bankroll, pace) {
     points(1, false);
     points(-1, true);
     ctx.closePath();
-    ctx.fillStyle = color("#dcefe4", "#24483b");
+    ctx.fillStyle = color("#dcefe4", "#24483b", "--band");
     ctx.fill();
     ctx.beginPath();
     ctx.moveTo(left, y(0));
     ctx.lineTo(right, y(0));
-    ctx.strokeStyle = color("#8dac9c", "#6f9484");
+    ctx.strokeStyle = color("#8dac9c", "#6f9484", "--zero");
     ctx.setLineDash([3, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath();
     ctx.moveTo(left, y(0));
     ctx.lineTo(right, y(mid));
-    ctx.strokeStyle = color("#006b53", "#66d1ac");
+    ctx.strokeStyle = color("#006b53", "#66d1ac", "--jade");
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = color("#006b53", "#66d1ac");
+    ctx.fillStyle = color("#006b53", "#66d1ac", "--jade");
     ctx.beginPath();
     ctx.arc(right, y(mid), 3.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = color("#526860", "#a1b6ac");
+    ctx.fillStyle = color("#526860", "#a1b6ac", "--muted");
     ctx.textBaseline = "top";
     [0, .5, 1].forEach((t, index) => {
       ctx.textAlign = ["left", "center", "right"][index];

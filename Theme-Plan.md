@@ -69,6 +69,12 @@ Mock up both on the seat table and the strategy chart, in light and dark.
 
 The chart is the main risk. Its Stand, Split and unchanged squares are greens chosen for green felt, Hit is a red-brown that could disappear on burgundy, and Surrender is a purple close to blue. The action colors should stay the same on every felt, so adjust the felt shade or square edges first.
 
+Mocked up on 2026-12-25 in the same pages as dark mode, using their Felt button: [Game setup](mockups/dark-game-setup.html) and [Results](mockups/dark-results.html). The colors are in [felt-colors.css](mockups/felt-colors.css). Choices to approve:
+
+- Hit, Stand, Double, Split and Surrender keep the same colors on every felt. Neutral squares (play as its total, and squares without deviations) follow the felt.
+- Gains stay green and losses red on every felt. Buttons, selections and the profit graph follow the felt.
+- Card backs match the felt. Gold details stay.
+
 **Done when** you approve both, and every action is easy to tell apart on each felt.
 
 ### Stage 6 · Build them

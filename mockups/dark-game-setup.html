@@ -343,13 +343,15 @@ dialog .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 1
 }
 </style>
 <link rel="stylesheet" href="dark-theme.css">
+<link rel="stylesheet" href="felt-colors.css">
 </head>
 <body>
 <header class="mast">
   <div class="brand"><span class="mark" aria-hidden="true">♠</span> Blackjack Simulator</div>
   <nav aria-label="Application" id="appnav"></nav>
   <span class="tag">Mockup · sample data</span>
-  <button type="button" class="theme-btn" id="theme">Theme: Dark</button>
+  <span class="theme-group"><button type="button" class="theme-btn" id="felt-choice">Felt: Green</button>
+  <button type="button" class="theme-btn" id="theme">Theme: Dark</button></span>
 </header>
 <div id="main"></div>
 <div class="bar" id="bar" role="region" aria-label="Setup summary"></div>
@@ -358,6 +360,14 @@ dialog .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 1
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 
 <script>
+document.querySelector("#felt-choice").onclick = event => {
+  const felts = ["green", "blue", "burgundy"];
+  const root = document.documentElement;
+  const next = felts[(felts.indexOf(root.dataset.felt || "green") + 1) % felts.length];
+  root.dataset.felt = next;
+  event.currentTarget.textContent = "Felt: " + next[0].toUpperCase() + next.slice(1);
+  dispatchEvent(new Event("themechange"));
+};
 document.querySelector("#theme").onclick = event => {
   const dark = document.documentElement.dataset.theme !== "dark";
   document.documentElement.dataset.theme = dark ? "dark" : "light";
