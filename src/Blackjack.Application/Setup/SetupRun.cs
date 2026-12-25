@@ -21,8 +21,9 @@ public sealed class SetupRun
 
     private SetupRun(RunRepository repository, Func<SimulationConfig> resolve, ulong seed,
         SimulationTarget target, SimulationRunOptions options, IReadOnlyList<SetupQueueEntry> queue,
-        ulong? firstStream = null, RunSummary? repeat = null)
-        => Completion = Task.Run(() => ExecuteAsync(repository, resolve, seed, target, options, queue, firstStream, repeat));
+        ulong? firstStream = null, RunSummary? repeat = null, Guid? queueId = null)
+        => Completion = Task.Run(() => ExecuteAsync(repository, resolve, seed, target, options, queue, firstStream, repeat,
+            queueId));
 
     public Task<SetupRunResult> Completion { get; }
 
@@ -40,7 +41,7 @@ public sealed class SetupRun
     public static SetupRun Start(RunRepository repository, SetupQueueEntry entry, SimulationRunOptions options,
         IReadOnlyList<SetupQueueEntry>? queue = null)
         => new(repository, () => entry.Config, entry.Seed, entry.Target, options,
-            queue?.Where(other => other.Id != entry.Id).ToArray() ?? [], entry.FirstStream);
+            queue?.Where(other => other.Id != entry.Id).ToArray() ?? [], entry.FirstStream, queueId: entry.Id);
 
     /// <summary>Runs the saved inputs again. The saved batch size overrides the supplied batch size.</summary>
     public static SetupRun Repeat(RunRepository repository, RunSummary saved, SimulationRunOptions options)
@@ -82,11 +83,33 @@ public sealed class SetupRun
 
     private async Task<SetupRunResult> ExecuteAsync(RunRepository repository, Func<SimulationConfig> resolve,
         ulong seed, SimulationTarget target, SimulationRunOptions options, IReadOnlyList<SetupQueueEntry> queue,
-        ulong? firstStream, RunSummary? repeat)
+        ulong? firstStream, RunSummary? repeat, Guid? queueId)
     {
         SetupRunResult outcome;
         SimulationProgress? last = null;
         try
+        {
+            // The archive may have been published just before the queue file was updated.
+            var published = queueId is Guid id ? await repository.FindQueueResultAsync(id).ConfigureAwait(false) : null;
+            if (published == null) outcome = await Execute().ConfigureAwait(false);
+            else
+            {
+                var run = published.Run;
+                last = new(run.JobId.ToString("N"), run.Shoes, run.DealerRounds, (ulong)published.Replay.Length,
+                    TimeSpan.Zero, 0, 0, null, 0, null, null);
+                outcome = new(run.Reason == "SavedEarly" ? SimulationStatus.SavedEarly : SimulationStatus.Completed, run.RunId);
+            }
+        }
+        catch (Exception error)
+        {
+            outcome = new(SimulationStatus.Failed, null, error);
+        }
+
+        updates.Writer.TryWrite(new(last is null ? null : last with { Terminal = null }, outcome));
+        updates.Writer.Complete();
+        return outcome;
+
+        async Task<SetupRunResult> Execute()
         {
             var config = resolve();
             if (repeat != null)
@@ -113,23 +136,15 @@ public sealed class SetupRun
                     target.Kind == SimulationTargetKind.Shoes ? (ulong)repeat.Replay.Length :
                     Math.Min(SetupStreams.Limit - firstStream.Value, SetupStreams.MaxBatches + int.MaxValue))
                     .ConfigureAwait(false);
-            var jobId = Guid.NewGuid();
+            var jobId = queueId ?? Guid.NewGuid();
             var scenario = new SimulationScenario(jobId.ToString("N"), config, seed, streams.First, target, stop);
             var saved = await repository.RunAndSaveAsync(scenario, options, jobId, progress =>
             {
                 last = progress;
                 if (progress.Terminal == null) updates.Writer.TryWrite(new(progress));
             }).ConfigureAwait(false);
-            outcome = new(last!.Terminal!.Status, saved?.Run.RunId);
+            return new(last!.Terminal!.Status, saved?.Run.RunId);
         }
-        catch (Exception error)
-        {
-            outcome = new(SimulationStatus.Failed, null, error);
-        }
-
-        updates.Writer.TryWrite(new(last is null ? null : last with { Terminal = null }, outcome));
-        updates.Writer.Complete();
-        return outcome;
     }
 
     private static BatchRequest ValidateReplay(RunSummary saved)

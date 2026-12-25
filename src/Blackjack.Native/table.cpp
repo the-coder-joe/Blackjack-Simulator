@@ -5,15 +5,29 @@
 
 namespace bj {
 
+ObserverHistory::ObserverHistory(const CompiledCount& count, const CompiledCount* bet,
+                                 const CompiledCount* insurance) : count_(count) {
+    if (bet) bet_.emplace(*bet);
+    if (insurance) insurance_.emplace(*insurance);
+}
+
 void ObserverHistory::expose(int position, Card card) {
     if (seen_.test(position)) return;
     count_.observe(card);
+    if (bet_) bet_->observe(card);
+    if (insurance_) insurance_->observe(card);
     seen_.set(position);
     ++visible_;
 }
 
-CountSnapshot ObserverHistory::snapshot(const Shoe& shoe) const {
-    return count_.snapshot({visible_, shoe.dealt(), shoe.discarded()});
+CountSnapshot ObserverHistory::snapshot(const CountObserver& count, const Shoe& shoe) const {
+    return count.snapshot({visible_, shoe.dealt(), shoe.discarded()});
+}
+
+CountSnapshot ObserverHistory::snapshot(const Shoe& shoe) const { return snapshot(count_, shoe); }
+CountSnapshot ObserverHistory::bet_snapshot(const Shoe& shoe) const { return snapshot(bet_ ? *bet_ : count_, shoe); }
+CountSnapshot ObserverHistory::insurance_snapshot(const Shoe& shoe) const {
+    return snapshot(insurance_ ? *insurance_ : count_, shoe);
 }
 
 namespace {
@@ -61,15 +75,19 @@ struct State {
     unsigned prior = 0;
     std::optional<ObserverHistory> observer;
 
-    std::optional<CountSnapshot> snapshot(const Shoe& shoe) const {
+    std::optional<CountSnapshot> prebet(const Shoe& shoe) const {
         if (!observer || mode == Mode::away) return std::nullopt;
-        return observer->snapshot(shoe);
+        return observer->bet_snapshot(shoe);
+    }
+    std::optional<CountSnapshot> decision(const Shoe& shoe, Phase phase) const {
+        if (!observer || mode == Mode::away) return std::nullopt;
+        return phase == Phase::insurance ? observer->insurance_snapshot(shoe) : observer->snapshot(shoe);
     }
 };
 
 Opening propose(const State& s, const Participation& p, const DepthBand& band,
                 const Shoe& shoe) {
-    Opening o{s.mode, s.mode, 0, s.wait, s.prior, false, s.snapshot(shoe)};
+    Opening o{s.mode, s.mode, 0, s.wait, s.prior, false, s.prebet(shoe)};
     if (s.mode == Mode::away) return o;
 
     if (s.mode == Mode::watching) {
@@ -128,10 +146,19 @@ TablePlan::TablePlan(TableConfig config)
         require(slots[i] & 1, "missing primary seat");
         auto& player = config.players[i];
         auto count = CompiledCount::compile(player.count.value_or(CountDefinition::hi_lo()), decks_);
+        const auto variant = [&](const std::optional<CountTags>& tags) -> std::optional<CompiledCount> {
+            if (!tags) return std::nullopt;
+            require(player.count.has_value(), "betting and insurance tags require a counting player");
+            auto definition = *player.count;
+            definition.tags = *tags;
+            definition.side_counts.clear();
+            return CompiledCount::compile(definition, decks_);
+        };
+        auto bet = variant(player.bet_tags), insurance = variant(player.insurance_tags);
         auto bands = compile_bands(player.participation, size, player.count ? &count : nullptr, slots[i] & 2);
         auto strategy = CompiledStrategy::compile(player.strategy, config.rules, count);
         require(player.count || !strategy.requires_count(), "strategy requires a count");
-        players_.push_back({player.count.has_value(), std::move(count), std::move(strategy),
+        players_.push_back({player.count.has_value(), std::move(count), std::move(bet), std::move(insurance), std::move(strategy),
                             std::move(player.participation), std::move(bands)});
     }
 }
@@ -167,7 +194,9 @@ ShoeResult TablePlan::run(Shoe& shoe, const RunOptions& options) const {
     for (const auto& player : players_) {
         auto& s = states.emplace_back();
         s.mode = player.policy.initially_playing ? Mode::playing : Mode::watching;
-        if (player.counting) s.observer.emplace(player.count);
+        if (player.counting)
+            s.observer.emplace(player.count, player.bet ? &*player.bet : nullptr,
+                               player.insurance ? &*player.insurance : nullptr);
     }
     auto reveal = [&](int position, Card card) {
         for (auto& s : states) {
@@ -232,7 +261,7 @@ ShoeResult TablePlan::run(Shoe& shoe, const RunOptions& options) const {
             const auto id = d.seat.player;
             const auto& strategy = players_[id].strategy;
             std::optional<CountSnapshot> snapshot;
-            if (options.trace || strategy.requires_count()) snapshot = states[id].snapshot(shoe);
+            if (options.trace || strategy.requires_count()) snapshot = states[id].decision(shoe, d.phase);
             unsigned source = 0;
             auto action = strategy.choose(d, snapshot.value_or(CountSnapshot{}),
                                           options.trace ? &source : nullptr);

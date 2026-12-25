@@ -46,6 +46,12 @@
  <Style Selector=".setup Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
   <Setter Property="Foreground" Value="White"/>
  </Style>
+ <Style Selector=".setup Button.queue-action"><Setter Property="ClipToBounds" Value="False"/></Style>
+ <Style Selector=".setup Button.queue-action:disabled /template/ ContentPresenter#PART_ContentPresenter">
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="BorderBrush" Value="Transparent"/>
+  <Setter Property="Foreground" Value="#526860"/>
+ </Style>
  <Style Selector=".setup Button.primary:pointerover"><Setter Property="Background" Value="#00553F"/></Style>
  <Style Selector=".setup Button.segment, .setup Button.section, .setup Button.disclosure">
   <Setter Property="BorderThickness" Value="0"/>

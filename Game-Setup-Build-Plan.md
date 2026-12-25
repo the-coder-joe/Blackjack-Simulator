@@ -106,7 +106,7 @@ The first real use: choose rules, run the default player and see the result in O
 
 1. List, remove and run queued scenarios, using a queue runner in the application code. They run in order, one at a time, and a failure does not stop the rest. Show which one failed.
 2. Done early: the fixed-rounds warning is in place and the cut warning held for 1 to 8 decks and a card-heavy strategy. See [Validation](Validation.md#cards-left-at-the-cut).
-3. Large results: some save but cannot be opened. Three Standard players fail at 1 billion rounds, and one player recording everything fails at 500 million. The compact result in stage 2 should fix both. Repeat these runs, and warn before a run only if some still cannot open.
+3. Large results: **Done.** The previously failing three Standard players at 1 billion rounds and one player recording everything at 500 million both save and open for every player through Outlook's compact loader. Three players recording everything at 1 billion rounds also save and open. See [validation](Validation.md#large-selected-player-outlook-loads-2026-12-2425) for timings, resource peaks and scope; no warning was needed for these tested cases.
 
 **Done when** a queued scenario gives the same result as a direct run with the same seed, streams and batch size, and each new warning has recorded evidence.
 
@@ -123,7 +123,9 @@ Run the full acceptance list, keyboard and screen reader checks, 100% to 200% di
 | `TableSection.cs`, `RunSection.cs`, `PlayersSection.cs` | One section each |
 | `SeatTable.cs`, `PlayerPanel.cs` | Evening table and side panel |
 | `ChartGrid.cs` | Shared grid, selection and painting |
+| `SetupEditor.cs`, `EditorParts.cs` | Shared editor behaviour and side panel parts |
 | `StrategyEditor.cs`, `CountEditor.cs` | Editors built on the grid |
+| `QueueSection.cs`, `SetupViewModel.Queue.cs` | Run queue |
 
 Rules stay in `Blackjack.Application`. The page never repeats a legality check, reach count or resolver rule. Outlook keeps its own state, and only a result ID and player position pass between the pages.
 

@@ -8,6 +8,7 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -200,11 +201,41 @@ void test_abi() {
     const bj_batch_v2 seeded{sizeof(bj_batch_v2), version, 41, 23, 53, 7, 2, nullptr, 0};
     compare_batch(plan.get(), seeded, direct.run({41, 23, 53, 7, 2}), false);
 }
+
+void test_count_profile() {
+    const bj_player_v2 player{1, 0, 0, 1, INT32_MIN, INT32_MIN};
+    const bj_seat_v2 seat{0, 1};
+    const bj_coverage_v2 coverage{0, 0, 1, 2, 1, -40, 40, 1, 1, 1};
+    const bj_config_v2 config{sizeof(bj_config_v2), version, 6, 0, 1, 0,
+        0, 1, 0, 1, 4, 0, 0x7fe, 3, 2, 1, 1, 1, 1, budget,
+        &player, 1, &seat, 1, &coverage, 1};
+    constexpr std::string_view tags = "0,0,0,0,0,0,0,0,0,0;mode=running;start=-3/2";
+    const bj_profile_v2 profile{tags.data(), tags.size(), nullptr, 0};
+    std::array<char, 256> error{};
+    bj_info_v2 info{};
+    bj_plan_v2* handle = nullptr;
+    const auto status = bj_compile_profiles_v2(&config, &profile, 1, &handle, &info, 1, error.data(), error.size());
+    std::unique_ptr<bj_plan_v2, decltype(&bj_release_v2)> plan(handle, bj_release_v2);
+    if (status != 0) throw std::runtime_error(error.data());
+
+    constexpr std::array<std::uint8_t, 4> faces{36, 37, 20, 32}; // hard 16 vs dealer ten
+    const bj_batch_v2 batch{sizeof(bj_batch_v2), version, 1, 2, 0, 0, 1, faces.data(), faces.size()};
+    bj_row_v2 row{};
+    std::array<std::int64_t, 5> moments{};
+    const bj_buffers_v2 buffers{.size_bytes = sizeof(bj_buffers_v2), .version = version,
+        .rows = &row, .row_capacity = 1, .narrow = moments.data(), .narrow_capacity = moments.size()};
+    bj_totals_v2 totals{};
+    if (bj_run_batch_v2(plan.get(), &batch, &buffers, &totals, error.data(), error.size()) != 0)
+        throw std::runtime_error(error.data());
+    check(totals.rows == 1 && row.has_count == 1 && row.count_key == -3,
+          "profile-only compile must retain fractional start at half-count resolution");
+}
 } // namespace
 
 int main() {
     try {
         test_abi();
+        test_count_profile();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "ABI test: " << error.what() << '\n';

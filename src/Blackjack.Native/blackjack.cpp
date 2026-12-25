@@ -3,11 +3,14 @@
 #include "aggregation.hpp"
 
 #include <algorithm>
+#include <bitset>
 #include <charconv>
 #include <cstddef>
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <numeric>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string_view>
@@ -16,6 +19,7 @@
 namespace {
 
 constexpr std::uint32_t abi_version = 2;
+constexpr unsigned insurance_option_source_id = 2000000;
 
 enum Status : std::int32_t {
     ok = 0,
@@ -58,7 +62,7 @@ void write_error(char* error, std::uint64_t capacity, const char* message) noexc
 
 template<class Operation>
 std::int32_t boundary(char* error, std::uint64_t capacity, Status range_error,
-                      Status length_error, const Operation& operation) noexcept {
+                      Status length_error, const Operation& operation, Status overflow_error = overflow) noexcept {
     if (!valid_array(error, capacity)) return invalid_input;
     write_error(error, capacity, "");
     try {
@@ -77,7 +81,7 @@ std::int32_t boundary(char* error, std::uint64_t capacity, Status range_error,
         return length_error;
     } catch (const std::overflow_error& e) {
         write_error(error, capacity, e.what());
-        return overflow;
+        return overflow_error;
     } catch (const std::exception& e) {
         write_error(error, capacity, e.what());
         return internal_failure;
@@ -255,17 +259,179 @@ std::pair<bj::TableConfig, bj::CollectionPlan> lower_config(const bj_config_v2& 
     return {std::move(table), std::move(collection)};
 }
 
-int integer(std::string_view value) {
+std::string_view trim_integer_space(std::string_view value) {
     while (!value.empty() && (value.front() == ' ' || value.front() == '\t' || value.front() == '\r')) value.remove_prefix(1);
     while (!value.empty() && (value.back() == ' ' || value.back() == '\t' || value.back() == '\r')) value.remove_suffix(1);
+    return value;
+}
+
+int integer(std::string_view value) {
+    value = trim_integer_space(value);
+    require(!value.empty(), "invalid profile integer");
     int result{};
     const auto parsed = std::from_chars(value.data(), value.data() + value.size(), result);
-    require(!value.empty() && parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size(), "invalid profile integer");
+    require(parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size(), "invalid profile integer");
     return result;
 }
 
-void count_settings(bj::CountDefinition& count, std::string_view text) {
+bool digits(std::string_view value) {
+    return !value.empty() && value.find_first_not_of("0123456789") == value.npos;
+}
+
+std::int64_t number_integer(std::string_view value) {
+    require(!value.empty(), "missing profile number");
+    std::int64_t result{};
+    const auto parsed = std::from_chars(value.data(), value.data() + value.size(), result);
+    require(parsed.ec != std::errc::result_out_of_range, "profile number exceeds signed 64-bit precision");
+    require(parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size(), "invalid profile number");
+    return result;
+}
+
+bj::Rational number(std::string_view value) {
+    value = trim_integer_space(value);
+    require(!value.empty(), "missing profile number");
+    if (value.front() == '+') {
+        value.remove_prefix(1);
+        require(!value.empty() && value.front() != '-', "invalid profile number sign");
+    }
+    if (const auto slash = value.find('/'); slash != value.npos) {
+        const auto denominator = value.substr(slash + 1);
+        require(digits(denominator), "profile fraction denominator must be a positive integer");
+        const auto divisor = number_integer(denominator);
+        require(divisor >= 1 && divisor <= 1000000, "profile fraction denominator must be 1 to 1000000");
+        return {number_integer(value.substr(0, slash)), divisor};
+    }
+    if (const auto point = value.find('.'); point != value.npos) {
+        auto whole = value.substr(0, point);
+        const auto fraction = value.substr(point + 1);
+        const bool negative = !whole.empty() && whole.front() == '-';
+        if (negative) whole.remove_prefix(1);
+        require((whole.empty() || digits(whole)) && digits(fraction), "invalid profile decimal");
+        require(fraction.size() <= 6, "profile decimal may have at most six decimal places");
+        std::int64_t divisor = 1;
+        for (std::size_t i = 0; i < fraction.size(); ++i) divisor *= 10;
+        const auto fractional = number_integer(fraction);
+        const auto common = std::gcd(fractional, divisor);
+        divisor /= common;
+        const auto remainder = (negative ? -fractional : fractional) / common;
+        const auto units = whole.empty() ? 0 : number_integer(value.substr(0, point));
+        using Bounds = std::numeric_limits<std::int64_t>;
+        require(negative ? units >= (Bounds::min() - remainder) / divisor
+                         : units <= (Bounds::max() - remainder) / divisor,
+                "profile number exceeds signed 64-bit precision");
+        return {units * divisor + remainder, divisor};
+    }
+    return {number_integer(value)};
+}
+
+constexpr std::string_view rank_symbols = "A23456789TJQK";
+constexpr std::string_view suit_symbols = "cdhs";
+
+using Faces = std::bitset<bj::Card::face_count>;
+
+struct CardValue {
+    Faces faces;
+    bj::Rational value;
+};
+
+// SPEC:NUMBER,SPEC:NUMBER...
+std::vector<CardValue> card_values(std::string_view text) {
+    std::vector<CardValue> result;
+    for (;;) {
+        const auto comma = text.find(',');
+        const auto field = text.substr(0, comma);
+        const auto colon = field.find(':');
+        require(colon == 1 || colon == 2, "count card override requires SPEC:NUMBER");
+        const auto symbol = field.front();
+        const auto rank = rank_symbols.find(symbol);
+        require(rank != rank_symbols.npos || symbol == 'X', "invalid count card rank");
+        const char suffix = colon == 2 ? field[1] : '\0';
+        require(colon == 1 || suit_symbols.find(suffix) != suit_symbols.npos || suffix == 'R' || suffix == 'B',
+                "invalid count card suit or color");
+        CardValue item{{}, number(field.substr(colon + 1))};
+        const int first = symbol == 'X' ? 9 : static_cast<int>(rank);
+        const int last = symbol == 'X' ? 12 : first;
+        for (int r = first; r <= last; ++r) {
+            for (int s = 0; s < 4; ++s) {
+                if (colon == 2 && suffix != suit_symbols[s] &&
+                    !(suffix == 'R' && (s == 1 || s == 2)) &&
+                    !(suffix == 'B' && (s == 0 || s == 3))) continue;
+                item.faces.set(4 * r + s);
+            }
+        }
+        result.push_back(item);
+        if (comma == text.npos) return result;
+        text.remove_prefix(comma + 1);
+    }
+}
+
+void override_tags(bj::CountTags& tags, std::string_view text) {
+    Faces seen;
+    for (const auto& item : card_values(text)) {
+        require((seen & item.faces).none(), "count card overrides set the same face twice");
+        seen |= item.faces;
+        for (int face = 0; face < bj::Card::face_count; ++face)
+            if (item.faces.test(face)) tags[face] = item.value;
+    }
+}
+
+bj::CountTags ten_tags(std::string_view text) {
+    std::array<bj::Rational, 10> tags;
+    for (int i = 0; i < 10; ++i) {
+        const auto comma = text.find(',');
+        require((i == 9) == (comma == text.npos), "count must contain ten tags");
+        tags[i] = number(text.substr(0, comma));
+        if (comma != text.npos) text.remove_prefix(comma + 1);
+    }
+    bj::CountTags result;
+    for (int face = 0; face < bj::Card::face_count; ++face) result[face] = tags[std::min(face / 4, 9)];
+    return result;
+}
+
+// Ten replacement tags, or surplus weights added to the primary tags.
+bj::CountTags alternative_tags(const bj::CountTags& primary, std::string_view text) {
+    if (text.find(':') == text.npos) return ten_tags(text);
+    auto tags = primary;
+    for (const auto& item : card_values(text)) tags = bj::with_surplus(tags, item.faces, item.value);
+    return tags;
+}
+
+bj::CountRounding count_rounding(std::string_view value) {
+    if (value == "floor") return bj::CountRounding::floor;
+    if (value == "truncate") return bj::CountRounding::truncate;
+    if (value == "up") return bj::CountRounding::nearest_up;
+    if (value == "even") return bj::CountRounding::nearest_even;
+    throw std::invalid_argument("invalid count rounding setting");
+}
+
+// FIRST-LAST, FIRST-LAST/NUMBER or FIRST-LAST*NUMBER, in cards remaining.
+std::vector<bj::CountSegment> count_segments(std::string_view text) {
+    std::vector<bj::CountSegment> result;
+    for (;;) {
+        const auto comma = text.find(',');
+        const auto field = text.substr(0, comma);
+        const auto method = field.find_first_of("/*");
+        const auto range = field.substr(0, method);
+        const auto dash = range.find('-');
+        require(dash != range.npos, "count segment requires FIRST-LAST cards remaining");
+        bj::CountSegment segment;
+        segment.first_remaining_card = integer(range.substr(0, dash));
+        segment.last_remaining_card = integer(range.substr(dash + 1));
+        if (method != field.npos) {
+            segment.conversion = field[method] == '/' ? bj::CountConversion::divide : bj::CountConversion::multiply;
+            segment.coefficient = number(field.substr(method + 1));
+        }
+        result.push_back(std::move(segment));
+        if (comma == text.npos) return result;
+        text.remove_prefix(comma + 1);
+    }
+}
+
+bool count_settings(bj::Player& player, bj::CountDefinition& count, std::string_view text) {
     std::set<std::string_view> seen;
+    std::optional<std::string_view> bet, insurance;
+    std::optional<int> minimum;
+    std::optional<bj::CountRounding> depth;
     while (!text.empty()) {
         const auto end = text.find(';');
         const auto field = text.substr(0, end);
@@ -278,18 +444,49 @@ void count_settings(bj::CountDefinition& count, std::string_view text) {
             require(value == "running" || value == "true", "invalid count mode");
             count.mode = value == "running" ? bj::CountMode::running : bj::CountMode::true_count;
         } else if (key == "round") {
-            if (value == "floor") count.final_rounding = bj::CountRounding::floor;
-            else if (value == "truncate") count.final_rounding = bj::CountRounding::truncate;
-            else if (value == "up") count.final_rounding = bj::CountRounding::nearest_up;
-            else if (value == "even") count.final_rounding = bj::CountRounding::nearest_even;
-            else throw std::invalid_argument("invalid count rounding setting");
+            count.final_rounding = count_rounding(value);
         } else if (key == "estimate") {
             const int cards = integer(value);
             require(cards >= 1 && cards <= bj::Card::face_count, "count estimate must be 1 to 52 cards");
             count.estimation_cards = count.minimum_remaining_cards = cards;
             if (cards > 1) count.estimation_rounding = bj::CountRounding::nearest_up;
+        } else if (key == "start") {
+            count.initial.fill(number(value));
+        } else if (key == "cards") {
+            override_tags(count.tags, value);
+        } else if (key == "depth") {
+            depth = count_rounding(value);
+        } else if (key == "min") {
+            minimum = integer(value);
+        } else if (key == "unit") {
+            count.divisor_unit_cards = integer(value);
+            require(count.divisor_unit_cards >= 1 && count.divisor_unit_cards <= bj::Card::face_count,
+                    "count unit must be 1 to 52 cards");
+        } else if (key == "basis") {
+            if (value == "seen") count.basis = bj::CountBasis::seen;
+            else if (value == "dealt") count.basis = bj::CountBasis::dealt;
+            else if (value == "discarded") count.basis = bj::CountBasis::discarded;
+            else throw std::invalid_argument("count basis must be seen, dealt or discarded");
+        } else if (key == "segments") {
+            count.segments = count_segments(value);
+        } else if (key == "shift") {
+            count.shift = number(value);
+        } else if (key == "bet") {
+            bet = value;
+        } else if (key == "insurance") {
+            insurance = value;
         } else throw std::invalid_argument("unknown count setting");
     }
+    if (count.mode == bj::CountMode::running)
+        for (std::string_view key : {"depth", "min", "unit", "basis", "segments", "shift"})
+            require(!seen.contains(key), "count conversion settings require a true-count system");
+    // These override the defaults set by estimate= in either order.
+    if (minimum) count.minimum_remaining_cards = *minimum;
+    if (depth) count.estimation_rounding = *depth;
+    // After the loop, so a later cards= setting is part of the adjusted tags.
+    if (bet) player.bet_tags = alternative_tags(count.tags, *bet);
+    if (insurance) player.insurance_tags = alternative_tags(count.tags, *insurance);
+    return seen.contains("start");
 }
 
 bj::StrategyGrid strategy_grid(const std::string& grid) {
@@ -313,18 +510,193 @@ bj::Action strategy_action(char action) {
     }
 }
 
-bj::CountPredicate strategy_limit(const bj::Player& player, std::string limit) {
+bj::CountPredicate strategy_limit(const bj::Player& player, std::string_view limit, bool allow_bare) {
     require(player.count.has_value(), "count-based strategy requires a counting player");
-    auto comparison = bj::CountComparison::at_least;
-    if (limit.starts_with("<=")) { comparison = bj::CountComparison::at_most; limit.erase(0, 2); }
-    else if (limit.starts_with(">=")) limit.erase(0, 2);
-    return threshold(player, comparison, integer(limit));
+    auto predicate = threshold(player, bj::CountComparison::at_least, 0);
+    bool prefixed = false;
+    if (limit.starts_with("raw")) {
+        require(player.count->mode == bj::CountMode::true_count, "raw strategy limit requires a true-count system");
+        predicate.signal = bj::CountSignal::raw;
+        limit.remove_prefix(3);
+        prefixed = true;
+    } else if (limit.starts_with("rc")) {
+        predicate.signal = bj::CountSignal::running;
+        limit.remove_prefix(2);
+        prefixed = true;
+    }
+
+    if (limit.starts_with("<=")) predicate.comparison = bj::CountComparison::at_most;
+    else if (!limit.starts_with(">=")) {
+        require(allow_bare && !prefixed, "count limit requires >= or <=");
+        predicate.threshold = {integer(limit)};
+        return predicate;
+    }
+    predicate.threshold = number(limit.substr(2));
+    require(predicate.signal != bj::CountSignal::rounded ||
+            predicate.threshold.numerator % predicate.threshold.denominator == 0,
+            "rounded true-count strategy limit must be an integer; use raw for fractional true counts");
+    return predicate;
 }
 
+unsigned strategy_source_id(unsigned& next) {
+    require(next < insurance_option_source_id, "strategy text expands to too many entries");
+    return next++;
+}
+
+void append_strategy_entries(bj::StrategyDefinition& strategy, bj::StrategyEntry entry,
+                             std::string_view composition, bj::PairMode pair_mode, unsigned& id) {
+    if (entry.composition == bj::CompositionKind::none) {
+        entry.source_id = strategy_source_id(id);
+        strategy.entries.push_back(std::move(entry));
+        return;
+    }
+
+    const bool faces = entry.composition == bj::CompositionKind::faces;
+    const std::size_t width = faces ? 2 : 1;
+    require(composition.size() == 2 * width || composition.size() == 3 * width,
+            "strategy composition requires two or three cards");
+    entry.card_count = static_cast<int>(composition.size() / width);
+    std::array<std::vector<int>, 3> choices{{{0}, {0}, {0}}};
+    bool wildcard = false;
+    for (int i = 0; i < entry.card_count; ++i) {
+        const char symbol = composition[i * width];
+        if (!faces && symbol == 'X') {
+            choices[i] = {10, 11, 12, 13};
+            wildcard = true;
+            continue;
+        }
+        const auto rank = rank_symbols.find(symbol);
+        require(rank != rank_symbols.npos, "invalid strategy composition rank");
+        if (faces) {
+            const auto suit = suit_symbols.find(composition[i * width + 1]);
+            require(suit != suit_symbols.npos, "invalid strategy composition suit");
+            choices[i] = {static_cast<int>(4 * rank + suit)};
+        } else {
+            choices[i] = {static_cast<int>(rank + 1)};
+        }
+    }
+
+    const bool same_rank_pair = wildcard && entry.card_count == 2 && pair_mode == bj::PairMode::same_rank &&
+        (entry.grid == bj::StrategyGrid::pair || entry.actions.front() == bj::Action::split);
+    std::set<std::array<int, 3>> keys;
+    for (int a : choices[0]) {
+        for (int b : choices[1]) {
+            if (same_rank_pair && a != b) continue;
+            for (int c : choices[2]) {
+                std::array cards{a, b, c};
+                std::sort(cards.begin(), cards.begin() + entry.card_count);
+                keys.insert(cards);
+            }
+        }
+    }
+    require(!keys.empty(), "strategy composition cannot match the pair rule");
+    for (const auto& cards : keys) {
+        entry.source_id = strategy_source_id(id);
+        entry.cards = cards;
+        strategy.entries.push_back(entry);
+    }
+}
+
+void strategy_modifiers(const bj::Player& player, bj::StrategyEntry& entry,
+                        std::istringstream& tokens, std::string& composition) {
+    const bool insurance = entry.phase == bj::Phase::insurance;
+    std::string limit;
+    for (std::string token; tokens >> token;) {
+        if (token.starts_with("cards=") || token.starts_with("faces=")) {
+            require(entry.composition == bj::CompositionKind::none, "use cards or faces at most once per strategy entry");
+            entry.composition = token[0] == 'c' ? bj::CompositionKind::ranks : bj::CompositionKind::faces;
+            composition = token.substr(6);
+        } else if (token.starts_with("hand=")) {
+            require(!insurance, "insurance strategy cannot use hand=");
+            require(entry.origin == bj::StrategyOrigin::any, "duplicate strategy hand modifier");
+            if (token == "hand=original") entry.origin = bj::StrategyOrigin::original;
+            else if (token == "hand=split") entry.origin = bj::StrategyOrigin::split;
+            else throw std::invalid_argument("strategy hand must be original or split");
+        } else {
+            require(limit.empty(), "duplicate strategy limit");
+            limit = std::move(token);
+        }
+    }
+    const bool no_specialization = entry.composition == bj::CompositionKind::none &&
+        entry.origin == bj::StrategyOrigin::any;
+    require(insurance || !no_specialization || !limit.empty(), "deviation needs a limit, composition, or hand");
+    if (!limit.empty()) entry.predicate = strategy_limit(player, limit, !insurance && no_specialization);
+}
+
+bool apply_strategy(bj::Player& player, std::string text, bj::PairMode pair_mode) {
+    player.strategy.basic_only = false;
+    std::istringstream lines(std::move(text));
+    std::set<std::tuple<char, int, int>> overlays, bases;
+    bj::StrategyVariant edited;
+    edited.priority = 100; // Above every built-in rule variant.
+    std::string line;
+    unsigned id = 1000000;
+    bool has_insurance = false;
+    while (std::getline(lines, line)) {
+        std::istringstream tokens(line);
+        std::string grid, row, up, action, extra, composition;
+        if (!(tokens >> grid)) continue;
+        const char kind = grid == "=" || grid == "+" ? grid[0] : ' ';
+        if (kind != ' ') require(bool(tokens >> grid), "invalid strategy line");
+        require(bool(tokens >> row >> up >> action), "invalid strategy line");
+        bj::StrategyEntry entry;
+        entry.upcard = integer(up);
+        if (grid == "I") {
+            require(kind == '+' && entry.upcard == 1, "insurance strategy requires + I ROW 1");
+            require(action == "Y" || action == "N", "insurance strategy action must be Y or N");
+            entry.phase = bj::Phase::insurance;
+            entry.grid = bj::StrategyGrid::offer;
+            if (row != "*") {
+                require(row.size() >= 2 && (row[0] == 'H' || row[0] == 'S'), "insurance row must be *, Hn or Sn");
+                entry.grid = strategy_grid(row.substr(0, 1));
+                entry.row = integer(std::string_view(row).substr(1));
+            }
+            entry.overlay = true;
+            entry.actions = {action == "Y" ? bj::Action::accept : bj::Action::decline};
+            strategy_modifiers(player, entry, tokens, composition);
+            append_strategy_entries(player.strategy, std::move(entry), composition, pair_mode, id);
+            has_insurance = true;
+            continue;
+        }
+
+        entry.grid = strategy_grid(grid);
+        entry.row = integer(row);
+        const std::tuple cell{grid[0], entry.row, entry.upcard};
+        if (kind == '=') {
+            require(!(tokens >> extra), "base strategy cell cannot have modifiers");
+            require(bases.insert(cell).second, "duplicate strategy cell");
+            entry.source_id = strategy_source_id(id);
+            if (action != "-") for (char value : action) entry.actions.push_back(strategy_action(value));
+            edited.cells.push_back(std::move(entry));
+            continue;
+        }
+        require(action.size() == 1, "invalid strategy grid or action");
+        entry.overlay = true;
+        entry.actions = {strategy_action(action[0])};
+        if (kind == '+') {
+            strategy_modifiers(player, entry, tokens, composition);
+        } else {
+            require(overlays.insert(cell).second, "duplicate strategy cell");
+            if (std::string limit; tokens >> limit) {
+                require(!(tokens >> extra), "invalid strategy line");
+                entry.predicate = strategy_limit(player, limit, true);
+            }
+        }
+        append_strategy_entries(player.strategy, std::move(entry), composition, pair_mode, id);
+    }
+    if (!edited.cells.empty()) player.strategy.variants.push_back(std::move(edited));
+    return has_insurance;
+}
+
+struct ProfileFeatures {
+    bool has_start{}, has_insurance{};
+};
+
 // Grammar documented beside bj_profile_v2.
-void apply_profile(bj::Player& player, const bj_profile_v2& profile) {
+ProfileFeatures apply_profile(bj::Player& player, const bj_profile_v2& profile, bj::PairMode pair_mode) {
     require(profile.count_length <= 4096 && valid_array(profile.count_tags, profile.count_length) &&
             profile.strategy_length <= 65536 && valid_array(profile.strategy, profile.strategy_length), "invalid profile text");
+    ProfileFeatures features;
     if (profile.count_tags) {
         require(player.count.has_value(), "custom count requires a counting player");
         std::string_view text(profile.count_tags, static_cast<std::size_t>(profile.count_length));
@@ -334,18 +706,10 @@ void apply_profile(bj::Player& player, const bj_profile_v2& profile) {
             text = text.substr(0, split);
             require(!settings.empty(), "invalid count setting");
         }
-        int tags[10]{};
-        for (int i = 0; i < 10; ++i) {
-            const auto comma = text.find(',');
-            require((i == 9) == (comma == text.npos), "count must contain ten tags");
-            tags[i] = integer(text.substr(0, comma));
-            if (comma != text.npos) text.remove_prefix(comma + 1);
-        }
         auto count = bj::CountDefinition::hi_lo();
         count.name = "Custom count";
-        for (int face = 0; face < bj::Card::face_count; ++face)
-            count.tags[face] = {tags[std::min(face / 4, 9)]};
-        count_settings(count, settings);
+        count.tags = ten_tags(text);
+        features.has_start = count_settings(player, count, settings);
         player.count = std::move(count);
         // Participation was lowered before the count scale was known.
         for (auto& band : player.participation.bands)
@@ -353,44 +717,94 @@ void apply_profile(bj::Player& player, const bj_profile_v2& profile) {
                 if (auto* test = std::get_if<bj::CountPredicate>(gate))
                     *test = threshold(player, test->comparison, static_cast<std::int32_t>(test->threshold.numerator));
     }
-    if (!profile.strategy) return;
-    player.strategy.basic_only = false;
-    std::istringstream lines(std::string(profile.strategy, static_cast<std::size_t>(profile.strategy_length)));
-    std::set<std::tuple<char, int, int>> overlays, bases;
-    bj::StrategyVariant edited;
-    edited.priority = 100; // Above every built-in rule variant.
-    std::string line;
-    unsigned id = 1000000;
-    while (std::getline(lines, line)) {
-        std::istringstream tokens(line);
-        std::string grid, row, up, action, limit, extra;
-        if (!(tokens >> grid)) continue;
-        const char kind = grid == "=" || grid == "+" ? grid[0] : ' ';
-        if (kind != ' ') require(bool(tokens >> grid), "invalid strategy line");
-        require(bool(tokens >> row >> up >> action), "invalid strategy line");
-        if (tokens >> limit)
-            require(!(tokens >> extra), "invalid strategy line");
-        bj::StrategyEntry entry;
-        entry.source_id = id++;
-        entry.grid = strategy_grid(grid);
-        entry.row = integer(row); entry.upcard = integer(up);
-        const std::tuple cell{grid[0], entry.row, entry.upcard};
-        if (kind == '=') {
-            require(limit.empty(), "base strategy cell cannot have a count");
-            require(bases.insert(cell).second, "duplicate strategy cell");
-            if (action != "-") for (char value : action) entry.actions.push_back(strategy_action(value));
-            edited.cells.push_back(std::move(entry));
-            continue;
-        }
-        require(action.size() == 1, "invalid strategy grid or action");
-        entry.overlay = true;
-        entry.actions = {strategy_action(action[0])};
-        if (kind == '+') require(!limit.empty(), "deviation needs a count");
-        else require(overlays.insert(cell).second, "duplicate strategy cell");
-        if (!limit.empty()) entry.predicate = strategy_limit(player, limit);
-        player.strategy.entries.push_back(std::move(entry));
+    if (profile.strategy)
+        features.has_insurance = apply_strategy(player, {profile.strategy, static_cast<std::size_t>(profile.strategy_length)}, pair_mode);
+    return features;
+}
+
+bool yes_no(std::string_view value) {
+    require(value == "yes" || value == "no", "participation switch must be yes or no");
+    return value == "yes";
+}
+
+bj::Gate participation_gate(const bj::Player& player, std::string_view value) {
+    if (value == "always") return true;
+    if (value == "never") return false;
+    require(player.count.has_value(), "count-based participation requires a counting player");
+    return strategy_limit(player, value, false);
+}
+
+// Grammar documented beside bj_policy_v2. Run after the count definition is final.
+void apply_policy(bj::Player& player, const bj_player_v2& input, const bj_policy_v2& policy, int shoe_size) {
+    if (!policy.text) {
+        require(!policy.length, "invalid participation text");
+        return;
     }
-    if (!edited.cells.empty()) player.strategy.variants.push_back(std::move(edited));
+    require(policy.length <= 4096, "invalid participation text");
+    require(input.initial_play == 1 && !input.second_enabled && input.enter_at == INT32_MIN &&
+            input.leave_at == INT32_MIN, "participation text conflicts with player entry settings");
+    constexpr int longest_delay = 1000000;
+    const auto delay = [](std::string_view value) {
+        const int rounds = integer(value);
+        require(rounds >= 0 && rounds <= longest_delay, "participation delay must be 0 to 1000000 rounds");
+        return rounds;
+    };
+
+    bj::Participation result;
+    std::istringstream lines(std::string(policy.text, static_cast<std::size_t>(policy.length)));
+    std::set<std::string> settings;
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream tokens(line);
+        std::string token;
+        if (!(tokens >> token)) continue;
+        const bool band = token == "band";
+        std::set<std::string> gates;
+        if (band) {
+            require(bool(tokens >> token), "participation band needs a starting depth");
+            const int begin = integer(token);
+            require(result.bands.empty() ? begin == 0 : begin > result.bands.back().begin,
+                    "participation bands must start at 0 and increase");
+            require(begin < shoe_size, "participation band starts beyond the shoe");
+            if (!result.bands.empty()) result.bands.back().end = begin;
+            result.bands.push_back({begin, shoe_size});
+            if (!(tokens >> token)) continue;
+        }
+        do {
+            const auto equals = token.find('=');
+            require(equals != token.npos, "participation setting requires key=value");
+            const auto key = token.substr(0, equals);
+            const auto value = std::string_view(token).substr(equals + 1);
+            require((band ? gates : settings).insert(key).second, "duplicate participation setting");
+            if (band) {
+                auto& current = result.bands.back();
+                if (key == "enter") current.enter = participation_gate(player, value);
+                else if (key == "leave") current.leave = participation_gate(player, value);
+                else if (key == "away") current.abandon = participation_gate(player, value);
+                else if (key == "second") current.second = participation_gate(player, value);
+                else throw std::invalid_argument("unknown participation band setting");
+            } else if (key == "start") {
+                require(value == "play" || value == "watch", "participation start must be play or watch");
+                result.initially_playing = value == "play";
+            } else if (key == "last") {
+                result.last_entry = integer(value);
+                require(result.last_entry >= 0 && result.last_entry < shoe_size, "last entry must be a depth within the shoe");
+            } else if (key == "return") {
+                result.allow_return = yes_no(value);
+            } else if (key == "wait") {
+                result.wait_rounds = delay(value);
+            } else if (key == "search") {
+                result.search_rounds = delay(value);
+            } else if (key == "shuffle") {
+                result.shuffle_on_exit = yes_no(value);
+            } else if (key == "stay") {
+                if (value == "push") result.blocked_outcomes = bj::push;
+                else if (value == "push,loss") result.blocked_outcomes = bj::push | bj::loss;
+                else if (value == "push,win") result.blocked_outcomes = bj::push | bj::win;
+                else throw std::invalid_argument("participation stay must be push, push,loss or push,win");
+            } else throw std::invalid_argument("unknown participation setting");
+        } while (tokens >> token);
+    }
+    player.participation = std::move(result);
 }
 
 } // namespace
@@ -599,7 +1013,8 @@ int32_t bj_compile_profiles_v2(const bj_config_v2* config, const bj_profile_v2* 
         require(valid_array(info, info_capacity), "invalid compile info buffer");
         auto [table, collection] = lower_config(*config);
         require(profile_count == table.players.size() && valid_array(profiles, profile_count), "invalid profiles array");
-        for (std::size_t i = 0; i < table.players.size(); ++i) apply_profile(table.players[i], profiles[i]);
+        for (std::size_t i = 0; i < table.players.size(); ++i)
+            apply_profile(table.players[i], profiles[i], table.rules.pair_mode);
         if (info_capacity < collection.players.size()) {
             write_error(error, error_capacity, "compile info buffer requires one entry per coverage player");
             return short_buffer;
@@ -609,12 +1024,20 @@ int32_t bj_compile_profiles_v2(const bj_config_v2* config, const bj_profile_v2* 
         for (std::size_t i = 0; i < metadata.size(); ++i) info[i] = describe(metadata[i]);
         *out_plan = plan.release();
         return ok;
-    });
+    }, invalid_input);
 }
 
 int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* profiles,
     uint64_t profile_count, const bj_options_v2* options, bj_plan_v2** out_plan,
     bj_info_v2* info, uint64_t info_capacity, char* error, uint64_t error_capacity) {
+    return bj_compile_policies_v2(config, profiles, profile_count, options, nullptr, 0, out_plan,
+                                  info, info_capacity, error, error_capacity);
+}
+
+int32_t bj_compile_policies_v2(const bj_config_v2* config, const bj_profile_v2* profiles,
+    uint64_t profile_count, const bj_options_v2* options, const bj_policy_v2* policies,
+    uint64_t policy_count, bj_plan_v2** out_plan, bj_info_v2* info, uint64_t info_capacity,
+    char* error, uint64_t error_capacity) {
     if (valid_array(out_plan, 1)) *out_plan = nullptr;
     return boundary(error, error_capacity, invalid_input, invalid_input, [&] {
         require(valid_array(out_plan, 1), "invalid plan output");
@@ -624,6 +1047,8 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
         auto [table, collection] = lower_config(*config);
         require(profile_count == table.players.size() && valid_array(profiles, profile_count), "invalid profiles array");
         require(options->player_count == table.players.size() && valid_array(options->players, options->player_count), "invalid player options");
+        require(!policy_count || (policy_count == table.players.size() && valid_array(policies, policy_count)),
+                "invalid participation array");
         table.rules.double_hard = options->double_hard; table.rules.double_soft = options->double_soft;
         table.rules.early_upcards = options->early_upcards;
         table.rules.surrender_after_split = boolean(options->surrender_after_split, "invalid surrender_after_split");
@@ -635,7 +1060,7 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
         table.rules.liability = static_cast<bj::Liability>(options->liability);
         for (std::size_t i = 0; i < table.players.size(); ++i) {
             auto& player = table.players[i];
-            apply_profile(player, profiles[i]);
+            const auto features = apply_profile(player, profiles[i], table.rules.pair_mode);
             // Early surrender follows the published four to eight deck list at every
             // deck count: https://wizardofodds.com/games/blackjack/surrender/
             // Other offers are declined.
@@ -670,16 +1095,22 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
             const auto& option = options->players[i];
             const bool insure = boolean(option.insurance_enabled, "invalid insurance threshold flag");
             require(player.count || (!option.initial_running_count && !insure), "count settings require a counting player");
-            if (player.count) player.count->initial[table.decks - 1] = bj::Rational{option.initial_running_count};
+            require(!features.has_start || !option.initial_running_count,
+                    "count start conflicts with nonzero initial_running_count");
+            require(!features.has_insurance || !insure, "insurance strategy conflicts with insurance_enabled");
+            if (player.count && !features.has_start)
+                player.count->initial[table.decks - 1] = bj::Rational{option.initial_running_count};
             if (insure) {
                 player.strategy.basic_only = false;
                 bj::StrategyEntry entry;
-                entry.source_id = 2000000; entry.overlay = true;
+                entry.source_id = insurance_option_source_id; entry.overlay = true;
                 entry.phase = bj::Phase::insurance; entry.grid = bj::StrategyGrid::offer; entry.upcard = 1;
                 entry.actions = {bj::Action::accept};
                 entry.predicate = threshold(player, bj::CountComparison::at_least, option.insurance_threshold);
                 player.strategy.entries.push_back(std::move(entry));
             }
+            if (policy_count)
+                apply_policy(player, config->players[i], policies[i], table.decks * bj::Card::face_count);
         }
         if (info_capacity < collection.players.size()) {
             write_error(error, error_capacity, "compile info buffer requires one entry per coverage player"); return short_buffer;
@@ -688,7 +1119,7 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
         const auto& metadata = plan->first.collector.info();
         for (std::size_t i = 0; i < metadata.size(); ++i) info[i] = describe(metadata[i]);
         *out_plan = plan.release(); return ok;
-    });
+    }, invalid_input);
 }
 
 int32_t bj_builtin_chart_v2(int32_t decks, int32_t h17, int32_t das, uint8_t* actions,

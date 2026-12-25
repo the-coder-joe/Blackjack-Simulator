@@ -24,7 +24,32 @@ A departure to watching costs no search time. Abandoning observation starts one 
 
 For each recorded player, dealer rounds = played + watched + missed while away. Idle opportunities = missed while away + residual search. Total opportunities = played + watched + idle. Only played and watched rounds have observed count buckets. An immediate shuffle creates no dealer round. A surrounding player's search time never adds idle time to the focal player's totals. Estimated back-counting and constant two-hand analysis remain separate from direct simulation. Never stack estimates or estimate mid-shoe spot switching.
 
+## Quick estimates
+
+[QuickEstimates](src/Blackjack.Application/Analysis/QuickEstimates.cs) approximates back-counting or constant two-spot play from a run where the player plays one spot every round. The result has its own type, label, source run and assumptions, so it cannot be saved or pinned as a simulated result. It refuses to combine the two estimates or to estimate switching spots during a shoe, and supplies the matching configuration for a direct simulation.
+
+Back-counting plays every round at the entry count or higher. Between the exit and entry counts it assumes the share played rises evenly, as for a random walk. Watched rounds are scaled up because they use fewer cards. Two spots assume a covariance of 0.5 squared units between spots unless another value is given.
+
+One comparison used a million six-deck shoes per run with one other player, $10 bets and $50 from +2. Means are dollars per opportunity.
+
+| Estimate | Played, estimate / direct | Mean, estimate / direct | SD, estimate / direct |
+|---|---|---|---|
+| Enter +2, leave +1 | 10.1% / 9.9% | 0.087 / 0.077 | 17.8 / 17.6 |
+| Enter +2, leave −1 | 23.2% / 14.4% | 0.094 / 0.082 | 18.8 / 17.8 |
+| Two spots | 100% / 100% | 0.134 / 0.128 | 39.7 / 39.3 |
+
+The direct standard errors were 0.003 for back-counting and 0.009 for two spots. A wide gap between entry and exit overstates time in play because each shoe starts with the player out. Prefer a direct simulation for decisions.
+
 ## Application → simulator
+
+**Production.** The optional `Participation` text on `PlayerConfig` reaches every policy setting through `bj_compile_policies_v2`. Its grammar is in [blackjack.h](src/Blackjack.Native/include/blackjack.h). For example, this player watches first, enters at +1, leaves at −1, and stops entering after 156 cards:
+
+```text
+start=watch last=156 wait=2
+band 0 enter=>=1 leave=<=-1
+```
+
+The original numeric fields still work. Text cannot be combined with them. Null text is left out of the saved JSON, so existing specification hashes do not change. The structs below are the earlier proposal.
 
 Compile one resolved policy per player binding. Pass shared read-only policy, band and predicate arrays in bj_config_v1. All indices are zero-based. Use the normal compile call, validation, copy and release lifecycle. Include effective policies and decision semantics version in sample matching and replay.
 

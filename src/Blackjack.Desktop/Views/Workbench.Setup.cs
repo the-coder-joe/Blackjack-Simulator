@@ -38,11 +38,12 @@ public partial class Workbench
                 var leaveEditor = await setupView.AskLeaveEditorAsync();
                 if (leaveEditor == null) return;
                 var choice = 0;
-                if (setup.Run.Phase == SetupRunPhase.Running && (choice = await AskCloseRun()) == 0) return;
+                if (setup.IsRunActive && !setup.IsStopping && (choice = await AskCloseRun()) == 0) return;
                 leaveEditor();
                 if (choice == 1) setup.StopAndSave(); else if (choice == 2) setup.CancelAndDiscard();
                 IsEnabled = false;
                 await setup.RunFinished;
+                await setup.QueueEditFinished;
                 await setup.SaveNowAsync();
                 if (setup.HasUnsavedChanges)
                 {
@@ -69,7 +70,10 @@ public partial class Workbench
 
     async Task<int> AskCloseRun()
     {
-        var (dialog, answer) = Ask("Simulation running", "What would you like to do with the running simulation?",
+        var (dialog, answer) = Ask(setup.IsQueueRunning ? "Queue running" : "Simulation running",
+            setup.IsQueueRunning
+                ? "What would you like to do with the current scenario? Scenarios that haven’t started stay queued."
+                : "What would you like to do with the running simulation?",
             [("Save partial result", 1), ("Discard", 2), ("Keep running", 0)]);
         // The run can finish while the question is open. Its result is saved, so nothing is left to ask.
         await Task.WhenAny(answer, setup.RunFinished);

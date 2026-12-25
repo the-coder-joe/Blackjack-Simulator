@@ -130,7 +130,11 @@ public sealed partial class SetupView : UserControl
         Add(line, analyzing, 1);
         Add(bar, line);
         barStatus.MinHeight = problemButton.MinHeight = 33;
-        barStatus.Click += (_, _) => LeaveThen(() => { if (model.Run.RunId != null) OpenSaved(); else Select(SetupSection.Run); });
+        barStatus.Click += (_, _) => LeaveThen(() =>
+        {
+            if (!model.IsRunActive && model.Run.RunId != null) OpenSaved();
+            else Select(SetupSection.Run);
+        });
         Add(bar, barStatus, 1);
         problemButton.Click += (_, _) => ShowProblems();
         Add(bar, problemButton, 2);
@@ -194,13 +198,8 @@ public sealed partial class SetupView : UserControl
         var setup = model.Setup;
         var g = setup.Game;
         var target = setup.Target;
-        var unit = target.Kind == SimulationTargetKind.Shoes ? "shoe" : "round";
-        var amount = target.Count switch
-        {
-            10_000_000 => $"10 million {unit}s", 100_000_000 => $"100 million {unit}s",
-            1_000_000_000 => $"1 billion {unit}s", _ => Count(target.Count, unit)
-        };
-        var rules = $"{g.Decks} deck{(g.Decks == 1 ? "" : "s")} · {(g.HitSoft17 ? "H17" : "S17")} · {g.NaturalNumerator}:{g.NaturalDenominator}";
+        var amount = AmountLabel(target);
+        var rules = RulesLabel(g);
         var shuffle = g.FixedRounds == 0 ? $"cut {g.Cut} cards left" : $"{g.FixedRounds} rounds per shoe";
         description.Text = $"{rules} · {shuffle} · {amount}";
         badge.Text = setup.Players.Count.ToString();
