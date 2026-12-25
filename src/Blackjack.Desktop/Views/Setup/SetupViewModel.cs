@@ -20,8 +20,11 @@ public sealed record SetupRunState(SetupRunPhase Phase, SimulationProgress? Prog
 /// <summary>Target is what repeating the result will run.</summary>
 public sealed record SetupMatch(Guid RunId, int PlayerIndex, ulong DealerRounds, SimulationTarget Target);
 
-/// <summary>A problem to list. Input is set when typed text is the cause.</summary>
-public sealed record SetupProblem(SetupIssue Issue, SetupInput? Input = null);
+/// <summary>Counts typed for one player. They follow the same rules as SetupInput.</summary>
+public enum PlayerInput { SecondSpotAt, EnterAt, LeaveAt }
+
+/// <summary>A problem to list. Input or PlayerInput is set when typed text is the cause.</summary>
+public sealed record SetupProblem(SetupIssue Issue, SetupInput? Input = null, PlayerInput? PlayerInput = null);
 
 /// <summary>
 /// Everything Game setup shows, with no Avalonia types. Use on the thread owning the captured context.
@@ -199,6 +202,7 @@ public sealed class SetupViewModel : IAsyncDisposable
     {
         if (setup != Setup || library != Library)
         {
+            PrunePlayerDrafts(setup, library);
             if (resolved == null && (setup.Game.NaturalNumerator, setup.Game.NaturalDenominator) !=
                 (Setup.Game.NaturalNumerator, Setup.Game.NaturalDenominator))
             {
@@ -385,11 +389,86 @@ public sealed class SetupViewModel : IAsyncDisposable
             .Select(pair => new SetupProblem(pair.Value.Issue, pair.Key)).ToArray();
         var problems = typed.Concat(resolution.Issues
             .Where(issue => !typed.Any(problem => issue.Severity == SetupSeverity.Error && issue.Field == problem.Issue.Field))
-            .Select(issue => new SetupProblem(issue))).OrderByDescending(problem => problem.Issue.Severity).ToImmutableList();
+            .Select(issue => new SetupProblem(issue))).Concat(PlayerDraftProblems())
+            .OrderByDescending(problem => problem.Issue.Severity).ToImmutableList();
         if (Problems.SequenceEqual(problems)) return SetupChange.None;
         Problems = problems;
         return SetupChange.Issues;
     }
+
+    private readonly Dictionary<(Guid Player, PlayerInput Input), string> playerDrafts = [];
+
+    /// <summary>Text that was typed for a player's count and is not valid. Null when the setting is current.</summary>
+    public string? PlayerText(Guid player, PlayerInput input) => playerDrafts.GetValueOrDefault((player, input));
+
+    /// <summary>Blank means any count for entry and never for leaving. A second spot needs a number.</summary>
+    public void SetPlayerText(Guid playerId, PlayerInput input, string text)
+    {
+        if (Setup.Players.Find(player => player.Id == playerId) is not { } player ||
+            Library.Settings(player) is not { } settings) return;
+        int? value = null;
+        var valid = input != PlayerInput.SecondSpotAt && string.IsNullOrWhiteSpace(text);
+        if (int.TryParse(text.Replace('\u2212', '-'), NumberStyles.Integer, CultureInfo.CurrentCulture, out var number))
+            (value, valid) = (number, true);
+        if (!valid)
+        {
+            if (PlayerText(playerId, input) == text) return;
+            playerDrafts[(playerId, input)] = text;
+            Notify(SetupChange.Setup | UpdateProblems());
+            return;
+        }
+        var flags = playerDrafts.Remove((playerId, input)) ? SetupChange.Setup : SetupChange.None;
+        settings = input switch
+        {
+            PlayerInput.SecondSpotAt => settings with { SecondSpotAt = value },
+            PlayerInput.EnterAt => settings with { EnterAt = value },
+            _ => settings with { LeaveAt = value }
+        };
+        ApplySetup(SetupEditing.SetSettings(Setup, Library, playerId, settings), Library, flags: flags);
+    }
+
+    /// <summary>Drops typed text when an explicit choice replaces or removes its control.</summary>
+    public void ClearPlayerText(Guid playerId, params PlayerInput[] inputs)
+    {
+        var removed = false;
+        foreach (var input in inputs) removed |= playerDrafts.Remove((playerId, input));
+        if (removed) Notify(SetupChange.Setup | UpdateProblems());
+    }
+
+    // A draft goes with its player, its control, or a new value for its setting.
+    private void PrunePlayerDrafts(GameSetup setup, SetupLibrary library)
+    {
+        foreach (var key in playerDrafts.Keys.ToArray())
+        {
+            var player = setup.Players.Find(value => value.Id == key.Player);
+            var now = player == null ? null : library.Settings(player);
+            var before = Setup.Players.Find(value => value.Id == key.Player) is { } old ? Library.Settings(old) : null;
+            static int? Value(PlayerSettings? settings, PlayerInput input) => input switch
+            {
+                PlayerInput.SecondSpotAt => settings?.SecondSpotAt,
+                PlayerInput.EnterAt => settings?.EnterAt,
+                _ => settings?.LeaveAt
+            };
+            if (now?.CountId == null || Value(now, key.Input) != Value(before, key.Input) ||
+                (key.Input == PlayerInput.SecondSpotAt &&
+                    !setup.Seats.Any(seat => seat.PlayerId == key.Player && seat.Slot == 2)))
+                playerDrafts.Remove(key);
+        }
+    }
+
+    private IEnumerable<SetupProblem> PlayerDraftProblems() => playerDrafts.Keys.OrderBy(key => key.Player)
+        .ThenBy(key => key.Input).Select(key =>
+        {
+            var name = Setup.Players.Find(player => player.Id == key.Player)?.Name;
+            var (field, what) = key.Input switch
+            {
+                PlayerInput.SecondSpotAt => (SetupField.EntryRules, "second spot"),
+                PlayerInput.EnterAt => (SetupField.EntryRules, "entry"),
+                _ => (SetupField.LeaveAt, "leaving")
+            };
+            return new SetupProblem(new(SetupSeverity.Error, SetupSection.Entry,
+                $"Enter a whole number for {name}'s {what} count.", key.Player, Field: field), PlayerInput: key.Input);
+        });
 
     private const string WorkerError = "Enter a positive worker count, or leave it blank for automatic.";
     private static bool ValidWorkers(int workers) => workers is > 0 and <= int.MaxValue / 2;

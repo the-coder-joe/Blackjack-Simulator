@@ -101,6 +101,26 @@ internal static class SetupEditingChecks
         for (var i = 3; i <= 6; i++) almostFull = SetupEditing.AddPlayer(almostFull, ordered, i);
         almostFull = SetupEditing.DuplicatePlayer(almostFull, almostFull.Players[0].Id, 7, out unavailable);
         Check(unavailable && almostFull.Seats.Count == 7, "duplicate reports unavailable second spot");
+        var named = SetupEditing.AddPlayer(GameSetup.Default(), library, 2);
+        Check(named.Players[1].Name == "Player 2", "default players are numbered");
+        named = SetupEditing.DuplicatePlayer(named, named.Players[0].Id, 3);
+        Check(named.Players[2].Name == "Player 3", "a copy takes the next number");
+        var renamed = SetupEditing.Rename(named, named.Players[0].Id, " Sam ");
+        Check(renamed.Players[0].Name == "Sam" && SetupEditing.Rename(renamed, renamed.Players[0].Id, "  ") == renamed, "rename");
+        Check(SetupEditing.NextFreeSeat(named, 7) == 4 && SetupEditing.NextFreeSeat(full, 1) == null, "next free seat");
+        var id = named.Players[0].Id;
+        var spots = SetupEditing.SetSpots(named, library, id, true, 2);
+        Check(spots.Seats.Single(seat => seat.PlayerId == id && seat.Slot == 2).Position == 4 &&
+            library.Settings(spots.Players[0])!.SecondSpotAt == 2, "second spot at a count");
+        spots = SetupEditing.SetSpots(spots, library, id, true);
+        Check(spots.Seats.Count == 4 && library.Settings(spots.Players[0])!.SecondSpotAt == null, "two spots always");
+        spots = SetupEditing.SetSpots(SetupEditing.SetSpots(spots, library, id, true, 3), library, id, false);
+        Check(spots.Seats.Count == 3 && library.Settings(spots.Players[0])!.SecondSpotAt == null, "one spot");
+        Check(SetupEditing.SetSpots(full, ordered, full.Players[0].Id, true) == full, "no free seat for a second spot");
+        var entry = SetupEditing.SetSettings(named, library, id, library.Settings(named.Players[0])! with { EnterAt = 3 });
+        var before = entry.Players[0].Overrides;
+        var uncounted = SetupEditing.SetSettings(entry, library, id, before! with { CountId = null });
+        Check(SetupEditing.SetOverrides(uncounted, id, before).Players[0].Overrides == before, "undo restores settings");
         var workspace = new GameSetup(); workspace = SetupEditing.AddPlayer(workspace, library, 6, saved.Id);
         Check(library.Settings(workspace.Players[0]) == library.Player(saved.Id)!.Settings && workspace.Players[0].Record == null && workspace.FocalPlayerId == Guid.Empty && workspace.Seats[0].Position == 6, "saved player travels without seat and coverage");
         ChartPlays();

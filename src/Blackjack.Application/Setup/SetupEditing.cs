@@ -13,9 +13,18 @@ public static class SetupEditing
     {
         var names = setup.Players.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!names.Contains(name)) return name;
+        // A copy of "Player 1" is "Player 2", not "Player 1 2".
+        var space = name.LastIndexOf(' ');
+        var stem = space > 0 && int.TryParse(name.AsSpan(space + 1), out _) ? name[..space] : name;
         var n = 2;
-        while (names.Contains($"{name} {n}")) n++;
-        return $"{name} {n}";
+        while (names.Contains($"{stem} {n}")) n++;
+        return $"{stem} {n}";
+    }
+    private static string DefaultName(GameSetup setup)
+    {
+        var n = 1;
+        while (setup.Players.Any(p => p.Name.Equals($"Player {n}", StringComparison.OrdinalIgnoreCase))) n++;
+        return $"Player {n}";
     }
     private static void Empty(GameSetup setup, int position)
     {
@@ -25,7 +34,7 @@ public static class SetupEditing
     {
         Empty(setup, position);
         var saved = savedPlayerId is Guid id ? library.Player(id) ?? throw new ArgumentException("Saved player not found.") : null;
-        var player = new TablePlayer(Guid.NewGuid(), Name(setup, saved?.Name ?? "Player"), saved?.Id,
+        var player = new TablePlayer(Guid.NewGuid(), saved == null ? DefaultName(setup) : Name(setup, saved.Name), saved?.Id,
             saved == null ? new(SetupLibrary.BasicId, SetupLibrary.HiLoId) : null);
         return Place(setup, player, position, saved?.Settings.SecondSpotAt != null);
     }
@@ -46,15 +55,35 @@ public static class SetupEditing
     }
     private static GameSetup Place(GameSetup setup, TablePlayer player, int position, bool secondSpot)
     {
-        var seats = setup.Seats.Add(new(position, player.Id));
-        if (secondSpot)
-        {
-            var next = Enumerable.Range(1, 6).Select(offset => (position - 1 + offset) % 7 + 1)
-                .FirstOrDefault(candidate => !seats.Any(seat => seat.Position == candidate));
-            if (next != 0) seats = seats.Add(new(next, player.Id, 2));
-        }
-        return setup with { Players = setup.Players.Add(player), Seats = seats };
+        setup = setup with { Players = setup.Players.Add(player), Seats = setup.Seats.Add(new(position, player.Id)) };
+        return secondSpot && NextFreeSeat(setup, position) is int next
+            ? setup with { Seats = setup.Seats.Add(new(next, player.Id, 2)) } : setup;
     }
+    /// <summary>The first empty seat after this one, going round the table. Null when the table is full.</summary>
+    public static int? NextFreeSeat(GameSetup setup, int after) => Enumerable.Range(1, 6)
+        .Select(offset => (int?)((after - 1 + offset) % 7 + 1))
+        .FirstOrDefault(position => !setup.Seats.Any(seat => seat.Position == position));
+    public static GameSetup Rename(GameSetup setup, Guid id, string name) => string.IsNullOrWhiteSpace(name)
+        ? setup : Put(setup, Player(setup, id) with { Name = name.Trim() });
+    /// <summary>
+    /// One spot, or two with the second played always or at a count. A new second spot takes the next empty seat;
+    /// the setup is returned unchanged when there is none.
+    /// </summary>
+    public static GameSetup SetSpots(GameSetup setup, SetupLibrary library, Guid id, bool two, int? secondAt = null)
+    {
+        var player = Player(setup, id);
+        if (!two) setup = RemoveSecondSpot(setup, id);
+        else if (!setup.Seats.Any(seat => seat.PlayerId == id && seat.Slot == 2))
+        {
+            if (NextFreeSeat(setup, setup.Seats.First(seat => seat.PlayerId == id).Position) is not int free) return setup;
+            setup = AddSecondSpot(setup, id, free);
+        }
+        return library.Settings(player) is { } settings
+            ? SetSettings(setup, library, id, settings with { SecondSpotAt = two ? secondAt : null }) : setup;
+    }
+    /// <summary>Puts a player's own settings back exactly as they were, for undo.</summary>
+    public static GameSetup SetOverrides(GameSetup setup, Guid id, PlayerSettings? overrides) =>
+        Put(setup, Player(setup, id) with { Overrides = overrides });
     public static SetupLibrary MoveSavedPlayer(SetupLibrary library, Guid id, int index)
     {
         var player = library.Player(id) ?? throw new ArgumentException("Saved player not found.");

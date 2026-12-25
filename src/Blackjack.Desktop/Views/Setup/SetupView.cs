@@ -111,6 +111,7 @@ public sealed partial class SetupView : UserControl
             e.Handled = true;
         };
         Content = grid;
+        AttachPlayers(grid, header);
         model.Changed += Changed;
         Select(SetupSection.Players);
         Changed(SetupChange.All);
@@ -160,7 +161,7 @@ public sealed partial class SetupView : UserControl
         {
             SetupSection.Table => "Rules for every player at this table.",
             SetupSection.Run => "How much to simulate.",
-            _ => "Who is playing and what to record."
+            _ => "Seat 1 acts first, seat 7 last. Empty seats are skipped."
         };
         scroll.Offset = default;
     }
@@ -258,6 +259,7 @@ public sealed partial class SetupView : UserControl
             LeaveThen(() => Navigate(problem));
             return;
         }
+        if (ShowPlayerProblem(problem)) return;
         var field = problem.Issue.Field;
         var section = field == SetupField.DealerSequence ? SetupSection.Table : problem.Issue.Section;
         Select(section);
