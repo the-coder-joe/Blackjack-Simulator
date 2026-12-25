@@ -357,4 +357,4 @@ internal static class RunArchive
     }
 }
 
-internal sealed class ArchiveReadLimitException(string message) : IOException(message);
+public sealed class ArchiveReadLimitException(string message) : IOException(message);
