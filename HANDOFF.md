@@ -12,7 +12,7 @@ The first 16 milestones produced a working Windows preview. The remaining goal i
 
 The user has moved on to the Game setup page. Follow [Game-Setup-Build-Plan.md](Game-Setup-Build-Plan.md). Stages 1 to 5 and the run queue are built and merged into `game-setup-page`. The full walkthrough (`--verify-setup`) and the Runner pass there as of 2026-12-24. The large-result check in stage 6 and the final checks in stage 7 remain. The backend assignments below remain open.
 
-## First backend assignment — Phase 21, optimizer and risk validation
+## First backend assignment — Phase 22, audit and release
 
 Phase 18 is covered by `tests/Analysis/PricingChecks.cs`. The uncertainty from refitting the bet ramp is still open.
 
@@ -20,7 +20,9 @@ Phase 20 was finished out of order on 2026-12-24. Counting text carries fraction
 
 Phase 19 was finished on 2026-12-24. An independent replay matches the engine round by round, and published house edges and Hi-Lo results by count agree. See [Validation](Validation.md#phase-19--independent-engine-validation). One modeling gap was found: after a solo player busts, the dealer's hole card stays uncounted, which lowers high-count frequency. A setting for dealers who always show it has been proposed but not approved.
 
-Next is phase 21 below.
+Phase 21 was finished on 2026-12-25. It fixed an optimizer fault that left bets at the minimum and checked the risk formulas against simulated bankrolls. See [Validation](Validation.md#phase-21--bet-optimizer-and-risk). Still open are the uncertainty from refitting the ramp, ruin with two spots, and any screen for the optimizer. Ramps fitted on small samples understate risk.
+
+Next is phase 22 below.
 
 ## Phase 17 evidence and limits
 
@@ -32,7 +34,6 @@ Read [Storage](Storage.md#working-memory-and-disk) before changing limits. Repla
 
 | Order | Scope | Evidence to require |
 |---|---|---|
-| 21 | Optimizer and risk validation. Exercise chip constraints, depth bands, locked cells, two-spot covariance and benchmark scaling. | Brute-force small problems, measure gaps on larger cases and label bounded solutions. Verify results on held-out samples. Document the fixed-ramp diffusion assumptions. |
 | 22 | Reconcile the full audit, then desktop polish and release qualification. | Update IDs with test evidence, repeat desktop and packaging checks, verify keyboard/locale/scaling, and test on a clean Windows machine. Keep proprietary datasets, bonus inventories and vendor-specific parity open until authorized reference material is available. |
 
 ## Reproduction shortcuts

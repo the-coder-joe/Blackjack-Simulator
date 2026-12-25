@@ -116,6 +116,21 @@ public partial class Workbench
         CheckSetup(resultsRun?.Header.RunId == id && resultsInputs?.PlayerId == saved.Players.Single(p => p.Coverage.Player == 1).PlayerId &&
             results.Display?.BetLimits == new TableBetLimits(25m, 60m),
             "Results selects the saved archive, second player and table limits");
+        var shown = results.Display!;
+        int other = resultsView.PlayerChoice.SelectedIndex == 0 ? 1 : 0, original = 1 - other;
+        resultsView.BankrollEditor.Text = "20000";
+        resultsView.WagerEditor(3).Text = "55";
+        CommitResultsDrafts();
+        await evaluation;
+        resultsView.PlayerChoice.SelectedIndex = other;
+        await evaluation;
+        CheckSetup(results.Ready && results.Display!.PlayerId != shown.PlayerId && results.Display.Bankroll == 20000 &&
+            results.Display.Inputs.Ramp.X[23] == 50, "Another player keeps the bankroll and has their own bets");
+        await CapturePage("results-other-player");
+        resultsView.PlayerChoice.SelectedIndex = original;
+        await evaluation;
+        CheckSetup(results.Ready && results.Display!.PlayerId == shown.PlayerId && results.Display.Inputs.Ramp.X[23] == 55 &&
+            CanUndoResults, "Returning to a player restores their bets and undo");
         await CapturePage("results");
         Click("Game setup");
         Click("Run");

@@ -30,9 +30,11 @@ The [requirements audit](Application-Requirements-Audit.md) predates the countin
 
 **Design decision** — Which numbers should you always see, and which should appear only when you inspect a result?
 
-- [ ] Switch among recorded players. Inspect full rules, seats, count, strategy revision, sample size, run identity and completion status.
-- [ ] Add a count breakdown with frequency, hands, edge, standard error, wagers and hourly contribution. Distinguish empty bins from zero edge and show how extreme counts are grouped.
-- [ ] Add average bet, win in units, per-hand SD, DI, standardized SCORE, N₀, certainty equivalent and its ratio to win rate. Keep comparative score distinct.
+- [x] Switch among recorded players.
+- [ ] Inspect full rules, seats, count, strategy revision, sample size, run identity and completion status.
+- [x] Add a count breakdown with frequency, hands, edge, standard error, wagers and hourly contribution. Distinguish empty bins from zero edge and show how extreme counts are grouped.
+- [ ] Add standardized SCORE, which needs the bet optimizer.
+- [x] Add average bet, win in units, per-hand SD, DI, N₀, certainty equivalent and its ratio to win rate. Keep comparative score distinct.
 - [x] Show sampling uncertainty beside estimates, separately from the range of future outcomes on the profit chart.
 - [ ] Inspect a chart point by pointer or keyboard, remember the horizon and carry the selected values into a calculator.
 - [ ] Choose visible summary metrics, arrange optional widgets and restore the default layout.

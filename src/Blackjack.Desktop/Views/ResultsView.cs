@@ -51,7 +51,9 @@ internal partial class ResultsView : UserControl
         Background = Palette.Page;
         var root = new StackPanel { Spacing = 12, Margin = new Thickness(18, 14) };
         var heading = new StackPanel { Spacing = 3, Children = { identity, source } };
-        root.Children.Add(heading);
+        var headingRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        headingRow.Children.Add(heading); Grid.SetColumn(playerChoice, 1); headingRow.Children.Add(playerChoice);
+        root.Children.Add(headingRow);
         var welcomeContent = new StackPanel { Spacing = 12 };
         welcomeContent.Children.Add(Text("Results", 26, true));
         welcomeContent.Children.Add(Text("See how much a game is expected to win, how risky it is, and how your bets change that.", 14));
@@ -122,6 +124,7 @@ internal partial class ResultsView : UserControl
         }
         rampScroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = rungs };
         ramp.Children.Add(rampScroll); rampCard = Card(ramp, Palette.Panel); root.Children.Add(rampCard);
+        BuildDetails(root);
         Content = new ScrollViewer { Content = root, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         SizeChanged += (_, _) => { plot.Height = Bounds.Height < 650 ? 90 : 157; };
         UndoButton.Click += (_, _) => UndoRequested?.Invoke();
@@ -158,7 +161,10 @@ internal partial class ResultsView : UserControl
             source.IsVisible = display != null;
             source.Text = display == null ? "" : $"{display.Price.Hands:N0} hands · {CountDescription(player!.Coverage)} · {(display.Additional.Count == 0 ? "Result" : $"{display.Additional.Count + 1} results combined, first")} {header!.RunId.ToString()[..8]}";
             win.Text = Money(display?.Price.Hourly); win.Foreground = display?.Price.Hourly < 0 ? Loss : Ink; sd.Text = Money(display?.Price.HourlySd);
-            ruin.Text = RuinPercent(display?.Calculators.Ruin); edge.Text = Percent(display?.Price.Edge); score.Text = Number(display?.Calculators.ComparativeScore);
+            ruin.Text = RuinPercent(display?.Calculators.Ruin); edge.Text = Percent(display?.Price.Edge);
+            // The score squares the win rate, which would make a losing game look good.
+            bool winning = display?.Price.Hourly > 0;
+            score.Text = winning ? Number(display?.Calculators.ComparativeScore) : "—";
             ToolTip.SetTip(win, display?.Price.HourlyUnavailableReason); ToolTip.SetTip(sd, display?.Price.HourlyUnavailableReason);
             ToolTip.SetTip(edge, display?.Price.EdgeUnavailableReason ?? MarginHelp);
             var margins = display == null ? default : ResultsMargins.From(display.Price);
@@ -166,8 +172,8 @@ internal partial class ResultsView : UserControl
             ToolTip.SetTip(winMargin, margins.Hourly != null ? MarginHelp :
                 display?.Price.HourlyUnavailableReason ?? display?.Price.UncertaintyUnavailableReason ?? "This result can't provide a margin of error.");
             if (margins.Edge is { } edgeMargin) edge.Text += " " + ResultsMargins.Percent(edgeMargin);
-            ToolTip.SetTip(score, display != null && margins.Score == null ? "No margin of error is shown because this result is too small to rule out a win rate of zero, or has no error data." : null);
-            if (margins.Score is { } scoreMargin) score.Text += " " + ResultsMargins.Number(scoreMargin);
+            ToolTip.SetTip(score, display != null && !winning ? "Game score only applies when the expected win is above $0." : display != null && margins.Score == null ? "No margin of error is shown because this result is too small to rule out a win rate of zero, or has no error data." : null);
+            if (winning && margins.Score is { } scoreMargin) score.Text += " " + ResultsMargins.Number(scoreMargin);
             plot.Series = table.Series = display?.Projection;
             var end = display?.Projection?.Endpoint;
             low.Text = Money(end?.Lower, 0); expected.Text = Money(end?.Expected, 0); high.Text = Money(end?.Upper, 0);
@@ -188,6 +194,7 @@ internal partial class ResultsView : UserControl
                 (null, decimal maximum) => $" Table maximum ${maximum:#,0.##} per spot.",
                 _ => ""
             };
+            UpdateDetails(display, ready);
             var max = display?.Cells.Max(c => c.Wager) ?? 0;
             foreach (var (count, editor) in editors)
             {

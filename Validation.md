@@ -102,6 +102,77 @@ The reference does not state its number of players, how half decks are rounded, 
 
 **The unseen hole card matters when playing alone.** Under the [current reveal rule](Round-Execution.md) the hole card stays uncounted if the player has already busted, surrendered or had a natural. After a negative peek an unseen card under an ace or ten tends to be low, so the observed count runs low. In a separate one-player replay of 23 million rounds with exact counts and the same 4.81 decks dealt, always turning the card over raised +3 from 3.46% to 3.81% of rounds and +5 from 1.19% to 1.34%. A dealer who always shows the card would therefore give a solo player more high counts than we report. There is no setting for this yet.
 
+## Phase 21 — bet optimizer and risk
+
+```powershell
+dotnet build tests/Validation -c Release -m:1
+dotnet tests/Validation/bin/Release/net10.0/Validation.dll 100000000 optimizer
+dotnet tests/Validation/bin/Release/net10.0/Validation.dll 300000000 heldout
+dotnet tests/Validation/bin/Release/net10.0/Validation.dll 100000000 risk
+```
+
+[BetChecks](tests/Validation/BetChecks.cs) holds these checks. They take several minutes and are not part of the routine suites. The full-size games use six decks, 78 cards cut off, S17, DAS, late surrender, Hi-Lo with insurance at +3 and no other playing deviations, seed 20261223. Two-spot games play the second spot from +2.
+
+### Faults found and fixed
+
+- **Bets stuck at the minimum.** The old search moved one count at a time. With nondecreasing bets, a rare high count with unlucky results blocked every raise below it. For $10,000, $10–$120 and 13.5% risk it returned a ramp losing $3.31 an hour. The search now solves the ramp by dynamic programming for a range of charges on squared returns, then improves the best result. It returns $21.75 an hour on the same sample.
+- **$0 at unseen counts.** Counts the sample never reached now repeat the nearest fitted bet. They stay at zero beyond a count where the spot sits out.
+
+`MaximumShortfall` reports how much more mean profit any legal chip ramp within the risk limit could earn on the fitted sample. It is zero for a proven answer and null when no limit was established, for example for the desirability index or when the chip grid was too large to use in full.
+
+### Small problems
+
+A separate search listed every legal ramp in 2,000 random problems with chips, two correlated spots, depth bands, locks, exposure and increase limits, both objectives and partial Kelly. All 1,482 answers marked proven were best. All 91 problems with no legal ramp were refused. Of 427 unproven answers, 221 could meet the risk limit: 216 were best, the worst was 2.1% short, and none missed a ramp that met the limit. No legal ramp beat the benchmark. Another 190 generated problems were too large to list and were skipped.
+
+### Full-size problems
+
+100 million rounds. The upper limit comes from a separately written calculation. Hourly figures assume 100 hands.
+
+| Spots | Bankroll | Chip | Spread | Depth bands | Won per hour | At most possible | Shortfall at most |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | $10,000 | $5 | 12 | 1 | $21.75 | $21.84 | 0.39% |
+| 1 | $10,000 | $5 | 20 | 1 | $26.50 | $26.56 | 0.21% |
+| 1 | $30,000 | $5 | 30 | 1 | $79.11 | $79.36 | 0.31% |
+| 1 | $10,000 | $5 | 12 | 3 | $21.92 | $21.94 | 0.10% |
+| 2 | $10,000 | $5 | 12 | 1 | $23.09 | $23.15 | 0.26% |
+| 2 | $10,000 | $5 | 20 | 1 | $25.43 | $25.46 | 0.13% |
+| 2 | $30,000 | $5 | 30 | 1 | $88.22 | $88.23 | 0.01% |
+| 2 | $10,000 | $5 | 12 | 3 | $23.47 | $23.48 | 0.03% |
+
+With $5,000 and a $10 minimum, or $10,000 and a $25 minimum, the calculation shows that no ramp meets 13.5% risk. The optimizer reports that it missed the limit.
+
+### Ramps priced on another simulation
+
+Each ramp was fitted on its own sample and priced on a separate 300 million rounds. $10,000, $10–$120, 13.5% risk target, six fits per size.
+
+| Spots | Rounds fitted | Won per hour, own sample | Won per hour, other sample | Fitted on the other sample | Highest risk of ruin there |
+|---|---:|---:|---:|---:|---:|
+| 1 | 1 million | $21.15 | $19.15 | $20.11 | 20.8% |
+| 1 | 10 million | $20.30 | $19.99 | $20.11 | 16.1% |
+| 1 | 100 million | $21.20 | $20.68 | $20.11 | 15.0% |
+| 2 | 1 million | $24.96 | $22.62 | $24.55 | 19.5% |
+| 2 | 10 million | $24.09 | $24.05 | $24.55 | 14.3% |
+| 2 | 100 million | $23.86 | $24.12 | $24.55 | 13.6% |
+
+A ramp can beat the one fitted on the other sample by exceeding the risk limit there. Small samples mostly understate risk, so prefer at least 100 million rounds before relying on a risk target.
+
+### Simulated bankrolls
+
+40,000 bankrolls per row were played through 2 million real shoes (87 million rounds), in dealt order and drawn with replacement. The formula uses the same pool's mean and variance. Standard errors are at most 0.25 points. "Broke at zero" lets a player bet more than they have left. The stricter rule stops when the next bet is unaffordable.
+
+| Bankroll | Bets | Broke at zero | Cannot cover next bet | Formula | Doubled first | Formula |
+|---:|---|---:|---:|---:|---:|---:|
+| $1,000 | $10–$120 | 75.28% | 76.50% | 76.17% | 56.57% | 56.76% |
+| $3,000 | $10–$120 | 43.69% | 44.28% | 44.19% | 69.52% | 69.35% |
+| $5,000 | $10–$120 | 25.02% | 25.54% | 25.64% | 80.05% | 79.59% |
+| $10,000 | $10–$120 | 12.98% | 13.31% | 13.19% | 88.54% | 88.35% |
+| $10,000, 5% target | $10–$120 | 6.37% | 6.49% | 6.57% | 93.94% | 93.83% |
+| $30,000 | $10–$120 | 2.35% | 2.38% | 2.29% | 97.69% | 97.76% |
+
+Over 4,000 rounds the largest gap was the $1,000 bankroll: 45.3% simulated and 46.6% by formula. Variance between whole shoes was 0.994 to 0.997 of the model's, so high counts arriving together barely matter here. The 95% range held 94.5% of 100-round sessions and 95.1% of 40,000-round sessions.
+
+The formulas still assume fixed bets, independent rounds and no money added or removed. This covers one game with one spot. It does not cover resizing bets as the bankroll changes, two-spot ruin or larger spreads. The inverse calculators solve these same formulas and are covered by [CalculatorChecks](tests/Analysis/CalculatorChecks.cs).
+
 ## Comparison with a second simulator
 
 The [reference simulator](tests/Reference/README.md) is a separate implementation of the rules. It deals the same shoes as the engine and compares every round, then compares long-run averages with its own shuffles. Its notes record results, the engine faults it found and what it does not cover.

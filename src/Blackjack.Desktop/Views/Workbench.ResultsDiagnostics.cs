@@ -32,7 +32,14 @@ public partial class Workbench
             CloseTo(original.Price.Hourly, 53.00448430493273) && CloseTo(original.Price.HourlySd, 325.09422483677014) &&
             archiveReads == 1, "Opened the fixture with the recorded hourly figures");
         await ResultsStateChecks.VerifyAsync(await repo.OpenAsync(archive.Run.RunId), resultsRun!, original.Inputs);
-        await CapturePage("results");
+        await CapturePage("results", compact: true);
+        resultsView.MoreFigures.IsExpanded = resultsView.Breakdown.IsExpanded = true;
+        UpdateLayout();
+        resultsView.MoreFigures.BringIntoView();
+        await CapturePage("results-details", compact: true);
+        Palette.Apply(true);
+        await CapturePage("results-details-dark");
+        Palette.Apply(false);
 
         var field = resultsView.WagerEditor(3);
         async Task Edit(TextBox editor, string text, bool wait = true)

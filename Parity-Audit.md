@@ -120,31 +120,31 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | BET-01 | Partial | OptimizationSettings and Results pace input exist; flat spread UI is unplanned. |
 | BET-02 | Supported | OptimizationSettings table and spot bounds; PricingChecks. |
 | BET-03 | Partial | Backend calculators support risk, Kelly fraction, monetary and shape limits. Calculator UI is unplanned. |
-| BET-04 | Partial | Optimization provides continuous benchmark and chip search; bounded cases lack proof. |
+| BET-04 | Supported | Continuous benchmark and chip search. Small cases are proven and larger profit searches report MaximumShortfall when the full chip grid is used. [Validation](Validation.md#phase-21--bet-optimizer-and-risk). |
 | BET-05 | Partial | ChipMethod exposes four methods; verify distinct behavior and vendor equivalence. |
 | BET-06 | Partial | Pricing supports custom and optimized wagers; a side-by-side UI is unplanned. |
 | BET-07 | Partial | Backend supports locked wagers; no lock or fill UI is currently planned. |
-| BET-08 | Partial | Backend Optimization supports depth bands; CalculatorChecks verifies depth fitting. Results depth-band editing is not yet implemented. |
+| BET-08 | Partial | Depth bands match a full listing on small problems and are within 0.1% of the limit on two full-size games. [Validation](Validation.md#phase-21--bet-optimizer-and-risk). Results depth-band editing is not yet implemented. |
 | BET-09 | Supported | Pricing and PricingChecks reweight first and second moments. |
 | STAT-01 | Partial | PricingChecks reconciles original hand frequencies and grouped edge SE. Broader count display remains unplanned. |
 | STAT-02 | Supported | Pricing reports average bet and edge; PricingChecks. |
 | STAT-03 | Partial | PricingChecks verifies individual hand dispersion and pace scaling. Results displays hourly SD; expanded metric UI is unplanned. |
-| STAT-04 | Partial | Calculators use modeled ruin on selected price; rounded-ramp checks needed. |
+| STAT-04 | Supported | Ruin uses the selected chip ramp. Simulated bankrolls agree within about 1 point. [Validation](Validation.md#phase-21--bet-optimizer-and-risk). |
 | STAT-05 | Partial | Calculators DI and comparative score; standardized score only in optimizer. |
 | STAT-06 | Supported | Calculators N0 and CalculatorChecks. |
 | STAT-07 | Supported | Calculators CE and ratio; CalculatorChecks. |
 | STAT-08 | Partial | PricingChecks independently verifies grouped hourly, positive played fraction, edge, comparative score and fixed-benchmark SCORE SE. Benchmark refitting uncertainty and reference parity remain open. |
 | STAT-09 | Supported | Pricing weighted moments and idle opportunities; PricingChecks. |
 | STAT-10 | Supported | Calculator uses PriceResult or manual ReturnModel; CalculatorChecks. |
-| CALC-01 | Partial | Calculators.UnlimitedRuin and CalculatorChecks cover modeled case; validate unlimited diffusion against reference and limits. |
-| CALC-02 | Partial | Calculators.OneBoundary and CalculatorChecks cover modeled case; validate finite one-boundary diffusion against reference and limits. |
+| CALC-01 | Supported | CalculatorChecks. Simulated bankrolls agree within 1 point from $1,000 to $30,000. [Validation](Validation.md#phase-21--bet-optimizer-and-risk). |
+| CALC-02 | Supported | CalculatorChecks. Simulated 4,000-round ruin agrees within 1.3 points at $1,000 and 0.3 points from $3,000. [Validation](Validation.md#phase-21--bet-optimizer-and-risk). |
 | CALC-03 | Partial | Calculators.Stop and CalculatorChecks cover modeled case; validate finite two-boundary diffusion against reference and limits. |
 | CALC-04 | Partial | Calculators.Stop and CalculatorChecks cover modeled case; validate eventual two-boundary diffusion against reference and limits. |
 | CALC-05 | Partial | Calculators.Stop and CalculatorChecks cover modeled case; validate finite success probability against reference and limits. |
-| CALC-06 | Partial | Calculators.Stop and CalculatorChecks cover modeled case; validate eventual success probability against reference and limits. |
-| CALC-07 | Partial | Calculators.Evaluate and CalculatorChecks cover modeled case; validate normal interval against reference and limits. |
+| CALC-06 | Supported | CalculatorChecks. Doubling before ruin agrees within 0.5 points in simulated bankrolls. [Validation](Validation.md#phase-21--bet-optimizer-and-risk). |
+| CALC-07 | Supported | CalculatorChecks. The 95% range held 94.5% to 95.1% of simulated sessions. [Validation](Validation.md#phase-21--bet-optimizer-and-risk). |
 | CALC-08 | Partial | Calculators.Evaluate and CalculatorChecks cover modeled case; validate terminal inverse target against reference and limits. |
-| CALC-09 | Partial | Calculators.Tail and CalculatorChecks cover modeled case; validate directional tail against reference and limits. |
+| CALC-09 | Supported | CalculatorChecks. The simulated chance of finishing ahead agrees within 0.3 points. [Validation](Validation.md#phase-21--bet-optimizer-and-risk). |
 | CALC-10 | Partial | Calculators.FindBankroll and CalculatorChecks cover modeled case; validate finite success inverse against reference and limits. |
 | CALC-11 | Partial | Calculators.FindBankroll and CalculatorChecks cover modeled case; validate eventual risk inverse against reference and limits. |
 | CALC-12 | Partial | Calculators.FindRounds and CalculatorChecks cover modeled case; validate terminal time inverse against reference and limits. |
