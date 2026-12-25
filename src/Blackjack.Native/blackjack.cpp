@@ -18,6 +18,7 @@
 namespace {
 
 constexpr std::uint32_t abi_version = 2;
+constexpr unsigned insurance_option_source_id = 2000000;
 
 enum Status : std::int32_t {
     ok = 0,
@@ -411,19 +412,193 @@ bj::Action strategy_action(char action) {
     }
 }
 
-bj::CountPredicate strategy_limit(const bj::Player& player, std::string limit) {
+bj::CountPredicate strategy_limit(const bj::Player& player, std::string_view limit, bool allow_bare) {
     require(player.count.has_value(), "count-based strategy requires a counting player");
-    auto comparison = bj::CountComparison::at_least;
-    if (limit.starts_with("<=")) { comparison = bj::CountComparison::at_most; limit.erase(0, 2); }
-    else if (limit.starts_with(">=")) limit.erase(0, 2);
-    return threshold(player, comparison, integer(limit));
+    auto predicate = threshold(player, bj::CountComparison::at_least, 0);
+    bool prefixed = false;
+    if (limit.starts_with("raw")) {
+        require(player.count->mode == bj::CountMode::true_count, "raw strategy limit requires a true-count system");
+        predicate.signal = bj::CountSignal::raw;
+        limit.remove_prefix(3);
+        prefixed = true;
+    } else if (limit.starts_with("rc")) {
+        predicate.signal = bj::CountSignal::running;
+        limit.remove_prefix(2);
+        prefixed = true;
+    }
+
+    if (limit.starts_with("<=")) predicate.comparison = bj::CountComparison::at_most;
+    else if (!limit.starts_with(">=")) {
+        require(allow_bare && !prefixed, "strategy limit requires >= or <=");
+        predicate.threshold = {integer(limit)};
+        return predicate;
+    }
+    predicate.threshold = number(limit.substr(2));
+    require(predicate.signal != bj::CountSignal::rounded ||
+            predicate.threshold.numerator % predicate.threshold.denominator == 0,
+            "rounded true-count strategy limit must be an integer; use raw for fractional true counts");
+    return predicate;
 }
 
+unsigned strategy_source_id(unsigned& next) {
+    require(next < insurance_option_source_id, "strategy text expands to too many entries");
+    return next++;
+}
+
+void append_strategy_entries(bj::StrategyDefinition& strategy, bj::StrategyEntry entry,
+                             std::string_view composition, bj::PairMode pair_mode, unsigned& id) {
+    if (entry.composition == bj::CompositionKind::none) {
+        entry.source_id = strategy_source_id(id);
+        strategy.entries.push_back(std::move(entry));
+        return;
+    }
+
+    const bool faces = entry.composition == bj::CompositionKind::faces;
+    const std::size_t width = faces ? 2 : 1;
+    require(composition.size() == 2 * width || composition.size() == 3 * width,
+            "strategy composition requires two or three cards");
+    entry.card_count = static_cast<int>(composition.size() / width);
+    std::array<std::vector<int>, 3> choices{{{0}, {0}, {0}}};
+    bool wildcard = false;
+    for (int i = 0; i < entry.card_count; ++i) {
+        const char symbol = composition[i * width];
+        if (!faces && symbol == 'X') {
+            choices[i] = {10, 11, 12, 13};
+            wildcard = true;
+            continue;
+        }
+        const auto rank = rank_symbols.find(symbol);
+        require(rank != rank_symbols.npos, "invalid strategy composition rank");
+        if (faces) {
+            const auto suit = suit_symbols.find(composition[i * width + 1]);
+            require(suit != suit_symbols.npos, "invalid strategy composition suit");
+            choices[i] = {static_cast<int>(4 * rank + suit)};
+        } else {
+            choices[i] = {static_cast<int>(rank + 1)};
+        }
+    }
+
+    const bool same_rank_pair = wildcard && entry.card_count == 2 && pair_mode == bj::PairMode::same_rank &&
+        (entry.grid == bj::StrategyGrid::pair || entry.actions.front() == bj::Action::split);
+    std::set<std::array<int, 3>> keys;
+    for (int a : choices[0]) {
+        for (int b : choices[1]) {
+            if (same_rank_pair && a != b) continue;
+            for (int c : choices[2]) {
+                std::array cards{a, b, c};
+                std::sort(cards.begin(), cards.begin() + entry.card_count);
+                keys.insert(cards);
+            }
+        }
+    }
+    require(!keys.empty(), "strategy composition cannot match the pair rule");
+    for (const auto& cards : keys) {
+        entry.source_id = strategy_source_id(id);
+        entry.cards = cards;
+        strategy.entries.push_back(entry);
+    }
+}
+
+void strategy_modifiers(const bj::Player& player, bj::StrategyEntry& entry,
+                        std::istringstream& tokens, std::string& composition) {
+    const bool insurance = entry.phase == bj::Phase::insurance;
+    std::string limit;
+    for (std::string token; tokens >> token;) {
+        if (token.starts_with("cards=") || token.starts_with("faces=")) {
+            require(entry.composition == bj::CompositionKind::none, "use cards or faces at most once per strategy entry");
+            entry.composition = token[0] == 'c' ? bj::CompositionKind::ranks : bj::CompositionKind::faces;
+            composition = token.substr(6);
+        } else if (token.starts_with("hand=")) {
+            require(!insurance, "insurance strategy cannot use hand=");
+            require(entry.origin == bj::StrategyOrigin::any, "duplicate strategy hand modifier");
+            if (token == "hand=original") entry.origin = bj::StrategyOrigin::original;
+            else if (token == "hand=split") entry.origin = bj::StrategyOrigin::split;
+            else throw std::invalid_argument("strategy hand must be original or split");
+        } else {
+            require(limit.empty(), "duplicate strategy limit");
+            limit = std::move(token);
+        }
+    }
+    const bool no_specialization = entry.composition == bj::CompositionKind::none &&
+        entry.origin == bj::StrategyOrigin::any;
+    require(insurance || !no_specialization || !limit.empty(), "deviation needs a limit, composition, or hand");
+    if (!limit.empty()) entry.predicate = strategy_limit(player, limit, !insurance && no_specialization);
+}
+
+bool apply_strategy(bj::Player& player, std::string text, bj::PairMode pair_mode) {
+    player.strategy.basic_only = false;
+    std::istringstream lines(std::move(text));
+    std::set<std::tuple<char, int, int>> overlays, bases;
+    bj::StrategyVariant edited;
+    edited.priority = 100; // Above every built-in rule variant.
+    std::string line;
+    unsigned id = 1000000;
+    bool has_insurance = false;
+    while (std::getline(lines, line)) {
+        std::istringstream tokens(line);
+        std::string grid, row, up, action, extra, composition;
+        if (!(tokens >> grid)) continue;
+        const char kind = grid == "=" || grid == "+" ? grid[0] : ' ';
+        if (kind != ' ') require(bool(tokens >> grid), "invalid strategy line");
+        require(bool(tokens >> row >> up >> action), "invalid strategy line");
+        bj::StrategyEntry entry;
+        entry.upcard = integer(up);
+        if (grid == "I") {
+            require(kind == '+' && entry.upcard == 1, "insurance strategy requires + I ROW 1");
+            require(action == "Y" || action == "N", "insurance strategy action must be Y or N");
+            entry.phase = bj::Phase::insurance;
+            entry.grid = bj::StrategyGrid::offer;
+            if (row != "*") {
+                require(row.size() >= 2 && (row[0] == 'H' || row[0] == 'S'), "insurance row must be *, Hn or Sn");
+                entry.grid = strategy_grid(row.substr(0, 1));
+                entry.row = integer(std::string_view(row).substr(1));
+            }
+            entry.overlay = true;
+            entry.actions = {action == "Y" ? bj::Action::accept : bj::Action::decline};
+            strategy_modifiers(player, entry, tokens, composition);
+            append_strategy_entries(player.strategy, std::move(entry), composition, pair_mode, id);
+            has_insurance = true;
+            continue;
+        }
+
+        entry.grid = strategy_grid(grid);
+        entry.row = integer(row);
+        const std::tuple cell{grid[0], entry.row, entry.upcard};
+        if (kind == '=') {
+            require(!(tokens >> extra), "base strategy cell cannot have modifiers");
+            require(bases.insert(cell).second, "duplicate strategy cell");
+            entry.source_id = strategy_source_id(id);
+            if (action != "-") for (char value : action) entry.actions.push_back(strategy_action(value));
+            edited.cells.push_back(std::move(entry));
+            continue;
+        }
+        require(action.size() == 1, "invalid strategy grid or action");
+        entry.overlay = true;
+        entry.actions = {strategy_action(action[0])};
+        if (kind == '+') {
+            strategy_modifiers(player, entry, tokens, composition);
+        } else {
+            require(overlays.insert(cell).second, "duplicate strategy cell");
+            if (std::string limit; tokens >> limit) {
+                require(!(tokens >> extra), "invalid strategy line");
+                entry.predicate = strategy_limit(player, limit, true);
+            }
+        }
+        append_strategy_entries(player.strategy, std::move(entry), composition, pair_mode, id);
+    }
+    if (!edited.cells.empty()) player.strategy.variants.push_back(std::move(edited));
+    return has_insurance;
+}
+
+struct ProfileFeatures {
+    bool has_start{}, has_insurance{};
+};
+
 // Grammar documented beside bj_profile_v2.
-bool apply_profile(bj::Player& player, const bj_profile_v2& profile) {
+ProfileFeatures apply_profile(bj::Player& player, const bj_profile_v2& profile, bj::PairMode pair_mode) {
     require(profile.count_length <= 4096 && valid_array(profile.count_tags, profile.count_length) &&
             profile.strategy_length <= 65536 && valid_array(profile.strategy, profile.strategy_length), "invalid profile text");
-    bool has_start = false;
+    ProfileFeatures features;
     if (profile.count_tags) {
         require(player.count.has_value(), "custom count requires a counting player");
         std::string_view text(profile.count_tags, static_cast<std::size_t>(profile.count_length));
@@ -444,7 +619,7 @@ bool apply_profile(bj::Player& player, const bj_profile_v2& profile) {
         count.name = "Custom count";
         for (int face = 0; face < bj::Card::face_count; ++face)
             count.tags[face] = tags[std::min(face / 4, 9)];
-        has_start = count_settings(count, settings);
+        features.has_start = count_settings(count, settings);
         player.count = std::move(count);
         // Participation was lowered before the count scale was known.
         for (auto& band : player.participation.bands)
@@ -452,45 +627,9 @@ bool apply_profile(bj::Player& player, const bj_profile_v2& profile) {
                 if (auto* test = std::get_if<bj::CountPredicate>(gate))
                     *test = threshold(player, test->comparison, static_cast<std::int32_t>(test->threshold.numerator));
     }
-    if (!profile.strategy) return has_start;
-    player.strategy.basic_only = false;
-    std::istringstream lines(std::string(profile.strategy, static_cast<std::size_t>(profile.strategy_length)));
-    std::set<std::tuple<char, int, int>> overlays, bases;
-    bj::StrategyVariant edited;
-    edited.priority = 100; // Above every built-in rule variant.
-    std::string line;
-    unsigned id = 1000000;
-    while (std::getline(lines, line)) {
-        std::istringstream tokens(line);
-        std::string grid, row, up, action, limit, extra;
-        if (!(tokens >> grid)) continue;
-        const char kind = grid == "=" || grid == "+" ? grid[0] : ' ';
-        if (kind != ' ') require(bool(tokens >> grid), "invalid strategy line");
-        require(bool(tokens >> row >> up >> action), "invalid strategy line");
-        if (tokens >> limit)
-            require(!(tokens >> extra), "invalid strategy line");
-        bj::StrategyEntry entry;
-        entry.source_id = id++;
-        entry.grid = strategy_grid(grid);
-        entry.row = integer(row); entry.upcard = integer(up);
-        const std::tuple cell{grid[0], entry.row, entry.upcard};
-        if (kind == '=') {
-            require(limit.empty(), "base strategy cell cannot have a count");
-            require(bases.insert(cell).second, "duplicate strategy cell");
-            if (action != "-") for (char value : action) entry.actions.push_back(strategy_action(value));
-            edited.cells.push_back(std::move(entry));
-            continue;
-        }
-        require(action.size() == 1, "invalid strategy grid or action");
-        entry.overlay = true;
-        entry.actions = {strategy_action(action[0])};
-        if (kind == '+') require(!limit.empty(), "deviation needs a count");
-        else require(overlays.insert(cell).second, "duplicate strategy cell");
-        if (!limit.empty()) entry.predicate = strategy_limit(player, limit);
-        player.strategy.entries.push_back(std::move(entry));
-    }
-    if (!edited.cells.empty()) player.strategy.variants.push_back(std::move(edited));
-    return has_start;
+    if (profile.strategy)
+        features.has_insurance = apply_strategy(player, {profile.strategy, static_cast<std::size_t>(profile.strategy_length)}, pair_mode);
+    return features;
 }
 
 } // namespace
@@ -699,7 +838,8 @@ int32_t bj_compile_profiles_v2(const bj_config_v2* config, const bj_profile_v2* 
         require(valid_array(info, info_capacity), "invalid compile info buffer");
         auto [table, collection] = lower_config(*config);
         require(profile_count == table.players.size() && valid_array(profiles, profile_count), "invalid profiles array");
-        for (std::size_t i = 0; i < table.players.size(); ++i) apply_profile(table.players[i], profiles[i]);
+        for (std::size_t i = 0; i < table.players.size(); ++i)
+            apply_profile(table.players[i], profiles[i], table.rules.pair_mode);
         if (info_capacity < collection.players.size()) {
             write_error(error, error_capacity, "compile info buffer requires one entry per coverage player");
             return short_buffer;
@@ -735,7 +875,7 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
         table.rules.liability = static_cast<bj::Liability>(options->liability);
         for (std::size_t i = 0; i < table.players.size(); ++i) {
             auto& player = table.players[i];
-            const bool has_start = apply_profile(player, profiles[i]);
+            const auto features = apply_profile(player, profiles[i], table.rules.pair_mode);
             // Early surrender uses the shoe chart's surrender choices as a
             // conservative policy; other offers are declined.
             unsigned early_id = 3000000;
@@ -760,14 +900,15 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
             const auto& option = options->players[i];
             const bool insure = boolean(option.insurance_enabled, "invalid insurance threshold flag");
             require(player.count || (!option.initial_running_count && !insure), "count settings require a counting player");
-            require(!has_start || !option.initial_running_count,
+            require(!features.has_start || !option.initial_running_count,
                     "count start conflicts with nonzero initial_running_count");
-            if (player.count && !has_start)
+            require(!features.has_insurance || !insure, "insurance strategy conflicts with insurance_enabled");
+            if (player.count && !features.has_start)
                 player.count->initial[table.decks - 1] = bj::Rational{option.initial_running_count};
             if (insure) {
                 player.strategy.basic_only = false;
                 bj::StrategyEntry entry;
-                entry.source_id = 2000000; entry.overlay = true;
+                entry.source_id = insurance_option_source_id; entry.overlay = true;
                 entry.phase = bj::Phase::insurance; entry.grid = bj::StrategyGrid::offer; entry.upcard = 1;
                 entry.actions = {bj::Action::accept};
                 entry.predicate = threshold(player, bj::CountComparison::at_least, option.insurance_threshold);

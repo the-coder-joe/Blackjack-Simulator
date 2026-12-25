@@ -88,8 +88,8 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | PLAY-08 | Supported | StrategyEntry predicates and action fallbacks; strategy_test. |
 | PLAY-09 | Supported | CountSignal running supports RC overrides. |
 | PLAY-10 | Supported | StrategyOrigin split distinguishes resplit; strategy_test. |
-| PLAY-11 | Partial | Composition entries exist; verify 500-entry round trip. |
-| PLAY-12 | Partial | Runner checks insurance acceptance and decline. Exact composition editing remains native-only; game setup UI is unplanned. |
+| PLAY-11 | Supported | CountTextChecks round-trips 500 exact-card entries through the saved JSON specification, 100 in each category, then compiles them and executes one from each. |
+| PLAY-12 | Partial | CountTextChecks separates raw 2.49 from 2.50 and checks insurance by total and exact cards. Indices are per player config, not selected by deck count within one definition. |
 | PLAY-13 | Open | Color of Blackjack insurance adjustment absent. |
 | PLAY-14 | Supported | CompiledStrategy resolves priorities and legal actions; strategy_test. |
 | PLAY-15 | Supported | Frozen run specifications in ArchiveModel and WorkspaceChecks. |

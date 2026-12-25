@@ -37,9 +37,21 @@ typedef struct {
 // strategy: one cell per line. GRID is H, S or P. ROW is the total, or the pair value with ace 1.
 //   "= GRID ROW UP ACTIONS"      replaces the basic cell. ACTIONS is a preference list such as DH,
 //                                or - on a pair to continue to the hard or soft total.
-//   "+ GRID ROW UP ACTION LIMIT" adds a deviation. LIMIT is >=N or <=N. The first match in file order
-//                                wins, then the basic cell. A cell may have a base and several deviations.
-//   "GRID ROW UP ACTION [LIMIT]" older single overlay, at most one per cell.
+//   "+ GRID ROW UP ACTION TOKENS" adds a deviation. TOKENS are at least one of, in any order:
+//       LIMIT                 [raw|rc]>=NUMBER or <=NUMBER, without spaces. raw is the true count
+//                             before final rounding and needs a true-count system. rc is the running
+//                             count. No prefix uses the thresholds above, so a rounded TC limit must
+//                             be whole. A bare integer means >= when it is the only token.
+//       cards=RRR|faces=RSRSRS two or three cards in any order: ranks, where X is any ten-value card
+//                             and T only the ten, or rank and suit pairs such as faces=Tc6h.
+//       hand=original|split   only hands that were not, or were, made by splitting.
+//   "+ I ROW 1 Y|N [TOKENS]"   accepts or declines insurance. ROW is * for any hand, or a hard or soft
+//                             total such as H16 or S21. hand= is not allowed, nor is combining these
+//                             lines with insurance_enabled.
+//   "GRID ROW UP ACTION [N]"   older single overlay, at most one per cell.
+// Precedence: matching cards= and faces= entries, then the pair cell, then the total cell, then
+// (insurance) the * row. Within each, deviations go in file order before the basic cell. An entry
+// whose action is not legal is skipped.
 typedef struct {
     const char* count_tags; uint64_t count_length;
     const char* strategy; uint64_t strategy_length;
