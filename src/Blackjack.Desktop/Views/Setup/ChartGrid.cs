@@ -261,10 +261,13 @@ public sealed class ChartGrid : UserControl
         else if (e.Key is Key.Enter or Key.Space)
         {
             e.Handled = true;
-            if (keyHeld) return;
-            keyHeld = true;
-            if (painting) Activate(board.Squares[cursor.Row * 10 + cursor.Column]);
-            else Activated?.Invoke();
+            // Activating moves the focus away, so the release that would end a hold never arrives here.
+            if (!painting) Activated?.Invoke();
+            else if (!keyHeld)
+            {
+                keyHeld = true;
+                Activate(board.Squares[cursor.Row * 10 + cursor.Column]);
+            }
         }
     }
 
