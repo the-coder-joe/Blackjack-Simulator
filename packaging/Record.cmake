@@ -1,0 +1,12 @@
+# Runs the recording build once and leaves exactly one recording for the final link.
+get_filename_component(folder "${RECORDING}" DIRECTORY)
+file(GLOB old "${folder}/*.pgc")
+if(old)
+    file(REMOVE ${old})
+endif()
+execute_process(COMMAND "${TRAINING}" "${DLL}" "${RESULTS}" RESULT_VARIABLE status)
+file(GLOB recorded "${folder}/*.pgc")
+if(NOT status EQUAL 0 OR NOT recorded)
+    file(REMOVE "${RESULTS}")
+    message(FATAL_ERROR "The training run failed or left no recording (${status}).")
+endif()

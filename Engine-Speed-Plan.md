@@ -1,6 +1,6 @@
 # Engine speed plan
 
-Status: stages 1–3 were built on 2026-12-25 on the `fast-engine` branch. Stage 4 is next.
+Status: stages 1–4 were built on 2026-12-25. Stage 4 was kept for its gain on the general engine, although the default run gains less than the 10% limit. Stage 5 is next.
 
 **Goal.** Make large runs about 5–8× faster on the CPU with identical results, using code that a GPU version can later share. Every stage is useful on its own, so the work can stop after any of them.
 
@@ -44,6 +44,16 @@ A 300-million-round run with two players, a second spot, entry and exit by count
 
 The loop is compiled twice, once for games where everyone always plays one spot and once for everything else, so the default setup stayed at its stage 2 speed. `tests/fast_test.cpp` now covers 200 random setups with these features. Eight bugs planted on purpose were all caught.
 
+Stage 4, same machine. The engine alone gains more than a whole run, which also combines and saves results.
+
+| | Plain build | Tuned build | Gain |
+|---|---:|---:|---:|
+| Default player, engine only, 19 threads | 182M rounds/s | 201M rounds/s | 10% |
+| Default player, billion-round run, saved | 9.25 s | 9.08 s | 2% |
+| Delayed dealing (general engine), 200-million-round run, saved | 12.7 s | 10.5 s | 21% |
+
+Saved-run times are medians of seven alternating runs, which varied by about 10%. The tuned build repeats its recorded setups on the finished DLL and stops if any total differs.
+
 ## Rules for the fast engine
 
 These keep the GPU option open. Rules 1–3 also make the CPU version fast.
@@ -63,7 +73,7 @@ These keep the GPU option open. Rules 1–3 also make the CPU version fast.
 | 1 · Stop repeating batches (done) | No batch is simulated twice | About 1.15× on large runs | 15 minutes |
 | 2 · Fast engine, common setups (done) | Default setups use the fast loop | About 8× | 1–2 hours |
 | 3 · Fast engine, more setups (done) | Most setups use the fast loop | About 5–7× for those setups | 1–2 hours |
-| 4 · Compiler training | Release builds are tuned from a recorded run | About 1.1–1.2× more | 30 minutes |
+| 4 · Compiler training (done) | Release builds are tuned from a recorded run | 2% on the default run, 21% on the general engine | 30 minutes |
 | 5 · GPU trial | A measured answer on whether a GPU is worth it | Unknown | 1–2 hours |
 | 6 · GPU in the app | GPU option with CPU fallback | Set by stage 5 | Several hours |
 
