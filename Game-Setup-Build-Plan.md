@@ -2,7 +2,7 @@
 
 [What the page does](Game-Setup-Plan.md) · [Approved look](Game-Setup-Plan.md#approved-look) · [Responsiveness targets](UI-Plan.md#responsiveness-and-live-resizing)
 
-This plan covers the remaining work, in order. **No coding starts until the user says so.** Each stage ends with something the user can open and try. Items marked **Decision** are proposals that have not been confirmed.
+This plan covers the remaining work, in order. The user approved the mockup layout on 2026-12-24, so stage 2 is under way. Each stage ends with something the user can open and try. Items marked **Decision** are proposals that have not been confirmed.
 
 ## Starting point
 
@@ -142,7 +142,7 @@ OpenAI subagents do the delegated work, so that OpenAI usage runs out before Cla
 
 ## Decisions
 
-Confirmed on 2026-12-24: make the first Git commit, painting is a switch that starts off, and setting counting to None clears count-based settings with an Undo.
+Confirmed on 2026-12-24: make the first Git commit, painting is a switch that starts off, setting counting to None clears count-based settings with an Undo, and the full mockup's layout.
 
 Still to confirm:
 
