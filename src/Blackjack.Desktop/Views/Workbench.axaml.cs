@@ -47,6 +47,7 @@ public partial class Workbench : Window
             {
                 if (strategyOnly) await WalkthroughStrategy();
                 else if (args.Contains("--players-only")) await WalkthroughPlayers();
+                else if (args.Contains("--count-only")) await WalkthroughCount();
                 else if (setupIndex >= 0) await WalkthroughSetup();
                 else await WalkthroughOutlook(args[index + 2]);
             }

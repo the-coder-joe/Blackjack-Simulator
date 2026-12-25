@@ -140,7 +140,9 @@ public sealed partial class CountEditor : ItemEditor<CountingSystem>
         Grid.SetColumn(keep, 1);
         var note = new Border { Child = row, Classes = { "warn" } };
         AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
-        shows.Add(() => visible(note.IsVisible = SetupEditing.NumbersInDoubt(accepted, draft)));
+        // The numbers are right for what was opened and for what was last accepted.
+        shows.Add(() => visible(note.IsVisible =
+            SetupEditing.NumbersInDoubt(original, draft) && SetupEditing.NumbersInDoubt(accepted, draft)));
         return note;
     }
 

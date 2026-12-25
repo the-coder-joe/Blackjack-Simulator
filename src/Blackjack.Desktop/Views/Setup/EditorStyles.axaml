@@ -119,7 +119,7 @@
  <Style Selector=".felt RadioButton.pill:pointerover"><Setter Property="BorderBrush" Value="White"/></Style>
  <Style Selector=".felt RadioButton.pill:checked /template/ TextBlock#Tick"><Setter Property="IsVisible" Value="True"/></Style>
  <Style Selector=".felt RadioButton.pill:checked /template/ Border#Face">
-  <Setter Property="BoxShadow" Value="0 0 0 2 #0B3A2F, 0 0 0 4 #F3DFA9"/>
+  <Setter Property="BoxShadow" Value="0 0 0 4 #F3DFA9, 0 0 0 2 #0B3A2F"/>
  </Style>
 
  <!-- Paint switch -->
