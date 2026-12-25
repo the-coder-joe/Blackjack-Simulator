@@ -21,7 +21,7 @@ public sealed partial class SetupView
         readonly SetupView view;
         readonly Felt felt = new();
         readonly StackPanel dealer = new();
-        readonly TextBlock rules = DealerText(11.5, "#c3dbd0");
+        readonly TextBlock rules = DealerText(11.5, Palette.FeltDim);
         readonly SeatView[] seats;
 
         public SeatTable(SetupView view)
@@ -29,25 +29,15 @@ public sealed partial class SetupView
             this.view = view;
             Children.Add(felt);
             var cards = new Canvas { Width = 43, Height = 41, HorizontalAlignment = HorizontalAlignment.Center };
-            cards.Children.Add(Card(0, -5, 0, Brushes.White, new TextBlock
+            cards.Children.Add(Card(0, -5, 0, Palette.Card, new TextBlock
             {
                 Text = "A", FontFamily = new("Georgia"), FontWeight = FontWeight.Bold, FontSize = 13,
-                Foreground = Brush.Parse("#1b2f2a"), Margin = new(5, 4)
+                Foreground = Palette.CardInk, Margin = new(5, 4)
             }));
-            var stripes = new LinearGradientBrush
-            {
-                StartPoint = new(0, 0, RelativeUnit.Absolute), EndPoint = new(4.24, 4.24, RelativeUnit.Absolute),
-                SpreadMethod = GradientSpreadMethod.Repeat,
-                GradientStops =
-                [
-                    new(Color.Parse("#0b7a60"), 0), new(Color.Parse("#0b7a60"), .5),
-                    new(Color.Parse("#086a53"), .5), new(Color.Parse("#086a53"), 1)
-                ]
-            };
-            cards.Children.Add(Card(15, 7, 1, stripes,
-                new Border { BorderBrush = Brushes.White, BorderThickness = new(2), CornerRadius = new(4) }));
+            cards.Children.Add(Card(15, 7, 1, Palette.CardBack,
+                new Border { BorderBrush = Palette.Card, BorderThickness = new(2), CornerRadius = new(4) }));
             dealer.Children.Add(cards);
-            var name = DealerText(13, "#f2f7f4");
+            var name = DealerText(13, Palette.FeltText);
             name.Text = "Dealer";
             name.FontWeight = FontWeight.Bold;
             name.Margin = new(0, 6, 0, 0);
@@ -70,9 +60,9 @@ public sealed partial class SetupView
             return card;
         }
 
-        static TextBlock DealerText(double size, string color) => new()
+        static TextBlock DealerText(double size, IBrush color) => new()
         {
-            FontSize = size, Foreground = Brush.Parse(color), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap
+            FontSize = size, Foreground = color, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap
         };
 
         public Control View(int position) => seats[position - 1];
@@ -165,15 +155,8 @@ public sealed partial class SetupView
         /// <summary>The felt, the gold line, the printed rules and the lines joining two spots.</summary>
         sealed class Felt : Control
         {
-            static readonly IBrush Cloth = new RadialGradientBrush
-            {
-                Center = new(.5, .12, RelativeUnit.Relative), GradientOrigin = new(.5, .12, RelativeUnit.Relative),
-                RadiusX = new(.95, RelativeUnit.Relative), RadiusY = new(.95, RelativeUnit.Relative),
-                GradientStops =
-                    [new(Color.Parse("#17715a"), 0), new(Color.Parse("#0c4a3b"), .55), new(Color.Parse("#072c23"), 1)]
-            };
-            static readonly Pen Gold = new(Brush.Parse("#8cdcc68c"), 1);
-            static readonly Pen Link = new(Brush.Parse("#80f3dfa9"), 2);
+            static readonly Pen Gold = new(Palette.FeltRim, 1);
+            static readonly Pen Link = new(Palette.FeltLink, 2);
             static readonly Typeface Print = new("Segoe UI Variable Display, Segoe UI", weight: FontWeight.SemiBold);
             string pays = "", soft = "";
             List<(int, int)> links = [];
@@ -209,7 +192,7 @@ public sealed partial class SetupView
                 var compact = Math.Min(1, (SeatWidth - OccupiedWidth(width)) / 22);
                 var shoulder = compact * 22;
                 var curve = compact * 12;
-                context.DrawGeometry(Cloth, null, Outline(2, 2, 9, 82 + shoulder, 88 + curve, 98, 98));
+                context.DrawGeometry(Palette.TableCloth, null, Outline(2, 2, 9, 82 + shoulder, 88 + curve, 98, 98));
                 context.DrawGeometry(null, Gold, Outline(3, 3.3, 10, 81 + shoulder, 87 + curve, 96.7, 96.7));
 
                 var scale = Math.Min(1, CenterWidth(Bounds.Size, 6) / 240);
@@ -217,8 +200,8 @@ public sealed partial class SetupView
                 {
                     using var print = context.PushTransform(Matrix.CreateScale(scale, scale) *
                         Matrix.CreateTranslation(width / 2, height * .44));
-                    Curved(context, pays, new(-130, -28), new(0, 40), new(130, -28), 15, 3, Brush.Parse("#e8d7a6"));
-                    Curved(context, soft, new(-90, -38), new(0, 10), new(90, -38), 10, 2.5, Brush.Parse("#b4d0c5"));
+                    Curved(context, pays, new(-130, -28), new(0, 40), new(130, -28), 15, 3, Palette.FeltPrint);
+                    Curved(context, soft, new(-90, -38), new(0, 10), new(90, -38), 10, 2.5, Palette.FeltDim);
                 }
 
                 // Lines run between the round seat numbers, which sit 40 above each seat's centre.

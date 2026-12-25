@@ -60,6 +60,15 @@ public partial class Workbench
         void Type(string name, string text) => Find<TextBox>(this, name).Text = text;
 
         await SetupStateChecks.RunAsync(Path.Combine(root, "state-checks"));
+        var unreadable = Palette.UnreadablePair();
+        CheckSetup(unreadable == null, $"Text stays readable in light and dark {unreadable}".TrimEnd());
+        var startedDark = Palette.Dark;
+        Palette.Apply(!startedDark);
+        Palette.Save(root);
+        Palette.Apply(startedDark);
+        Palette.Load(root);
+        CheckSetup(Palette.Dark != startedDark, "The chosen theme is remembered");
+        Palette.Apply(startedDark);
         await WalkthroughPlayers();
         Click("Table");
         await CapturePage("table", compact: true);

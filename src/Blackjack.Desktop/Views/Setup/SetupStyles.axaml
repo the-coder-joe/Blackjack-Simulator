@@ -1,4 +1,4 @@
-<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="using:Blackjack.Desktop.Views">
  <Style Selector="Button.mast, .setup Button">
   <Setter Property="Template">
    <ControlTemplate>
@@ -13,9 +13,9 @@
   <Setter Property="FontFamily" Value="Segoe UI"/>
   <Setter Property="FontWeight" Value="SemiBold"/>
   <Setter Property="FontSize" Value="12"/>
-  <Setter Property="Foreground" Value="#15322B"/>
-  <Setter Property="Background" Value="White"/>
-  <Setter Property="BorderBrush" Value="#CEDEDA"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Ink}"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Raised}"/>
+  <Setter Property="BorderBrush" Value="{x:Static t:Palette.Edge}"/>
   <Setter Property="BorderThickness" Value="1"/>
   <Setter Property="CornerRadius" Value="6"/>
   <Setter Property="Padding" Value="10,3"/>
@@ -25,7 +25,7 @@
   <Setter Property="Cursor" Value="Hand"/>
  </Style>
  <Style Selector="Button.mast, .setup Button, .setup CheckBox, .setup ComboBox"><Setter Property="FocusAdorner" Value="{x:Null}"/></Style>
- <Style Selector=".setup Button:pointerover"><Setter Property="Background" Value="#E9F5ED"/></Style>
+ <Style Selector=".setup Button:pointerover"><Setter Property="Background" Value="{x:Static t:Palette.Hover}"/></Style>
  <Style Selector="Button.mast:disabled, .setup Button:disabled"><Setter Property="Opacity" Value=".5"/></Style>
  <Style Selector="Button.mast">
   <Setter Property="BorderThickness" Value="0"/>
@@ -33,16 +33,16 @@
   <Setter Property="MinHeight" Value="28"/>
   <Setter Property="FontSize" Value="13"/>
   <Setter Property="Background" Value="Transparent"/>
-  <Setter Property="Foreground" Value="#C9DED2"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.MastText}"/>
  </Style>
- <Style Selector="Button.mast:pointerover"><Setter Property="Background" Value="#24483F"/></Style>
+ <Style Selector="Button.mast:pointerover"><Setter Property="Background" Value="{x:Static t:Palette.MastHover}"/></Style>
  <Style Selector="Button.mast.primary">
-  <Setter Property="Background" Value="#F2FAF4"/>
-  <Setter Property="Foreground" Value="#173730"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.MastSelected}"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.MastSelectedText}"/>
  </Style>
  <Style Selector=".setup Button.primary">
-  <Setter Property="Background" Value="#006B53"/>
-  <Setter Property="BorderBrush" Value="#006B53"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.AccentFill}"/>
+  <Setter Property="BorderBrush" Value="{x:Static t:Palette.AccentFill}"/>
   <Setter Property="Foreground" Value="White"/>
  </Style>
  <Style Selector=".setup Button.primary:disabled /template/ ContentPresenter#ButtonContent">
@@ -52,15 +52,15 @@
  <Style Selector=".setup Button.queue-action:disabled /template/ ContentPresenter#ButtonContent">
   <Setter Property="Background" Value="Transparent"/>
   <Setter Property="BorderBrush" Value="Transparent"/>
-  <Setter Property="Foreground" Value="#526860"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Muted}"/>
  </Style>
- <Style Selector=".setup Button.primary:pointerover"><Setter Property="Background" Value="#00553F"/></Style>
+ <Style Selector=".setup Button.primary:pointerover"><Setter Property="Background" Value="{x:Static t:Palette.AccentFillHover}"/></Style>
  <Style Selector=".setup Button.segment, .setup Button.section, .setup Button.disclosure">
   <Setter Property="BorderThickness" Value="0"/>
   <Setter Property="Padding" Value="11,0"/>
   <Setter Property="MinHeight" Value="25"/>
   <Setter Property="Background" Value="Transparent"/>
-  <Setter Property="Foreground" Value="#526860"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Muted}"/>
  </Style>
  <Style Selector=".setup Button.section, .setup Button.disclosure">
   <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -73,12 +73,12 @@
  <Style Selector=".setup Button.disclosure">
   <Setter Property="MinHeight" Value="20"/>
   <Setter Property="Padding" Value="0"/>
-  <Setter Property="Foreground" Value="#15322B"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Ink}"/>
   <Setter Property="FontWeight" Value="Bold"/>
  </Style>
  <Style Selector=".setup Button.disclosure:pointerover, .setup Button.disclosure:pressed">
   <Setter Property="Background" Value="Transparent"/>
-  <Setter Property="Foreground" Value="#006B53"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Accent}"/>
  </Style>
  <Style Selector=".setup Button.disclosure:pointerover /template/ ContentPresenter#ButtonContent, .setup Button.disclosure:pressed /template/ ContentPresenter#ButtonContent">
   <Setter Property="Background" Value="Transparent"/>
@@ -86,28 +86,28 @@
  </Style>
  <Style Selector="Expander.projection-table:pointerover /template/ ToggleButton#PART_Header">
   <Setter Property="Background" Value="Transparent"/>
-  <Setter Property="Foreground" Value="#006B53"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Accent}"/>
  </Style>
  <Style Selector="Expander.projection-table:pointerover /template/ ToggleButton#PART_Header /template/ ContentPresenter">
   <Setter Property="Background" Value="Transparent"/>
   <Setter Property="BorderBrush" Value="Transparent"/>
-  <Setter Property="Foreground" Value="#006B53"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Accent}"/>
  </Style>
  <Style Selector=".setup Button.section:pointerover, .setup Button.segment:pointerover">
-  <Setter Property="Background" Value="#E9F5ED"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Hover}"/>
  </Style>
  <Style Selector=".setup Button.selected">
-  <Setter Property="Background" Value="White"/>
-  <Setter Property="Foreground" Value="#006B53"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Selected}"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Accent}"/>
  </Style>
- <Style Selector=".setup Button.selected /template/ Border"><Setter Property="BoxShadow" Value="0 1 3 #26173730"/></Style>
+ <Style Selector=".setup Button.selected /template/ Border"><Setter Property="BoxShadow" Value="{DynamicResource SelectedShadow}"/></Style>
  <Style Selector=".setup TextBox, .setup ComboBox">
   <Setter Property="MinHeight" Value="31"/>
   <Setter Property="Height" Value="31"/>
   <Setter Property="MinWidth" Value="0"/>
-  <Setter Property="Foreground" Value="#15322B"/>
-  <Setter Property="Background" Value="White"/>
-  <Setter Property="BorderBrush" Value="#CEDEDA"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Ink}"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Field}"/>
+  <Setter Property="BorderBrush" Value="{x:Static t:Palette.Edge}"/>
   <Setter Property="BorderThickness" Value="1"/>
   <Setter Property="CornerRadius" Value="6"/>
   <Setter Property="FontSize" Value="13"/>
@@ -125,16 +125,16 @@
   <Setter Property="CornerRadius" Value="5"/>
   <Setter Property="Margin" Value="4,0"/>
  </Style>
- <Style Selector=".setup TextBox.invalid"><Setter Property="BorderBrush" Value="#A74234"/></Style>
+ <Style Selector=".setup TextBox.invalid"><Setter Property="BorderBrush" Value="{x:Static t:Palette.Loss}"/></Style>
  <Style Selector=".setup CheckBox">
   <Setter Property="MinHeight" Value="26"/>
   <Setter Property="MinWidth" Value="15"/>
-  <Setter Property="Foreground" Value="#15322B"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.Ink}"/>
   <Setter Property="Cursor" Value="Hand"/>
   <Setter Property="Template">
    <ControlTemplate>
     <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
-     <Border Name="Mark" Background="Transparent" BorderThickness="1" BorderBrush="#777" CornerRadius="2" Width="15" Height="15" VerticalAlignment="Center">
+     <Border Name="Mark" Background="Transparent" BorderThickness="1" BorderBrush="{x:Static t:Palette.CheckLine}" CornerRadius="2" Width="15" Height="15" VerticalAlignment="Center">
       <Path Name="Tick" Stroke="White" StrokeThickness="2" Data="M2,6 L5,9 L11,2" IsVisible="False"/>
      </Border>
      <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
@@ -143,19 +143,19 @@
   </Setter>
  </Style>
  <Style Selector=".setup CheckBox:checked /template/ Border#Mark">
-  <Setter Property="Background" Value="#006B53"/><Setter Property="BorderBrush" Value="#006B53"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.AccentFill}"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.AccentFill}"/>
  </Style>
  <Style Selector=".setup CheckBox:checked /template/ Path#Tick"><Setter Property="IsVisible" Value="True"/></Style>
  <Style Selector=".setup Button:focus-visible /template/ Border, .setup CheckBox:focus-visible /template/ Border#Mark">
-  <Setter Property="BoxShadow" Value="0 0 0 2 #006B53"/>
+  <Setter Property="BoxShadow" Value="{DynamicResource FocusRing}"/>
  </Style>
  <Style Selector=".setup Button.primary:focus-visible /template/ Border">
-  <Setter Property="BoxShadow" Value="0 0 0 4 #006B53, 0 0 0 2 White"/>
+  <Setter Property="BoxShadow" Value="{DynamicResource PrimaryFocusRing}"/>
  </Style>
- <Style Selector="Button.mast:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="0 0 0 2 #A2D9BE"/></Style>
+ <Style Selector="Button.mast:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="{DynamicResource MastFocusRing}"/></Style>
  <Style Selector=".setup TextBox:focus /template/ Border#PART_BorderElement, .setup ComboBox:focus-visible /template/ Border">
-  <Setter Property="BorderBrush" Value="#006B53"/>
-  <Setter Property="BoxShadow" Value="0 0 0 1 #006B53"/>
+  <Setter Property="BorderBrush" Value="{x:Static t:Palette.Accent}"/>
+  <Setter Property="BoxShadow" Value="{DynamicResource FieldFocusRing}"/>
  </Style>
  <!-- Focus shows as the green ring only, not a fill in the Windows accent colour. -->
  <Style Selector=".setup ComboBox:focus-visible /template/ Border#HighlightBackground">

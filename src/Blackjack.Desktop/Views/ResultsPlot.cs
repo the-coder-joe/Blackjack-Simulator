@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Blackjack.Application;
+using Blackjack.Desktop.Views;
 
 namespace Blackjack.Desktop;
 
@@ -28,12 +29,9 @@ public sealed class ResultsPlot : Control
         set => SetValue(SeriesProperty, value);
     }
 
-    private static readonly IBrush Ink = Brush.Parse("#526860");
-    private static readonly IBrush Band = Brush.Parse("#DCEFE4");
-    private static readonly IBrush Green = Brush.Parse("#006B53");
-    private static readonly Pen GridPen = new(Brush.Parse("#E0EBE4"));
-    private static readonly Pen ZeroPen = new(Brush.Parse("#8DAC9C"));
-    private static readonly Pen MeanPen = new(Green, 2);
+    private static readonly Pen GridPen = new(Palette.Line);
+    private static readonly Pen ZeroPen = new(Palette.PlotZero);
+    private static readonly Pen MeanPen = new(Palette.Accent, 2);
     private readonly Dictionary<string, TextLayout> _labels = new();
 
     static ResultsPlot() => AffectsRender<ResultsPlot>(SeriesProperty);
@@ -53,7 +51,7 @@ public sealed class ResultsPlot : Control
     private TextLayout Label(string text)
     {
         if (!_labels.TryGetValue(text, out var label))
-            _labels.Add(text, label = new TextLayout(text, Typeface.Default, 11, Ink));
+            _labels.Add(text, label = new TextLayout(text, Typeface.Default, 11, Palette.Muted));
         return label;
     }
 
@@ -113,7 +111,7 @@ public sealed class ResultsPlot : Control
                 path.LineTo(new Point(X(points[i].Hours), Y(points[i].Lower)), true);
             path.EndFigure(true);
         }
-        context.DrawGeometry(Band, null, band);
+        context.DrawGeometry(Palette.PlotBand, null, band);
         context.DrawLine(ZeroPen, new Point(left, Y(0)), new Point(right, Y(0)));
         var mean = new StreamGeometry();
         using (var path = mean.Open())
@@ -124,7 +122,7 @@ public sealed class ResultsPlot : Control
             path.EndFigure(false);
         }
         context.DrawGeometry(null, MeanPen, mean);
-        context.DrawEllipse(Green, null, new Point(X(series.Hours), Y(series.Endpoint.Expected)), 3, 3);
+        context.DrawEllipse(Palette.Accent, null, new Point(X(series.Hours), Y(series.Endpoint.Expected)), 3, 3);
         foreach (var time in new[] { 0, series.Hours / 2, series.Hours })
         {
             var label = Label($"{time:0.##} h");

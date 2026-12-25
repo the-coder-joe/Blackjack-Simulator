@@ -30,7 +30,7 @@ public sealed partial class SetupView
             HorizontalAlignment = HorizontalAlignment.Left;
             BorderBrush = Line;
             BorderThickness = new(0, 0, 1, 0);
-            Background = Brushes.White;
+            Background = Palette.Panel;
             var heading = Heading("Saved players");
             heading.FontSize = 13;
             heading.Margin = new(2, 0);
@@ -79,7 +79,7 @@ public sealed partial class SetupView
                 // A border cannot be dashed, so a rectangle draws this one.
                 root.Children.Add(new Rectangle
                 {
-                    Stroke = Brush.Parse("#c3d5ca"), StrokeThickness = 1, StrokeDashArray = [4, 3], RadiusX = 9, RadiusY = 9,
+                    Stroke = Palette.Edge, StrokeThickness = 1, StrokeDashArray = [4, 3], RadiusX = 9, RadiusY = 9,
                     IsHitTestVisible = false, Margin = new(.5)
                 });
             }

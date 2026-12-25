@@ -37,6 +37,7 @@ public partial class Workbench : Window
         repo = repository ?? new(Path.Combine(root, "runs"));
         SetupGame();
         SetupResults();
+        SetupTheme();
         SetResultsVisible(true);
         // One part of the setup walkthrough on its own, for checking it without the rest.
         var strategyOnly = args.Contains("--strategy-only");
@@ -63,6 +64,20 @@ public partial class Workbench : Window
                     desktop.Shutdown(code);
             }
         };
+    }
+
+    void SetupTheme()
+    {
+        void Choose(bool dark)
+        {
+            Palette.Apply(dark);
+            ThemeDark.IsChecked = dark;
+            ThemeLight.IsChecked = !dark;
+            if (!verify) Guard(() => { Palette.Save(root); return Task.CompletedTask; });
+        }
+        (ThemeDark.IsChecked, ThemeLight.IsChecked) = (Palette.Dark, !Palette.Dark);
+        ThemeLight.Click += (_, _) => Choose(false);
+        ThemeDark.Click += (_, _) => Choose(true);
     }
 
     // A visible test window takes the user's keyboard, and their clicks break the test.

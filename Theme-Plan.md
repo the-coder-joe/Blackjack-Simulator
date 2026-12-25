@@ -1,6 +1,6 @@
 # Theme plan
 
-Dark mode first, then felt colors. Nothing here is built yet. Each stage ends in its own commit. [Game setup in dark](mockups/dark-game-setup.html) · [Results in dark](mockups/dark-results.html)
+Dark mode first, then felt colors. Part 1 is built. Part 2 is not started. Each stage ends in its own commit. [Game setup in dark](mockups/dark-game-setup.html) · [Results in dark](mockups/dark-results.html)
 
 ## What you will get
 
@@ -15,9 +15,11 @@ Changes apply immediately and are remembered. Any felt works in light or dark.
 
 ## Before starting
 
-This work is on the `color-themes` branch in its own worktree. Before stage 2, the uncommitted work on `game-setup-page` must land, including the Outlook → Results rename, and this branch must be updated to include it. Both change most of the same files.
+This work is on the `color-themes` branch in its own worktree. It sits on a commit marked TEMP, a snapshot of work that was still uncommitted on `game-setup-page`. When that work lands, move only the theme commits onto it with `git rebase --onto game-setup-page <TEMP commit> color-themes`, and rerun the walkthroughs.
 
 ## Part 1 · Dark mode
+
+Built on 2026-12-25. Every color is named once in [Palette.cs](src/Blackjack.Desktop/Views/Palette.cs) with its light and dark value. Switching changes the shared brushes in place, so the custom-drawn table, chart and graph follow without extra code. Add `--dark` to a `--verify-setup` or `--verify-results` command to check dark mode.
 
 ### Stage 1 · Agree the look
 
@@ -34,7 +36,7 @@ Make a dark version of the Game setup mockup and a Results page mockup. Settle t
 ### Stage 2 · Name the colors, with no visible change
 
 - Capture the current screens with the existing `--verify-setup` and `--verify-results` walkthroughs.
-- Add `Views/Theme.axaml` with colors named by purpose, such as page, panel, line, text, muted text, accent fill, accent text, warning and loss. Keep the felt colors in a separate group for Part 2.
+- Add one file with colors named by purpose, such as page, panel, line, text, muted text, accent fill, accent text, warning and loss. Keep the felt colors in a separate group for Part 2.
 - Point the three style files, `Workbench.axaml` and the C# views at those names. Split "white" by purpose: panel, playing card, or text on a green button.
 - Replace the fixed brushes in `SetupStyles.cs` and `ResultsView.cs` with ones that follow the theme. Selected and warning states move from code to styles where that is simpler.
 - Merge near-identical pale greens only where the difference is not noticeable.
@@ -54,7 +56,7 @@ Make a dark version of the Game setup mockup and a Results page mockup. Settle t
 
 - Add the Theme button, usable by keyboard and named for screen readers.
 - Save the choice in `preferences.json` in the app's data folder, separate from game setups. Load it before the window opens to avoid a white flash. A missing or damaged file falls back to Light without blocking startup.
-- Add a `--theme` option to the walkthroughs so each one can run in light and dark.
+- Add a `--dark` option to the walkthroughs so each one can run in light and dark.
 - Add an automatic contrast check of the named color pairs: at least 4.5:1 for normal text and 3:1 for large text and focus rings. Control borders are left out because the current light ones are already fainter than 3:1.
 
 **Done when** both walkthroughs pass in light and dark, the choice survives a restart, and you have tried it.

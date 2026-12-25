@@ -34,12 +34,7 @@ public sealed partial class SetupView
         AutomationProperties.SetName(seatTable, "Blackjack table");
         savedPlayers = new(this);
         playerPanel = new(this) { Width = PanelWidth, HorizontalAlignment = HorizontalAlignment.Right };
-        stage.Background = new RadialGradientBrush
-        {
-            Center = new(.5, .1, RelativeUnit.Relative), GradientOrigin = new(.5, .1, RelativeUnit.Relative),
-            RadiusX = new(.8, RelativeUnit.Relative), RadiusY = new(.9, RelativeUnit.Relative),
-            GradientStops = [new(Color.Parse("#163a32"), 0), new(Color.Parse("#081815"), 1)]
-        };
+        stage.Background = Palette.TableSurround;
         stage.Children.Add(seatTable);
         Grid.SetColumn(playerPanel, 1);
         stage.Children.Add(playerPanel);
@@ -442,7 +437,7 @@ public sealed partial class SetupView
     }
 
     // Short confirmations, read out by screen readers.
-    readonly TextBlock toastText = new() { FontSize = 12.5, Foreground = Brush.Parse("#f2faf4"), TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock toastText = new() { FontSize = 12.5, Foreground = Palette.ToastText, TextWrapping = TextWrapping.Wrap };
     readonly DispatcherTimer toastTimer = new() { Interval = TimeSpan.FromSeconds(3.5) };
     Border toast = null!;
 
@@ -450,7 +445,7 @@ public sealed partial class SetupView
     {
         toast = new Border
         {
-            Child = toastText, Background = Brush.Parse("#173730"), CornerRadius = new(8), Padding = new(14, 7),
+            Child = toastText, Background = Palette.Toast, CornerRadius = new(8), Padding = new(14, 7),
             Margin = new(10), MaxWidth = 340, IsVisible = false, IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom
         };

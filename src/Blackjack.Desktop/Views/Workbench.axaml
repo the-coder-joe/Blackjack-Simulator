@@ -1,22 +1,33 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="using:Blackjack.Desktop.Views"
  x:Class="Blackjack.Desktop.Views.Workbench" Title="Blackjack Simulator" Width="1210" Height="830" MinWidth="1010" MinHeight="600"
- WindowStartupLocation="CenterScreen" RequestedThemeVariant="Light" Background="#EFF3F8" Foreground="#142E48">
+ WindowStartupLocation="CenterScreen" Background="{x:Static t:Palette.Page}" Foreground="{x:Static t:Palette.Ink}">
  <Grid RowDefinitions="46,*,Auto">
-  <Grid Background="#173730" ColumnDefinitions="Auto,*,Auto">
+  <Grid Background="{x:Static t:Palette.Mast}" ColumnDefinitions="Auto,*,Auto">
    <StackPanel Orientation="Horizontal" Spacing="8" Margin="18,0,22,0" VerticalAlignment="Center">
-    <TextBlock Foreground="#A2D9BE" FontFamily="Georgia" FontSize="23" Text="♠" VerticalAlignment="Center"/>
-    <TextBlock Foreground="#F2FAF4" FontWeight="Bold" FontSize="14" Text="Blackjack Simulator" VerticalAlignment="Center"/>
+    <TextBlock Foreground="{x:Static t:Palette.MastMark}" FontFamily="Georgia" FontSize="23" Text="♠" VerticalAlignment="Center"/>
+    <TextBlock Foreground="{x:Static t:Palette.MastTitle}" FontWeight="Bold" FontSize="14" Text="Blackjack Simulator" VerticalAlignment="Center"/>
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
     <Button Classes="mast" x:Name="ShowResults" Content="Results" AutomationProperties.Name="Results"/>
     <Button Classes="mast" x:Name="ShowGameSetup" Content="Game setup" AutomationProperties.Name="Game setup"/>
    </StackPanel>
-   <Button Grid.Column="2" Classes="mast" Margin="0,0,6,0" x:Name="OpenResult" Content="Open result file" AutomationProperties.Name="Open result file"/>
+   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="0,0,6,0">
+    <Button Classes="mast" x:Name="OpenResult" Content="Open result file" AutomationProperties.Name="Open result file"/>
+    <Button Classes="mast" x:Name="ThemeButton" Content="Theme" AutomationProperties.Name="Theme">
+     <Button.Flyout>
+      <MenuFlyout Placement="BottomEdgeAlignedRight">
+       <MenuItem x:Name="ThemeLight" Header="Light" ToggleType="Radio" GroupName="Appearance"/>
+       <MenuItem x:Name="ThemeDark" Header="Dark" ToggleType="Radio" GroupName="Appearance"/>
+      </MenuFlyout>
+     </Button.Flyout>
+    </Button>
+   </StackPanel>
+   <Border Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom" Background="{x:Static t:Palette.MastLine}"/>
   </Grid>
-  <Border Grid.Row="1" x:Name="GameSetupHost" IsVisible="False" Background="White"/>
+  <Border Grid.Row="1" x:Name="GameSetupHost" IsVisible="False" Background="{x:Static t:Palette.Panel}"/>
   <ContentControl Grid.Row="1" x:Name="ResultsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
   <Panel Grid.Row="2" IsVisible="{Binding #ResultsHost.IsVisible}">
-   <Border IsVisible="{Binding #Notice.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Background="#E1E9F3" Padding="18,8">
+   <Border IsVisible="{Binding #Notice.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Background="{x:Static t:Palette.Notice}" Padding="18,8">
     <TextBlock x:Name="Notice" TextWrapping="Wrap" Text="Open a saved result to begin."/>
    </Border>
   </Panel>

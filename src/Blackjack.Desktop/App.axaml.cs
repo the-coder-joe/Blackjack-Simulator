@@ -18,11 +18,14 @@ public partial class App : Avalonia.Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var args = Environment.GetCommandLineArgs();
+            var folder = Path.Combine(Environment.GetFolderPath(
+                Environment.SpecialFolder.LocalApplicationData), "BlackjackSimulator");
+            if (args.Any(arg => arg.StartsWith("--verify-", StringComparison.Ordinal))) Palette.Apply(args.Contains("--dark"));
+            else Palette.Load(folder);
             if (args.Contains("--prototype"))
                 desktop.MainWindow = new MainWindow();
             else if (!args.Skip(1).Any(arg => arg.StartsWith("--verify-", StringComparison.Ordinal)) &&
-                !DataFolderLock.TryAcquire(Path.Combine(Environment.GetFolderPath(
-                    Environment.SpecialFolder.LocalApplicationData), "BlackjackSimulator"), out dataFolderLock))
+                !DataFolderLock.TryAcquire(folder, out dataFolderLock))
                 desktop.MainWindow = AlreadyOpenWindow();
             else
             {

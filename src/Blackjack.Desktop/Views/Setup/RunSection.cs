@@ -20,7 +20,7 @@ public sealed partial class SetupView
     readonly List<Button> starts = [];
     readonly ProgressBar progress = new()
     {
-        Maximum = 100, Height = 8, MinHeight = 8, CornerRadius = new(4), Foreground = Brush.Parse("#006b53"), Background = Line
+        Maximum = 100, Height = 8, MinHeight = 8, CornerRadius = new(4), Foreground = Palette.Accent, Background = Line
     };
     readonly TextBlock editing = Small();
     readonly TextBlock blocked = Small();

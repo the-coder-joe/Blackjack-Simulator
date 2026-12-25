@@ -42,12 +42,12 @@ public sealed partial class SetupView : UserControl
         Classes.Add("setup");
         UseLayoutRounding = false;
         FontFamily = new FontFamily("Segoe UI");
-        Foreground = Brush.Parse("#15322b");
+        Foreground = Palette.Ink;
         var grid = new Grid { ColumnDefinitions = new("118,*"), RowDefinitions = new("Auto,Auto,*,52") };
         var menu = new StackPanel { Spacing = 3, Margin = new Thickness(8, 12) };
         var sidebar = new Border
         {
-            Child = menu, Background = Brush.Parse("#f4f8f5"), BorderBrush = Line, BorderThickness = new Thickness(0,0,1,0)
+            Child = menu, Background = Palette.Side, BorderBrush = Line, BorderThickness = new Thickness(0,0,1,0)
         };
         Grid.SetRowSpan(sidebar, 3);
         Add(grid, sidebar);
@@ -62,7 +62,7 @@ public sealed partial class SetupView : UserControl
         Add(players, new TextBlock { Text = "Players", VerticalAlignment = VerticalAlignment.Center });
         badge.FontSize = 11;
         badge.TextAlignment = TextAlignment.Center;
-        Add(players, new Border { Child = badge, Height = 18, CornerRadius = new(9), Background = Brush.Parse("#e4ece7") }, 1);
+        Add(players, new Border { Child = badge, Height = 18, CornerRadius = new(9), Background = Palette.Badge }, 1);
         navigation[SetupSection.Players].Content = players;
 
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(16,0) };
@@ -99,7 +99,7 @@ public sealed partial class SetupView : UserControl
         problemPopup.Child = new Border
         {
             Child = new ScrollViewer { Content = problems, MaxHeight = 362 }, Width = 460,
-            Background = Brushes.White, BorderBrush = Brush.Parse("#bcd9c8"), BorderThickness = new(1),
+            Background = Palette.Popup, BorderBrush = Palette.PopupLine, BorderThickness = new(1),
             CornerRadius = new(10), Padding = new(8), BoxShadow = BoxShadows.Parse("0 8 26 #33173730")
         };
         grid.Children.Add(problemPopup);
@@ -147,7 +147,7 @@ public sealed partial class SetupView : UserControl
         Add(bar, run, 3);
         return new Border
         {
-            Child = bar, Padding = new Thickness(18,0,14,0), BorderBrush = Brush.Parse("#d6e3da"),
+            Child = bar, Padding = new Thickness(18,0,14,0), BorderBrush = Palette.Line,
             BorderThickness = new Thickness(0,1,0,0)
         };
     }
@@ -226,9 +226,9 @@ public sealed partial class SetupView : UserControl
         problemButton.Content = text;
         AutomationProperties.SetName(problemButton, text);
         var error = model.Problems.Any(p => p.Issue.Severity == SetupSeverity.Error);
-        problemButton.Background = Brush.Parse(error ? "#fbeae7" : count > 0 ? "#fdf3da" : "#fff");
-        problemButton.BorderBrush = Brush.Parse(error ? "#e9c1ba" : count > 0 ? "#ead49a" : "#cededa");
-        problemButton.Foreground = Brush.Parse(error ? "#7d2b20" : count > 0 ? "#7a5200" : "#15322b");
+        problemButton.Background = error ? Palette.ErrorFill : count > 0 ? Palette.WarningFill : Palette.Raised;
+        problemButton.BorderBrush = error ? Palette.ErrorLine : count > 0 ? Palette.WarningLine : Palette.Edge;
+        problemButton.Foreground = error ? Palette.Error : count > 0 ? Palette.Warning : Palette.Ink;
         problems.Children.Clear();
         problems.Children.Add(Heading(text));
         foreach (var problem in model.Problems)

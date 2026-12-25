@@ -13,7 +13,7 @@ namespace Blackjack.Desktop.Views;
 
 internal partial class ResultsView : UserControl
 {
-    static readonly IBrush Ink = Brush.Parse("#15322B"), Muted = Brush.Parse("#526860"), Jade = Brush.Parse("#006B53"), Line = Brush.Parse("#DCE7E0"), Pale = Brush.Parse("#F4F8F5"), Loss = Brush.Parse("#A74234");
+    static readonly IBrush Ink = Palette.Ink, Muted = Palette.Muted, Accent = Palette.Accent, Line = Palette.Line, Loss = Palette.Loss;
     readonly TextBlock identity = Text("Open a saved result", 16, true), source = Text("", 12), statusText = Text("", 12);
     readonly TextBlock win = Text("—", 40, true), sd = Text("—", 13, true), ruin = Text("—", 13, true), edge = Text("—", 13, true), score = Text("—", 13, true);
     readonly TextBlock winMargin = Text("", 12), low = Text("—", 14, true), expected = Text("—", 14, true), high = Text("—", 14, true), rampNote = Text("", 12), rampTitle = Text("Bet at each true count", 15, true);
@@ -48,19 +48,19 @@ internal partial class ResultsView : UserControl
 
     public ResultsView()
     {
-        Background = Brush.Parse("#EEF3EF");
+        Background = Palette.Page;
         var root = new StackPanel { Spacing = 12, Margin = new Thickness(18, 14) };
         var heading = new StackPanel { Spacing = 3, Children = { identity, source } };
         root.Children.Add(heading);
         var welcomeContent = new StackPanel { Spacing = 12 };
         welcomeContent.Children.Add(Text("Results", 26, true));
         welcomeContent.Children.Add(Text("See how much a game is expected to win, how risky it is, and how your bets change that.", 14));
-        var openResult = new Button { Content = "Open result file", Background = Jade, Foreground = Brushes.White, Padding = new Thickness(15, 8) };
+        var openResult = new Button { Content = "Open result file", Background = Palette.AccentFill, Foreground = Brushes.White, Padding = new Thickness(15, 8) };
         var gameSetup = new Button { Content = "Set up game", Padding = new Thickness(15, 8) };
         openResult.Click += (_, _) => OpenResultRequested?.Invoke();
         gameSetup.Click += (_, _) => GameSetupRequested?.Invoke();
         welcomeContent.Children.Add(new WrapPanel { Orientation = Orientation.Horizontal, Children = { openResult, new Border { Width = 8 }, gameSetup } });
-        welcome = new Border { Child = welcomeContent, Background = Brush.Parse("#ECF7EE"), BorderBrush = Brush.Parse("#B7D5C2"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(22), MaxWidth = 680, HorizontalAlignment = HorizontalAlignment.Left };
+        welcome = new Border { Child = welcomeContent, Background = Palette.Hero, BorderBrush = Palette.HeroLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(22), MaxWidth = 680, HorizontalAlignment = HorizontalAlignment.Left };
         root.Children.Add(welcome);
         root.Children.Add(statusText);
         var grid = overview = new Grid { ColumnDefinitions = new ColumnDefinitions("270, *"), ColumnSpacing = 12 };
@@ -79,7 +79,7 @@ internal partial class ResultsView : UserControl
         var paceRow = Setting("Hands per hour", PaceEditor);
         ToolTip.SetTip(paceRow, "Your playing speed. A split still counts as one hand.");
         hero.Children.Add(paceRow);
-        grid.Children.Add(Card(hero, "#ECF7EE"));
+        grid.Children.Add(Card(hero, Palette.Hero));
         var projection = new StackPanel { Spacing = 5 };
         var projectionHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         projectionHeader.Children.Add(new StackPanel { Children = { Text("Profit over time", 15, true), Text("Estimated cumulative profit", 12) } });
@@ -94,13 +94,13 @@ internal partial class ResultsView : UserControl
         Grid.SetColumn(choices, 1); projectionHeader.Children.Add(choices);
         projection.Children.Add(projectionHeader); projection.Children.Add(plot);
         var legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        legend.Children.Add(Legend("#006B53", "Expected profit", 2));
-        legend.Children.Add(Legend("#DCEFE4", "90% of outcomes land here", 8));
+        legend.Children.Add(Legend(Accent, "Expected profit", 2));
+        legend.Children.Add(Legend(Palette.PlotBand, "90% of outcomes land here", 8));
         projection.Children.Add(legend);
         var endpoints = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*") };
         AddEndpoint(endpoints, 0, "Bad luck (5th percentile)", low); AddEndpoint(endpoints, 1, "Expected", expected); AddEndpoint(endpoints, 2, "Good luck (95th percentile)", high);
         projection.Children.Add(endpoints); projection.Children.Add(table);
-        var projectionCard = Card(projection, "#FFFFFF"); Grid.SetColumn(projectionCard, 1); grid.Children.Add(projectionCard);
+        var projectionCard = Card(projection, Palette.Panel); Grid.SetColumn(projectionCard, 1); grid.Children.Add(projectionCard);
         root.Children.Add(grid);
         var ramp = new StackPanel { Spacing = 6 };
         var rampHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -110,10 +110,10 @@ internal partial class ResultsView : UserControl
         for (int count = -20; count <= 20; count++)
         {
             int c = count;
-            var tower = new Border { Width = 25, Height = 1, Background = Brush.Parse("#80B99D"), VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(3, 3, 0, 0) };
-            var track = new Border { Height = 32, Background = Brush.Parse("#F1F6F2"), Child = tower, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var tower = new Border { Width = 25, Height = 1, Background = Palette.BetBar, VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(3, 3, 0, 0) };
+            var track = new Border { Height = 32, Background = Palette.Track, Child = tower, HorizontalAlignment = HorizontalAlignment.Stretch };
             var editor = Editor($"Bet at count {CountLabel(c)} in dollars", 66);
-            if (c == 3) { tower.Background = Jade; editor.Background = Brush.Parse("#EEF8F1"); editor.BorderBrush = Brush.Parse("#6CA78B"); }
+            if (c == 3) { tower.Background = Accent; editor.Background = Palette.MainBetField; editor.BorderBrush = Palette.MainBetLine; }
             var contribution = Text("—", 11); contribution.HorizontalAlignment = HorizontalAlignment.Center;
             var label = Text(CountLabel(c), 12, true); label.HorizontalAlignment = HorizontalAlignment.Center;
             var rung = new StackPanel { Width = 66, Spacing = 3, Children = { track, label, editor, contribution } };
@@ -121,7 +121,7 @@ internal partial class ResultsView : UserControl
             Wire(editor, s => WagerDraftChanged?.Invoke(c, s), () => WagerCommitted?.Invoke(c), () => WagerReverted?.Invoke(c));
         }
         rampScroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = rungs };
-        ramp.Children.Add(rampScroll); rampCard = Card(ramp, "#FFFFFF"); root.Children.Add(rampCard);
+        ramp.Children.Add(rampScroll); rampCard = Card(ramp, Palette.Panel); root.Children.Add(rampCard);
         Content = new ScrollViewer { Content = root, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         SizeChanged += (_, _) => { plot.Height = Bounds.Height < 650 ? 90 : 157; };
         UndoButton.Click += (_, _) => UndoRequested?.Invoke();
@@ -151,7 +151,7 @@ internal partial class ResultsView : UserControl
             identity.IsVisible = display != null;
             statusText.Text = (display != null && !ready ? "Showing previous accepted figures. " : "") + status;
             statusText.IsVisible = !string.IsNullOrWhiteSpace(statusText.Text);
-            statusText.Foreground = ready ? Jade : Muted;
+            statusText.Foreground = ready ? Accent : Muted;
             var header = display?.Header;
             var player = header?.Players.FirstOrDefault(p => p.PlayerId == display!.PlayerId);
             identity.Text = header == null ? "Results" : $"{header.Config.Decks} decks · {(header.Config.HitSoft17 ? "H17" : "S17")} · {(header.Config.DoubleAfterSplit ? "DAS" : "No DAS")} · Cut {header.Config.Cut} · Player {player!.Coverage.Player + 1}";
@@ -171,7 +171,7 @@ internal partial class ResultsView : UserControl
             plot.Series = table.Series = display?.Projection;
             var end = display?.Projection?.Endpoint;
             low.Text = Money(end?.Lower, 0); expected.Text = Money(end?.Expected, 0); high.Text = Money(end?.Upper, 0);
-            foreach (var (hours, button) in horizons) { button.IsEnabled = display != null; button.Background = display?.Horizon == hours ? Jade : Brushes.White; button.Foreground = display?.Horizon == hours ? Brushes.White : Ink; }
+            foreach (var (hours, button) in horizons) { button.IsEnabled = display != null; button.Background = display?.Horizon == hours ? Palette.AccentFill : Palette.Raised; button.Foreground = display?.Horizon == hours ? Brushes.White : Ink; }
             accepted[BankrollEditor] = display?.Bankroll.ToString("0.##", CultureInfo.CurrentCulture) ?? "";
             accepted[PaceEditor] = display?.Price.HandsPerHour.ToString("0.##", CultureInfo.CurrentCulture) ?? "";
             SetText(BankrollEditor, getDraft(ResultsViewModel.BankrollKey) ?? accepted[BankrollEditor]);
@@ -196,7 +196,7 @@ internal partial class ResultsView : UserControl
                 SetText(editor, getDraft(count) ?? accepted[editor]);
                 editor.IsEnabled = canEdit && display != null && display.RampIssue == null && cell?.Locked == false;
                 bars[count].Height = max > 0 && cell != null ? Math.Max(1, (double)(cell.Wager / max) * 32) : 1;
-                contributions[count].Text = SignedMoney(cell?.Contribution); contributions[count].Foreground = cell?.Contribution < 0 ? Loss : Jade;
+                contributions[count].Text = SignedMoney(cell?.Contribution); contributions[count].Foreground = cell?.Contribution < 0 ? Loss : Accent;
             }
             if (display != null && !initialPositioned)
             {
@@ -229,9 +229,9 @@ internal partial class ResultsView : UserControl
     static string Number(double? n) => n is double v && double.IsFinite(v) ? v.ToString("N2") : "—";
     static TextBlock Text(string value, double size, bool bold = false) => new() { Text = value, FontSize = size, Foreground = bold ? Ink : Muted, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap };
     static TextBox Editor(string name, double width) { var box = new TextBox { Width = width, MinHeight = 28, Padding = new Thickness(5, 2), HorizontalContentAlignment = HorizontalAlignment.Center }; AutomationProperties.SetName(box, name); return box; }
-    static Border Card(Control content, string background) => new() { Child = content, Background = Brush.Parse(background), BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12) };
+    static Border Card(Control content, IBrush background) => new() { Child = content, Background = background, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12) };
     static Control Metric(string name, TextBlock value) { var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 1) }; row.Children.Add(Text(name, 12)); Grid.SetColumn(value, 1); row.Children.Add(value); return row; }
     static Control Setting(string name, TextBox box) { var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") }; row.Children.Add(Text(name, 12)); Grid.SetColumn(box, 1); row.Children.Add(box); return row; }
-    static Control Legend(string color, string label, double height) => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { new Border { Width = 14, Height = height, Background = Brush.Parse(color), VerticalAlignment = VerticalAlignment.Center }, Text(label, 11) } };
+    static Control Legend(IBrush color, string label, double height) => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { new Border { Width = 14, Height = height, Background = color, VerticalAlignment = VerticalAlignment.Center }, Text(label, 11) } };
     static void AddEndpoint(Grid grid, int column, string name, TextBlock value) { var stack = new StackPanel { Children = { Text(name, 11), value } }; Grid.SetColumn(stack, column); grid.Children.Add(stack); }
 }

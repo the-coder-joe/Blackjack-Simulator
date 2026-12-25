@@ -140,7 +140,7 @@ public sealed partial class SetupView
             ("Original bet, plus busted split bets", Liability.OriginalAndBustedSplitBases), ("Busted bets, plus one more bet", Liability.BustedPlusOne)
         }, () => model.Setup.Game.Liability, v => Game(g => g with { Liability = v }), SetupField.Liability));
         var warning = Small("Basic strategy here assumes the dealer checks for blackjack first, so some plays may be wrong for this rule.");
-        warning.Foreground = Brush.Parse("#7a5200");
+        warning.Foreground = Palette.Warning;
         dealing.Children.Add(warning);
         refresh.Add(() =>
         {
