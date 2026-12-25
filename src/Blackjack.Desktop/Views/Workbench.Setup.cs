@@ -9,13 +9,14 @@ namespace Blackjack.Desktop.Views;
 public partial class Workbench
 {
     SetupViewModel setup = null!;
+    SetupView setupView = null!;
     bool closeReady;
     bool closePending;
 
     void SetupGame()
     {
         setup = new(repo, root);
-        var view = new SetupView(setup);
+        var view = setupView = new SetupView(setup);
         GameSetupHost.Child = view;
         view.OpenResultRequested += (id, player) => Guard(async () =>
         {
@@ -32,15 +33,23 @@ public partial class Workbench
             {
                 // Let Avalonia finish the cancelled close before a synchronous save can re-enter Close.
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-                if (setup.Run.Phase == SetupRunPhase.Running)
-                {
-                    var choice = await AskCloseRun();
-                    if (choice == 0) return;
-                    if (choice == 1) setup.StopAndSave(); else setup.CancelAndDiscard();
-                }
+                // Both questions come before either answer takes effect, so "stay" loses nothing.
+                var leaveEditor = await setupView.AskLeaveEditorAsync();
+                if (leaveEditor == null) return;
+                var choice = 0;
+                if (setup.Run.Phase == SetupRunPhase.Running && (choice = await AskCloseRun()) == 0) return;
+                var library = setup.Library;
+                leaveEditor();
+                if (choice == 1) setup.StopAndSave(); else if (choice == 2) setup.CancelAndDiscard();
                 IsEnabled = false;
                 await setup.RunFinished;
                 await setup.SaveNowAsync();
+                // A chart saved on the way out must reach the disk, or the window stays to say why not.
+                if (library != setup.Library && setup.StorageProblem != null)
+                {
+                    IsEnabled = true;
+                    return;
+                }
                 await setup.DisposeAsync();
                 closeReady = true;
                 Close();
@@ -54,6 +63,8 @@ public partial class Workbench
             finally { closePending = false; }
         };
     }
+
+    Task<bool> LeaveEditor() => setupView.LeaveEditorAsync();
 
     async Task<int> AskCloseRun()
     {

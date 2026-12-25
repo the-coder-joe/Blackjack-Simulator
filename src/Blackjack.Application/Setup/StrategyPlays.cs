@@ -13,6 +13,78 @@ public static class StrategyPlays
     public static bool ValidDeviation(StrategySquare square, PlayAction action) =>
         StrategyChart.Contains(square) && Enum.IsDefined(action) && (action != PlayAction.Split || square.Hand == HandKind.Pair);
 
+    /// <summary>The first plays a square of this hand can be set to. Null plays a pair as its total.</summary>
+    public static ImmutableList<PlayAction?> Choices(HandKind hand) => hand == HandKind.Pair
+        ? [PlayAction.Hit, PlayAction.Stand, PlayAction.Double, PlayAction.Surrender, PlayAction.Split, null]
+        : [PlayAction.Hit, PlayAction.Stand, PlayAction.Double, PlayAction.Surrender];
+
+    /// <summary>What can follow the plays chosen so far when the table does not allow the last one.
+    /// Empty when nothing needs to follow.</summary>
+    public static ImmutableList<PlayAction?> Backups(HandKind hand, params PlayAction?[] chosen)
+    {
+        var pair = hand == HandKind.Pair;
+        var last = chosen[^1];
+        var needed = chosen.Length == 1
+            ? last is PlayAction.Double or PlayAction.Split or PlayAction.Surrender
+            : last == PlayAction.Double || (pair && last == PlayAction.Split);
+        if (!needed) return [];
+        var result = ImmutableList.CreateBuilder<PlayAction?>();
+        if (pair) result.Add(null);
+        result.Add(PlayAction.Hit);
+        result.Add(PlayAction.Stand);
+        if (chosen.Length == 1 && last != PlayAction.Double) result.Add(PlayAction.Double);
+        if (chosen.Length == 1 && pair && last == PlayAction.Surrender) result.Add(PlayAction.Split);
+        return result.ToImmutable();
+    }
+
+    /// <summary>A square's plays after picking one as the first (level 0), second or third choice.</summary>
+    public static ImmutableList<PlayAction> Choose(StrategySquare square, IReadOnlyList<PlayAction> current, int level,
+        PlayAction? pick)
+    {
+        var picks = new PlayAction?[3];
+        for (var index = 0; index < Math.Min(picks.Length, current.Count); index++) picks[index] = current[index];
+        var pair = square.Hand == HandKind.Pair;
+        if (level > 0)
+        {
+            picks[level] = pick;
+            Array.Clear(picks, level + 1, picks.Length - level - 1);
+        }
+        else if (picks[0] != pick)
+        {
+            PlayAction? backup = pick == PlayAction.Surrender ? (pair ? PlayAction.Split : PlayAction.Hit) :
+                pick == PlayAction.Double ? PlayAction.Hit : null;
+            // A surrender or double keeps the old play as its backup.
+            var old = current.FirstOrDefault(action => action is not (PlayAction.Double or PlayAction.Surrender));
+            if (backup != null && old is PlayAction.Hit or PlayAction.Stand) backup = old;
+            picks = [pick, backup, null];
+        }
+        var result = Sequence(picks);
+        return pair || result is [.., PlayAction.Hit or PlayAction.Stand] ? result : result.Add(PlayAction.Hit);
+    }
+
+    /// <summary>The plays painting these choices writes on a square, or null when the square cannot use them.</summary>
+    public static ImmutableList<PlayAction>? Painted(HandKind hand, PlayAction? first, PlayAction? second, PlayAction? third)
+    {
+        if (Backups(hand, first).IsEmpty) second = null;
+        if (second == null || Backups(hand, first, second).IsEmpty) third = null;
+        var result = Sequence(first, second, third);
+        if (hand == HandKind.Pair) return result;
+        return result is [.., PlayAction.Hit or PlayAction.Stand] && !result.Contains(PlayAction.Split) ? result : null;
+    }
+
+    // Nothing after a hit or stand is ever reached.
+    private static ImmutableList<PlayAction> Sequence(params PlayAction?[] picks)
+    {
+        var result = ImmutableList.CreateBuilder<PlayAction>();
+        foreach (var pick in picks)
+        {
+            if (pick is not { } action || result.Contains(action)) break;
+            result.Add(action);
+            if (action is PlayAction.Hit or PlayAction.Stand) break;
+        }
+        return result.ToImmutable();
+    }
+
     internal static bool Overlap(IEnumerable<Deviation> deviations)
     {
         var high = deviations.Where(item => !item.AtMost).OrderByDescending(item => item.Threshold).ToArray();

@@ -16,7 +16,7 @@ public partial class Workbench
     {
         OutlookHost.Content = outlookView;
         ShowOutlook.Classes.Set("primary", true);
-        ShowOutlook.Click += (_, _) => SetOutlookVisible(true);
+        ShowOutlook.Click += (_, _) => Guard(async () => { if (await LeaveEditor()) SetOutlookVisible(true); });
         ShowGameSetup.Click += (_, _) =>
         {
             SetOutlookVisible(false);
@@ -25,7 +25,7 @@ public partial class Workbench
         };
         outlookView.GameSetupRequested += () => ShowGameSetup.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         outlookView.OpenResultRequested += () => OpenResult.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        OpenResult.Click += (_, _) => Guard(OpenOutlookResult);
+        OpenResult.Click += (_, _) => Guard(async () => { if (await LeaveEditor()) await OpenOutlookResult(); });
         outlookView.WagerDraftChanged += (count, text) => StageOutlookDraft(count + 20, text);
         outlookView.WagerCommitted += _ => CommitOutlookDrafts();
         outlookView.WagerReverted += count => RevertOutlookDraft(count + 20);

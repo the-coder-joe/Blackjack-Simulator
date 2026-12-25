@@ -1,0 +1,262 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:setup="using:Blackjack.Desktop.Views.Setup">
+ <!-- Editor header and dialogs stay light. -->
+ <Style Selector="Border.editor-head">
+  <Setter Property="Padding" Value="14,8"/>
+  <Setter Property="BorderBrush" Value="#DCE7E0"/>
+  <Setter Property="BorderThickness" Value="0,0,0,1"/>
+ </Style>
+ <Style Selector=".editor-head TextBlock.small">
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="Foreground" Value="#526860"/>
+ </Style>
+ <Style Selector=".setup Button.quiet">
+  <Setter Property="BorderBrush" Value="Transparent"/>
+  <Setter Property="Background" Value="Transparent"/>
+ </Style>
+ <Style Selector=".setup Button.quiet:pointerover"><Setter Property="Background" Value="#E9F5ED"/></Style>
+ <Style Selector=".setup Button.danger"><Setter Property="Foreground" Value="#A74234"/></Style>
+ <Style Selector=".setup Button.primary:disabled"><Setter Property="Opacity" Value=".5"/></Style>
+ <Style Selector="Border.users">
+  <Setter Property="BorderBrush" Value="#DCE7E0"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="CornerRadius" Value="8"/>
+  <Setter Property="Padding" Value="10,6"/>
+ </Style>
+
+ <!-- Felt -->
+ <Style Selector="Border.felt">
+  <Setter Property="TextElement.Foreground" Value="#F2F7F4"/>
+  <Setter Property="Background">
+   <RadialGradientBrush Center="40%,0%" GradientOrigin="40%,0%" RadiusX="80%" RadiusY="90%">
+    <GradientStop Offset="0" Color="#17604D"/>
+    <GradientStop Offset="0.55" Color="#0A3328"/>
+    <GradientStop Offset="1" Color="#071F19"/>
+   </RadialGradientBrush>
+  </Setter>
+ </Style>
+ <Style Selector="Border.felt-side">
+  <Setter Property="Background" Value="#CC06211A"/>
+  <Setter Property="BorderBrush" Value="#55DCC68C"/>
+  <Setter Property="BorderThickness" Value="1,0,0,0"/>
+ </Style>
+ <Style Selector="Border.brushing">
+  <Setter Property="BorderBrush" Value="#E2C46F"/>
+  <Setter Property="BorderThickness" Value="3"/>
+ </Style>
+ <Style Selector=".felt RadioButton, .felt CheckBox"><Setter Property="FocusAdorner" Value="{x:Null}"/></Style>
+ <Style Selector=".felt Button">
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="BorderBrush" Value="#55FFFFFF"/>
+  <Setter Property="Foreground" Value="#EEF7F2"/>
+ </Style>
+ <Style Selector=".felt Button:pointerover"><Setter Property="Background" Value="#1CFFFFFF"/></Style>
+ <Style Selector=".felt Button:disabled"><Setter Property="Opacity" Value=".45"/></Style>
+ <Style Selector=".felt Button:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="0 0 0 2 #F3DFA9"/></Style>
+
+ <!-- Segmented choices -->
+ <Style Selector="Border.segments">
+  <Setter Property="Background" Value="#38000000"/>
+  <Setter Property="BorderBrush" Value="#26FFFFFF"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="CornerRadius" Value="8"/>
+  <Setter Property="Padding" Value="2"/>
+ </Style>
+ <Style Selector=".felt RadioButton.segment">
+  <Setter Property="Template">
+   <ControlTemplate>
+    <Border Name="Face" Background="{TemplateBinding Background}" CornerRadius="6" Padding="11,3">
+     <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+   </ControlTemplate>
+  </Setter>
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="Foreground" Value="#CFE2DA"/>
+  <Setter Property="FontFamily" Value="Segoe UI"/>
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="MinHeight" Value="25"/>
+  <Setter Property="MinWidth" Value="0"/>
+  <Setter Property="Cursor" Value="Hand"/>
+ </Style>
+ <Style Selector=".felt RadioButton.segment:pointerover"><Setter Property="Background" Value="#1CFFFFFF"/></Style>
+ <Style Selector=".felt RadioButton.segment:checked">
+  <Setter Property="Background" Value="#F0D999"/>
+  <Setter Property="Foreground" Value="#2A2208"/>
+ </Style>
+ <Style Selector=".felt RadioButton:focus-visible /template/ Border#Face"><Setter Property="BoxShadow" Value="0 0 0 2 #F3DFA9"/></Style>
+
+ <!-- Play pills -->
+ <Style Selector=".felt RadioButton.pill">
+  <Setter Property="Template">
+   <ControlTemplate>
+    <Border Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+            BorderThickness="1" CornerRadius="9" Padding="11,4">
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <TextBlock Name="Tick" Text="✓ " IsVisible="False"/>
+      <ContentPresenter Content="{TemplateBinding Content}"/>
+     </StackPanel>
+    </Border>
+   </ControlTemplate>
+  </Setter>
+  <Setter Property="Background" Value="#14FFFFFF"/>
+  <Setter Property="Foreground" Value="#EEF7F2"/>
+  <Setter Property="BorderBrush" Value="#30FFFFFF"/>
+  <Setter Property="FontFamily" Value="Segoe UI"/>
+  <Setter Property="FontSize" Value="12.5"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="MinHeight" Value="0"/>
+  <Setter Property="MinWidth" Value="0"/>
+  <Setter Property="Cursor" Value="Hand"/>
+ </Style>
+ <Style Selector=".felt RadioButton.pill:pointerover"><Setter Property="BorderBrush" Value="White"/></Style>
+ <Style Selector=".felt RadioButton.pill:checked /template/ TextBlock#Tick"><Setter Property="IsVisible" Value="True"/></Style>
+ <Style Selector=".felt RadioButton.pill:checked /template/ Border#Face">
+  <Setter Property="BoxShadow" Value="0 0 0 2 #0B3A2F, 0 0 0 4 #F3DFA9"/>
+ </Style>
+
+ <!-- Paint switch -->
+ <Style Selector=".felt CheckBox.switch">
+  <Setter Property="Template">
+   <ControlTemplate>
+    <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
+     <Border Name="Track" Width="30" Height="17" CornerRadius="9" Background="#5D7D72" VerticalAlignment="Center">
+      <Border Name="Knob" Width="13" Height="13" CornerRadius="7" Background="White" Margin="2,0" HorizontalAlignment="Left"/>
+     </Border>
+     <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+    </StackPanel>
+   </ControlTemplate>
+  </Setter>
+  <Setter Property="Foreground" Value="#F2F7F4"/>
+  <Setter Property="FontFamily" Value="Segoe UI"/>
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+  <Setter Property="MinHeight" Value="31"/>
+  <Setter Property="Padding" Value="6,0"/>
+  <Setter Property="Cursor" Value="Hand"/>
+ </Style>
+ <Style Selector=".felt CheckBox.switch:checked /template/ Border#Track"><Setter Property="Background" Value="#E2C46F"/></Style>
+ <Style Selector=".felt CheckBox.switch:checked /template/ Border#Knob">
+  <Setter Property="Background" Value="#241C04"/>
+  <Setter Property="HorizontalAlignment" Value="Right"/>
+ </Style>
+ <Style Selector=".felt CheckBox.switch:focus-visible /template/ Border#Track">
+  <Setter Property="BoxShadow" Value="0 0 0 2 #F3DFA9"/>
+ </Style>
+
+ <!-- Action colours, used by squares, pills and the legend -->
+ <Style Selector=".felt :is(TemplatedControl).a-H">
+  <Setter Property="Background" Value="#8A4833"/><Setter Property="Foreground" Value="#FFE9DF"/>
+ </Style>
+ <Style Selector=".felt :is(TemplatedControl).a-S">
+  <Setter Property="Background" Value="#24594A"/><Setter Property="Foreground" Value="#E0F1EA"/>
+ </Style>
+ <Style Selector=".felt :is(TemplatedControl).a-D">
+  <Setter Property="Background" Value="#D0A845"/><Setter Property="Foreground" Value="#231A02"/>
+ </Style>
+ <Style Selector=".felt :is(TemplatedControl).a-P">
+  <Setter Property="Background" Value="#12735A"/><Setter Property="Foreground" Value="#F4FFFB"/>
+ </Style>
+ <Style Selector=".felt :is(TemplatedControl).a-R">
+  <Setter Property="Background" Value="#66529F"/><Setter Property="Foreground" Value="#F4EFFF"/>
+ </Style>
+ <Style Selector=".felt :is(TemplatedControl).a-T">
+  <Setter Property="Background" Value="#173F34"/><Setter Property="Foreground" Value="#C3DAD1"/>
+ </Style>
+
+ <!-- Grid headings and legend -->
+ <Style Selector="TextBlock.axis">
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+  <Setter Property="Foreground" Value="#CFE2DA"/>
+  <Setter Property="TextAlignment" Value="Center"/>
+ </Style>
+ <Style Selector="TextBlock.row"><Setter Property="TextAlignment" Value="Right"/></Style>
+ <Style Selector="TextBlock.corner">
+  <Setter Property="FontSize" Value="10.5"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="TextAlignment" Value="Right"/>
+ </Style>
+ <Style Selector="TextBlock.legend">
+  <Setter Property="FontSize" Value="11.5"/>
+  <Setter Property="Foreground" Value="#CFE2DA"/>
+  <Setter Property="VerticalAlignment" Value="Center"/>
+ </Style>
+ <Style Selector="ContentControl.swatch">
+  <Setter Property="Template">
+   <ControlTemplate>
+    <Border Background="{TemplateBinding Background}" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="4">
+     <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+   </ControlTemplate>
+  </Setter>
+  <Setter Property="MinWidth" Value="17"/>
+  <Setter Property="Height" Value="15"/>
+  <Setter Property="FontSize" Value="10.5"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+ </Style>
+ <Style Selector="Border.mark">
+  <Setter Property="Width" Value="9"/>
+  <Setter Property="Height" Value="9"/>
+  <Setter Property="CornerRadius" Value="5"/>
+  <Setter Property="Background" Value="White"/>
+  <Setter Property="VerticalAlignment" Value="Center"/>
+ </Style>
+
+ <!-- Side panel -->
+ <Style Selector=".felt-side TextBlock.heading">
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="Foreground" Value="#C0D8CE"/>
+  <Setter Property="TextWrapping" Value="Wrap"/>
+ </Style>
+ <Style Selector=".felt-side TextBlock.big">
+  <Setter Property="FontSize" Value="20"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="Foreground" Value="#F6EAC4"/>
+  <Setter Property="TextWrapping" Value="Wrap"/>
+ </Style>
+ <Style Selector=".felt-side TextBlock.dim">
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="Foreground" Value="#C0D8CE"/>
+  <Setter Property="TextWrapping" Value="Wrap"/>
+  <Setter Property="VerticalAlignment" Value="Center"/>
+ </Style>
+ <Style Selector=".felt-side TextBlock.label">
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="Foreground" Value="#C0D8CE"/>
+ </Style>
+ <Style Selector="Border.painting">
+  <Setter Property="Background" Value="#F0D999"/>
+  <Setter Property="TextElement.Foreground" Value="#2A2208"/>
+  <Setter Property="CornerRadius" Value="8"/>
+  <Setter Property="Padding" Value="10,6"/>
+ </Style>
+ <Style Selector=".felt Border.warn">
+  <Setter Property="Background" Value="#FDF3DA"/>
+  <Setter Property="BorderBrush" Value="#EAD49A"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="TextElement.Foreground" Value="#7A5200"/>
+  <Setter Property="TextElement.FontSize" Value="12"/>
+  <Setter Property="CornerRadius" Value="7"/>
+  <Setter Property="Padding" Value="9,6"/>
+ </Style>
+ <Style Selector=".felt Border.playing">
+  <Setter Property="Width" Value="40"/>
+  <Setter Property="Height" Value="55"/>
+  <Setter Property="CornerRadius" Value="6"/>
+  <Setter Property="Padding" Value="6"/>
+  <Setter Property="Background" Value="White"/>
+  <Setter Property="BoxShadow" Value="0 6 14 -5 #99000000"/>
+  <Setter Property="TextElement.Foreground" Value="#18302A"/>
+  <Setter Property="TextElement.FontFamily" Value="Georgia"/>
+  <Setter Property="TextElement.FontSize" Value="18"/>
+  <Setter Property="TextElement.FontWeight" Value="Bold"/>
+ </Style>
+ <Style Selector=".felt Border.playing.red"><Setter Property="TextElement.Foreground" Value="#A52F22"/></Style>
+ <Style Selector=".felt Border.playing.second">
+  <Setter Property="Margin" Value="-13,1,0,0"/>
+  <Setter Property="RenderTransform" Value="rotate(6deg)"/>
+ </Style>
+</Styles>
