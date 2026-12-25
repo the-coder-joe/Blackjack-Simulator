@@ -1,7 +1,9 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Blackjack.Application;
@@ -17,7 +19,8 @@ internal static class ResultsMoney
             : "—";
 }
 
-/// <summary>Draws an already calculated series. Layout and resizing only redraw it.</summary>
+/// <summary>Draws an already calculated series. Layout, resizing and reading off a point only redraw it.
+/// Hover the graph, or focus it and use the arrow keys, to read a point's values.</summary>
 public sealed class ResultsPlot : Control
 {
     public static readonly StyledProperty<ProjectionSeries?> SeriesProperty =
@@ -32,21 +35,106 @@ public sealed class ResultsPlot : Control
     private static readonly Pen GridPen = new(Palette.Line);
     private static readonly Pen ZeroPen = new(Palette.PlotZero);
     private static readonly Pen MeanPen = new(Palette.Accent, 2);
+    private static readonly Pen GuidePen = new(Palette.Muted);
+    private static readonly Pen DotPen = new(Palette.Popup, 1.5);
+    private static readonly Pen BoxPen = new(Palette.PopupLine);
+    private static readonly Pen FocusPen = new(Palette.Focus, 2);
     private readonly Dictionary<string, TextLayout> _labels = new();
+    // The box for the selected point: its hours, then a name and a value for each line. Replaced, never accumulated.
+    private TextLayout[] _box = [];
+    private int? _selected;
+    private double _left, _right;
 
-    static ResultsPlot() => AffectsRender<ResultsPlot>(SeriesProperty);
+    static ResultsPlot() => AffectsRender<ResultsPlot>(SeriesProperty, IsFocusedProperty);
+
+    public ResultsPlot()
+    {
+        Focusable = true;
+        FocusAdorner = null;
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    // A plain control is left out of the accessibility tree.
+    private sealed class Peer(Control owner) : ControlAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Image;
+    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == IsFocusedProperty && !IsFocused) Select(null);
         if (change.Property != SeriesProperty) return;
         foreach (var label in _labels.Values) label.Dispose();
         _labels.Clear();
-        var endpoint = Series?.Endpoint;
-        AutomationProperties.SetName(this, endpoint is { } p
-            ? $"Profit over {p.Hours:0.##} hours. Expected {ResultsMoney.Format(p.Expected, 0)}. 90 percent of outcomes land between {ResultsMoney.Format(p.Lower, 0)} and {ResultsMoney.Format(p.Upper, 0)}."
-            : "Profit projection unavailable");
+        Select(Series is { Points.Count: > 1 } series && _selected is { } index ? Math.Min(index, series.Points.Count - 1) : null);
     }
+
+    private void Select(int? index)
+    {
+        _selected = index;
+        foreach (var text in _box) text.Dispose();
+        _box = [];
+        string name;
+        if (Series is { } series && index is { } i)
+        {
+            var p = series.Points[i];
+            var hours = $"{p.Hours:0.###}";
+            hours += hours == "1" ? " hour" : " hours";
+            (string Name, string Value)[] lines =
+            [
+                ("Good luck (95th percentile)", ResultsMoney.Format(p.Upper, 0)),
+                ("Expected", ResultsMoney.Format(p.Expected, 0)),
+                ("Bad luck (5th percentile)", ResultsMoney.Format(p.Lower, 0))
+            ];
+            _box = [Text(hours, Palette.Ink, FontWeight.SemiBold),
+                ..lines.SelectMany(line => new[] { Text(line.Name, Palette.Muted), Text(line.Value, Palette.Ink, FontWeight.SemiBold) })];
+            name = $"{hours}. {string.Join(" ", lines.Select(line => $"{line.Name} {line.Value}."))}";
+        }
+        else name = Series?.Endpoint is { } p
+            ? $"Profit over {p.Hours:0.##} hours. Expected {ResultsMoney.Format(p.Expected, 0)}. 90 percent of outcomes land between {ResultsMoney.Format(p.Lower, 0)} and {ResultsMoney.Format(p.Upper, 0)}."
+            : "Profit projection unavailable";
+        var previous = AutomationProperties.GetName(this);
+        AutomationProperties.SetName(this, name);
+        ControlAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, previous, name);
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (Series is not { Points.Count: > 1 } series || _right <= _left) return;
+        var share = Math.Clamp((e.GetPosition(this).X - _left) / (_right - _left), 0, 1);
+        var index = (int)Math.Round(share * (series.Points.Count - 1));
+        if (index != _selected) Select(index);
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (_selected != null) Select(null);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e.KeyModifiers != KeyModifiers.None || Series is not { Points.Count: > 1 } series) return;
+        var last = series.Points.Count - 1;
+        switch (e.Key)
+        {
+            case Key.Left: Select(_selected is { } before ? Math.Max(0, before - 1) : last); break;
+            case Key.Right: Select(_selected is { } after ? Math.Min(last, after + 1) : 0); break;
+            case Key.Home: Select(0); break;
+            case Key.End: Select(last); break;
+            case Key.Escape when _selected != null: Select(null); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    private static TextLayout Text(string text, IBrush brush, FontWeight weight = FontWeight.Normal) =>
+        new(text, new Typeface(FontFamily.Default, weight: weight), 11, brush);
 
     private TextLayout Label(string text)
     {
@@ -74,6 +162,10 @@ public sealed class ResultsPlot : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
+        // Without a fill, only the drawn lines and text would notice the pointer.
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+        if (Classes.Contains(":focus-visible")) context.DrawRectangle(null, FocusPen, new Rect(Bounds.Size).Deflate(1), 4, 4);
+        _left = _right = 0;
         if (Series is not { Points.Count: > 1 } series || Bounds.Width < 140 || Bounds.Height < 75) return;
         var points = series.Points;
         var low = Math.Min(0, points.Min(p => p.Lower));
@@ -89,6 +181,7 @@ public sealed class ResultsPlot : Control
         var left = Math.Max(Label(MoneyTick(first * step)).Width, Label(MoneyTick(last * step)).Width) + 9;
         var right = Bounds.Width - 10;
         if (right <= left + 25) return;
+        (_left, _right) = (left, right);
         double X(double hours) => left + (right - left) * (series.Hours == 0 ? 0 : hours / series.Hours);
         double Y(double value) => bottom - (bottom - top) * ((value / step - first) / (last - first));
 
@@ -129,61 +222,38 @@ public sealed class ResultsPlot : Control
             var x = X(time) - (time == 0 ? 0 : time == series.Hours ? label.Width : label.Width / 2);
             label.Draw(context, new Point(x, bottom + 5));
         }
-    }
-}
-
-/// <summary>Keyboard-accessible equivalent of the plotted points, built when opened.</summary>
-public sealed class ResultsProjectionTable : Expander
-{
-    protected override Type StyleKeyOverride => typeof(Expander);
-
-    public static readonly StyledProperty<ProjectionSeries?> SeriesProperty =
-        AvaloniaProperty.Register<ResultsProjectionTable, ProjectionSeries?>(nameof(Series));
-
-    public ProjectionSeries? Series
-    {
-        get => GetValue(SeriesProperty);
-        set => SetValue(SeriesProperty, value);
+        if (_selected is not { } selected) return;
+        var point = points[selected];
+        var guide = X(point.Hours);
+        context.DrawLine(GuidePen, new Point(guide, top), new Point(guide, bottom));
+        foreach (var value in new[] { point.Upper, point.Expected, point.Lower })
+            context.DrawEllipse(Palette.Accent, DotPen, new Point(guide, Y(value)), 4, 4);
+        DrawBox(context, guide);
     }
 
-    public ResultsProjectionTable()
+    // Beside the guide line, on whichever side has room, and always within the control.
+    private void DrawBox(DrawingContext context, double guide)
     {
-        Classes.Add("projection-table");
-        Header = "Show as table";
-        HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
-    }
-
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-    {
-        base.OnPropertyChanged(change);
-        if (change.Property == SeriesProperty || change.Property == IsExpandedProperty)
-            RefreshTable();
-    }
-
-    private void RefreshTable()
-    {
-        if (!IsExpanded || Series == null)
+        const double padX = 8, padY = 5, gap = 12, offset = 10;
+        double names = 0, values = 0, height = _box[0].Height + 2 * padY;
+        for (var i = 1; i < _box.Length; i += 2)
         {
-            Content = null;
-            return;
+            names = Math.Max(names, _box[i].Width);
+            values = Math.Max(values, _box[i + 1].Width);
+            height += _box[i].Height;
         }
-        var rows = new StackPanel { Spacing = 2 };
-        AddRow(rows, ["Hours", "5th percentile", "Expected", "95th percentile"], true);
-        foreach (var p in Series.Points)
-            AddRow(rows, [$"{p.Hours:0.##}", ResultsMoney.Format(p.Lower), ResultsMoney.Format(p.Expected), ResultsMoney.Format(p.Upper)], false);
-        Content = new ScrollViewer { MaxHeight = 260, Content = rows, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
-    }
-
-    private static void AddRow(StackPanel rows, string[] values, bool header)
-    {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*") };
-        for (var i = 0; i < values.Length; i++)
+        var width = Math.Max(_box[0].Width, names + gap + values) + 2 * padX;
+        var x = guide + offset + width <= Bounds.Width ? guide + offset : guide - offset - width;
+        x = Math.Clamp(x, 0, Math.Max(0, Bounds.Width - width));
+        var y = Math.Clamp((Bounds.Height - height) / 2, 0, 10);
+        context.DrawRectangle(Palette.Popup, BoxPen, new Rect(x, y, width, height), 6, 6);
+        _box[0].Draw(context, new Point(x + padX, y + padY));
+        y += padY + _box[0].Height;
+        for (var i = 1; i < _box.Length; i += 2)
         {
-            var cell = new TextBlock { Text = values[i], Margin = new Thickness(4, 2),
-                FontWeight = header ? FontWeight.SemiBold : FontWeight.Normal };
-            Grid.SetColumn(cell, i);
-            row.Children.Add(cell);
+            _box[i].Draw(context, new Point(x + padX, y));
+            _box[i + 1].Draw(context, new Point(x + width - padX - _box[i + 1].Width, y));
+            y += _box[i].Height;
         }
-        rows.Children.Add(row);
     }
 }

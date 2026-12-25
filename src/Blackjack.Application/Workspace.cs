@@ -81,6 +81,8 @@ public sealed record WorkspaceSnapshot
     /// <summary>Local analysis settings for published runs, separate from their simulation archives.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ImmutableDictionary<Guid, TableBetLimits>? RunBetLimits { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableDictionary<Guid, ImmutableList<string>>? RunPlayerNames { get; init; }
 
     internal static SimulationConfig FreezeConfig(SimulationConfig config) => config with
     {

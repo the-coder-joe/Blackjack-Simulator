@@ -323,7 +323,7 @@ public static class SetupStateChecks
         var second = first with { Id = Guid.NewGuid(), Name = "Focal" };
         vm.Update(setup => setup with
         {
-            Players = [first, second], Seats = [new(1, first.Id), new(2, second.Id)],
+            Players = [second, first], Seats = [new(1, first.Id), new(2, second.Id)],
             FocalPlayerId = second.Id, Game = setup.Game with { FixedRounds = 3 },
             Target = new(SimulationTargetKind.Shoes, 2)
         });
@@ -337,7 +337,11 @@ public static class SetupStateChecks
         vm.StartRun();
         Check(ReferenceEquals(finish, vm.RunFinished), "A second start does nothing.");
         vm.SetText(SetupInput.Seed, "100");
-        vm.Update(setup => setup with { FocalPlayerId = first.Id, Game = setup.Game with { HitSoft17 = true } });
+        vm.Update(setup => setup with
+        {
+            Players = [second with { Name = "Renamed" }, first], FocalPlayerId = first.Id,
+            Game = setup.Game with { HitSoft17 = true }
+        });
         await finish;
         Check(vm.Run is { Phase: SetupRunPhase.Saved, RunId: not null, PlayerIndex: 1 } && vm.CanRun,
             $"RunFinished observes the applied saved state. {vm.Run.Error}");
@@ -348,10 +352,36 @@ public static class SetupStateChecks
             "Editing the setup and seed during the run preserves the published inputs.");
         await vm.MatchLookup;
         Check(vm.Match == null, "The saved run refreshes the current setup rather than the frozen setup.");
+        var originalId = vm.Run.RunId!.Value;
+        await vm.SaveNowAsync();
+        await using (var reopened = new SetupViewModel(repo, folder))
+            Check(reopened.ResultPlayerNames(originalId)?.SequenceEqual([first.Name, second.Name]) == true,
+                "A run without table limits saves its original names in seat order and restores them on reopen.");
         vm.Update(_ => frozen);
         await vm.MatchLookup;
         Check(vm.Match?.PlayerIndex == 1 && vm.Match.RunId == vm.Run.RunId, "Matching returns the configured focal position.");
         await CheckStaleMatch(Path.Combine(folder, "stale"), repo, frozen);
+
+        var renamed = second with { Name = "Renamed" };
+        vm.Update(setup => setup with { Players = [renamed, first] });
+        await vm.MatchLookup;
+        vm.RepeatMatch();
+        await vm.RunFinished;
+        Check(vm.Run.RunId is Guid repeatId && repeatId != originalId &&
+            vm.ResultPlayerNames(repeatId)?.SequenceEqual([first.Name, renamed.Name]) == true,
+            "Repeating a match captures the current names for the new run.");
+
+        Check(await vm.AddToQueueAsync("Names in seat order"), "The scenario is queued.");
+        vm.Update(_ => frozen);
+        await vm.SaveNowAsync();
+        await using var queued = new SetupViewModel(repo, folder);
+        Check(queued.Queue.Single().PlayerNames?.SequenceEqual([first.Name, renamed.Name]) == true,
+            "Queued names survive reopening the workspace.");
+        queued.StartQueue();
+        await queued.RunFinished;
+        Check(queued.Run.RunId is Guid queuedId && queued.Queue.IsEmpty &&
+            queued.ResultPlayerNames(queuedId)?.SequenceEqual([first.Name, renamed.Name]) == true,
+            "A queued run uses the names from when it was queued.");
     }
 
     private static async Task CheckStaleMatch(string folder, RunRepository repo, GameSetup setup)
@@ -368,7 +398,7 @@ public static class SetupStateChecks
         });
         var stale = vm.MatchLookup;
         await Until(() => started.Count == 1, "The first catalog request starts.");
-        vm.Update(value => value with { FocalPlayerId = value.Players[0].Id });
+        vm.Update(value => value with { FocalPlayerId = value.Seats[0].PlayerId });
         await Until(() => started.Count == 2, "The second catalog request starts.");
         Check(started.TryDequeue(out var old) && started.TryPeek(out _), "Both catalog requests are pending.");
         started.TryDequeue(out var current);

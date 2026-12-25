@@ -126,6 +126,8 @@
   <Setter Property="Margin" Value="4,0"/>
  </Style>
  <Style Selector=".setup TextBox.invalid"><Setter Property="BorderBrush" Value="{x:Static t:Palette.Loss}"/></Style>
+ <!-- On the inner border, so it also shows while the field has focus. -->
+ <Style Selector="TextBox.rejected /template/ Border#PART_BorderElement"><Setter Property="BorderBrush" Value="{x:Static t:Palette.Loss}"/></Style>
  <Style Selector=".setup CheckBox">
   <Setter Property="MinHeight" Value="26"/>
   <Setter Property="MinWidth" Value="15"/>

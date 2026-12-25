@@ -16,9 +16,8 @@ internal partial class ResultsView : UserControl
     static readonly IBrush Ink = Palette.Ink, Muted = Palette.Muted, Accent = Palette.Accent, Line = Palette.Line, Loss = Palette.Loss;
     readonly TextBlock identity = Text("Open a saved result", 16, true), source = Text("", 12), statusText = Text("", 12);
     readonly TextBlock win = Text("—", 40, true), sd = Text("—", 13, true), ruin = Text("—", 13, true), edge = Text("—", 13, true), score = Text("—", 13, true);
-    readonly TextBlock winMargin = Text("", 12), low = Text("—", 14, true), expected = Text("—", 14, true), high = Text("—", 14, true), rampNote = Text("", 12), rampTitle = Text("Bet at each true count", 15, true);
+    readonly TextBlock winMargin = Text("", 12), note = Text("", 12), low = Text("—", 14, true), expected = Text("—", 14, true), high = Text("—", 14, true), rampNote = Text("", 12), rampTitle = Text("Bet at each true count", 15, true);
     readonly ResultsPlot plot = new() { Height = 157, MinWidth = 150 };
-    readonly ResultsProjectionTable table = new();
     readonly Grid overview;
     readonly Border welcome;
     readonly Border rampCard;
@@ -27,8 +26,7 @@ internal partial class ResultsView : UserControl
     readonly Dictionary<int, Border> bars = [];
     readonly Dictionary<int, TextBlock> contributions = [];
     readonly Dictionary<int, Button> horizons = [];
-    readonly Dictionary<TextBox, string> accepted = [];
-    bool refreshing, initialPositioned;
+    bool refreshing, initialPositioned, restoring;
 
     const string MarginHelp = "± is the 95% margin of error from simulating a limited number of hands. More hands make it smaller. " +
         "It doesn't show how much your own results will vary. The profit chart shows that.";
@@ -50,6 +48,10 @@ internal partial class ResultsView : UserControl
     {
         Background = Palette.Page;
         var root = new StackPanel { Spacing = 12, Margin = new Thickness(18, 14) };
+        // One line each, so a message never moves the cards below.
+        identity.TextWrapping = winMargin.TextWrapping = source.TextWrapping = note.TextWrapping = TextWrapping.NoWrap;
+        identity.TextTrimming = source.TextTrimming = note.TextTrimming = TextTrimming.CharacterEllipsis;
+        AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
         var heading = new StackPanel { Spacing = 3, Children = { identity, source } };
         var headingRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
         headingRow.Children.Add(heading); Grid.SetColumn(playerChoice, 1); headingRow.Children.Add(playerChoice);
@@ -101,12 +103,14 @@ internal partial class ResultsView : UserControl
         projection.Children.Add(legend);
         var endpoints = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*") };
         AddEndpoint(endpoints, 0, "Bad luck (5th percentile)", low); AddEndpoint(endpoints, 1, "Expected", expected); AddEndpoint(endpoints, 2, "Good luck (95th percentile)", high);
-        projection.Children.Add(endpoints); projection.Children.Add(table);
+        projection.Children.Add(endpoints);
         var projectionCard = Card(projection, Palette.Panel); Grid.SetColumn(projectionCard, 1); grid.Children.Add(projectionCard);
         root.Children.Add(grid);
         var ramp = new StackPanel { Spacing = 6 };
-        var rampHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        rampHeader.Children.Add(new StackPanel { Children = { rampTitle, rampNote } });
+        var rampHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        var rampTop = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 16, Children = { rampTitle, note } };
+        note.HorizontalAlignment = HorizontalAlignment.Right; note.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(note, 1);
+        rampHeader.Children.Add(new StackPanel { Children = { rampTop, rampNote } });
         Grid.SetColumn(UndoButton, 1); rampHeader.Children.Add(UndoButton); ramp.Children.Add(rampHeader);
         var rungs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 0, 0, 14) };
         for (int count = -20; count <= 20; count++)
@@ -116,7 +120,7 @@ internal partial class ResultsView : UserControl
             var track = new Border { Height = 32, Background = Palette.Track, Child = tower, HorizontalAlignment = HorizontalAlignment.Stretch };
             var editor = Editor($"Bet at count {CountLabel(c)} in dollars", 66);
             if (c == 3) { tower.Background = Accent; editor.Background = Palette.MainBetField; editor.BorderBrush = Palette.MainBetLine; }
-            var contribution = Text("—", 11); contribution.HorizontalAlignment = HorizontalAlignment.Center;
+            var contribution = Text("—", 11); contribution.HorizontalAlignment = HorizontalAlignment.Center; contribution.TextWrapping = TextWrapping.NoWrap;
             var label = Text(CountLabel(c), 12, true); label.HorizontalAlignment = HorizontalAlignment.Center;
             var rung = new StackPanel { Width = 66, Spacing = 3, Children = { track, label, editor, contribution } };
             editors[c] = editor; bars[c] = tower; contributions[c] = contribution; rungs.Children.Add(rung);
@@ -126,7 +130,9 @@ internal partial class ResultsView : UserControl
         ramp.Children.Add(rampScroll); rampCard = Card(ramp, Palette.Panel); root.Children.Add(rampCard);
         BuildDetails(root);
         Content = new ScrollViewer { Content = root, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        SizeChanged += (_, _) => { plot.Height = Bounds.Height < 650 ? 90 : 157; };
+        // The tint should hug the number, not fill its column.
+        foreach (var figure in new[] { winMargin, low, expected, high }.Concat(figures.Values)) figure.HorizontalAlignment = HorizontalAlignment.Left;
+        fade.Tick += (_, _) => FadeChanged();
         UndoButton.Click += (_, _) => UndoRequested?.Invoke();
         Wire(BankrollEditor, s => BankrollDraftChanged?.Invoke(s), () => BankrollCommitted?.Invoke(), () => BankrollReverted?.Invoke());
         Wire(PaceEditor, s => PaceDraftChanged?.Invoke(s), () => PaceCommitted?.Invoke(), () => PaceReverted?.Invoke());
@@ -138,28 +144,31 @@ internal partial class ResultsView : UserControl
         box.LostFocus += (_, _) => { if (!refreshing) commit(); };
         box.KeyDown += (_, e) => {
             if (e.Key == Key.Enter) { commit(); e.Handled = true; }
-            else if (e.Key == Key.Escape) { revert(); if (accepted.TryGetValue(box, out var value)) { refreshing = true; try { SetText(box, value); } finally { refreshing = false; } } e.Handled = true; }
+            else if (e.Key == Key.Escape) { restoring = true; try { revert(); } finally { restoring = false; } e.Handled = true; }
         };
         box.GotFocus += (_, _) => box.BringIntoView();
     }
 
-    public void Update(ResultsDisplay? display, string status, bool ready, bool canUndo, bool exampleBets, bool canEdit, Func<int, string?> getDraft)
+    public void Update(ResultsDisplay? display, string status, bool ready, bool canUndo, bool exampleBets, bool canEdit, Func<int, string?> getDraft,
+        Func<int, string?> getError, string? latestError, ResultsDisplay? before)
     {
         refreshing = true;
+        var earlier = Figures().Select(figure => figure.Text).ToArray();
         try
         {
             UndoButton.IsEnabled = canUndo;
             overview.IsVisible = rampCard.IsVisible = display != null;
             welcome.IsVisible = display == null;
             identity.IsVisible = display != null;
-            statusText.Text = (display != null && !ready ? "Showing previous accepted figures. " : "") + status;
-            statusText.IsVisible = !string.IsNullOrWhiteSpace(statusText.Text);
-            statusText.Foreground = ready ? Accent : Muted;
+            statusText.Text = status;
+            statusText.IsVisible = display == null && !string.IsNullOrWhiteSpace(status);
             var header = display?.Header;
             var player = header?.Players.FirstOrDefault(p => p.PlayerId == display!.PlayerId);
-            identity.Text = header == null ? "Results" : $"{header.Config.Decks} decks · {(header.Config.HitSoft17 ? "H17" : "S17")} · {(header.Config.DoubleAfterSplit ? "DAS" : "No DAS")} · Cut {header.Config.Cut} · Player {player!.Coverage.Player + 1}";
+            identity.Text = header == null ? "Results" : $"{header.Config.Decks} decks · {(header.Config.HitSoft17 ? "H17" : "S17")} · {(header.Config.DoubleAfterSplit ? "DAS" : "No DAS")} · Cut {header.Config.Cut} · {display!.PlayerName(player!.Coverage.Player)}";
             source.IsVisible = display != null;
             source.Text = display == null ? "" : $"{display.Price.Hands:N0} hands · {CountDescription(player!.Coverage)} · {(display.Additional.Count == 0 ? "Result" : $"{display.Additional.Count + 1} results combined, first")} {header!.RunId.ToString()[..8]}";
+            if (display != null && !string.IsNullOrWhiteSpace(status)) source.Text = status;
+            ToolTip.SetTip(source, source.Text);
             win.Text = Money(display?.Price.Hourly); win.Foreground = display?.Price.Hourly < 0 ? Loss : Ink; sd.Text = Money(display?.Price.HourlySd);
             ruin.Text = RuinPercent(display?.Calculators.Ruin); edge.Text = Percent(display?.Price.Edge);
             // The score squares the win rate, which would make a losing game look good.
@@ -174,19 +183,22 @@ internal partial class ResultsView : UserControl
             if (margins.Edge is { } edgeMargin) edge.Text += " " + ResultsMargins.Percent(edgeMargin);
             ToolTip.SetTip(score, display != null && !winning ? "Game score only applies when the expected win is above $0." : display != null && margins.Score == null ? "No margin of error is shown because this result is too small to rule out a win rate of zero, or has no error data." : null);
             if (winning && margins.Score is { } scoreMargin) score.Text += " " + ResultsMargins.Number(scoreMargin);
-            plot.Series = table.Series = display?.Projection;
+            plot.Series = display?.Projection;
             var end = display?.Projection?.Endpoint;
             low.Text = Money(end?.Lower, 0); expected.Text = Money(end?.Expected, 0); high.Text = Money(end?.Upper, 0);
             foreach (var (hours, button) in horizons) { button.IsEnabled = display != null; button.Background = display?.Horizon == hours ? Palette.AccentFill : Palette.Raised; button.Foreground = display?.Horizon == hours ? Brushes.White : Ink; }
-            accepted[BankrollEditor] = display?.Bankroll.ToString("0.##", CultureInfo.CurrentCulture) ?? "";
-            accepted[PaceEditor] = display?.Price.HandsPerHour.ToString("0.##", CultureInfo.CurrentCulture) ?? "";
-            SetText(BankrollEditor, getDraft(ResultsViewModel.BankrollKey) ?? accepted[BankrollEditor]);
-            SetText(PaceEditor, getDraft(ResultsViewModel.PaceKey) ?? accepted[PaceEditor]);
+            SetText(BankrollEditor, getDraft(ResultsViewModel.BankrollKey) ?? display?.Bankroll.ToString("0.##", CultureInfo.CurrentCulture) ?? "");
+            SetText(PaceEditor, getDraft(ResultsViewModel.PaceKey) ?? display?.Price.HandsPerHour.ToString("0.##", CultureInfo.CurrentCulture) ?? "");
+            SetError(BankrollEditor, getError(ResultsViewModel.BankrollKey));
+            SetError(PaceEditor, getError(ResultsViewModel.PaceKey));
             BankrollEditor.IsEnabled = PaceEditor.IsEnabled = canEdit && display != null;
             rampTitle.Text = player?.Coverage.Signal == CountKey.Running ? "Bet at each running count" : "Bet at each true count";
             rampNote.Text = display?.RampIssue is { } issue ? $"{issue} The figures use example bets." :
-                "Top: your bet. Bottom: what this count adds to or takes from your hourly win." +
-                (exampleBets ? " Starting bets are examples. Enter your own." : "");
+                "Top: your bet. Bottom: what this count adds to or takes from your hourly win.";
+            note.Text = latestError ?? EffectNote(before, display) ??
+                (exampleBets && display is { RampIssue: null } ? "Starting bets are examples. Enter your own." : "");
+            note.Foreground = latestError != null ? Loss : before != null ? Ink : Muted;
+            ToolTip.SetTip(note, note.Text.Length == 0 ? null : note.Text);
             rampNote.Text += (display?.BetLimits.TableMinimum, display?.BetLimits.TableMaximum) switch
             {
                 (decimal min, decimal maximum) => $" Table limits ${min:#,0.##}–${maximum:#,0.##} per spot.",
@@ -199,8 +211,8 @@ internal partial class ResultsView : UserControl
             foreach (var (count, editor) in editors)
             {
                 var cell = display?.Cells[count + 20];
-                accepted[editor] = cell?.Wager.ToString("0.##", CultureInfo.CurrentCulture) ?? "";
-                SetText(editor, getDraft(count) ?? accepted[editor]);
+                SetText(editor, getDraft(count) ?? cell?.Wager.ToString("0.##", CultureInfo.CurrentCulture) ?? "");
+                SetError(editor, getError(count));
                 editor.IsEnabled = canEdit && display != null && display.RampIssue == null && cell?.Locked == false;
                 bars[count].Height = max > 0 && cell != null ? Math.Max(1, (double)(cell.Wager / max) * 32) : 1;
                 contributions[count].Text = SignedMoney(cell?.Contribution); contributions[count].Foreground = cell?.Contribution < 0 ? Loss : Palette.Gain;
@@ -210,11 +222,43 @@ internal partial class ResultsView : UserControl
                 initialPositioned = true;
                 Dispatcher.UIThread.Post(() => rampScroll.Offset = new Vector(18 * 71, 0), DispatcherPriority.Loaded);
             }
+            // Only an edit is worth pointing out, not another result, player or time range.
+            if (display == null || shown == null || display.PlayerId != shown.PlayerId ||
+                display.Header.RunId != shown.Header.RunId || display.Horizon != shown.Horizon) ShowChanged([]);
+            else if (!ReferenceEquals(display, shown))
+            {
+                var now = Figures().ToArray();
+                var changed = now.Length != earlier.Length ? [] : now.Where((figure, i) => figure.Text != earlier[i]).ToArray();
+                if (changed.Length > 0) ShowChanged(changed);
+            }
+            shown = display;
         }
         finally { refreshing = false; }
     }
 
-    static void SetText(TextBox box, string value) { if (box.Text != value) box.Text = value; }
+    static string? EffectNote(ResultsDisplay? before, ResultsDisplay? now)
+    {
+        if (before == null || now == null) return null;
+        string win = Money(before.Price.Hourly), newWin = Money(now.Price.Hourly);
+        if (win != newWin) return $"Hourly win {win} → {newWin}";
+        string ruin = RuinPercent(before.Calculators.Ruin), newRuin = RuinPercent(now.Calculators.Ruin);
+        return ruin != newRuin ? $"Risk of ruin {ruin} → {newRuin}" : null;
+    }
+
+    static void SetError(TextBox box, string? message)
+    {
+        box.Classes.Set("rejected", message != null);
+        ToolTip.SetTip(box, message);
+        AutomationProperties.SetHelpText(box, message ?? "");
+    }
+
+    // Leaves equal numbers alone while they are typed, so a pause after "75." does not lose the point.
+    void SetText(TextBox box, string value)
+    {
+        if (box.Text == value || !restoring && box.IsFocused && double.TryParse(box.Text, out var typed) &&
+            double.TryParse(value, out var current) && typed == current) return;
+        box.Text = value;
+    }
     static string CountLabel(int c) => c == -20 ? "≤−20" : c == 20 ? "≥+20" : c > 0 ? $"+{c}" : c.ToString().Replace('-', '−');
     static string Money(double? n, int digits = 2) => ResultsMoney.Format(n, digits);
     static string SignedMoney(double? n) => ResultsMoney.Format(n, 2, true);

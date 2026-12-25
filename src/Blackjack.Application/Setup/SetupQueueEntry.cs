@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
 namespace Blackjack.Application;
@@ -8,5 +9,6 @@ public sealed record SetupQueueEntry(Guid Id, string Name, SimulationConfig Conf
 {
     public SimulationConfig Config { get; } = WorkspaceSnapshot.FreezeConfig(Config);
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public TableBetLimits BetLimits { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableList<string>? PlayerNames { get; init; }
     public string? LastError { get; init; }
 }

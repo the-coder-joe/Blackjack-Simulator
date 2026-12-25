@@ -13,7 +13,11 @@ public sealed record SetupIssue(SetupSeverity Severity, SetupSection Section, st
     StrategySquare? Square = null, Guid? ItemId = null, SetupField? Field = null);
 
 /// <summary>Config is null while any issue is an error.</summary>
-public sealed record SetupResolution(SimulationConfig? Config, ImmutableList<SetupIssue> Issues);
+public sealed record SetupResolution(SimulationConfig? Config, ImmutableList<SetupIssue> Issues)
+{
+    /// <summary>Names in the same order as the resolved config's players.</summary>
+    public ImmutableList<string> PlayerNames { get; init; } = [];
+}
 
 /// <summary>
 /// Combines a setup with its saved items into frozen simulator inputs. Equal play always produces equal text,
@@ -36,6 +40,7 @@ public static class SetupResolver
         var order = setup.Seats.Where(seat => seat.Slot == 1).OrderBy(seat => seat.Position)
             .Select(seat => seat.PlayerId).Distinct().ToList();
         var players = new List<PlayerConfig>();
+        var names = ImmutableList.CreateBuilder<string>();
         var coverage = new List<Coverage>();
         var opens = false;
         foreach (var id in order)
@@ -61,6 +66,7 @@ public static class SetupResolver
                 count == null ? null : CountText(count), StrategyText(player, settings, strategy, count, builtIn, game, Add),
                 count?.StartingCounts.GetValueOrDefault(game.Decks) ?? 0,
                 settings.UseDeviations ? count?.InsuranceAt : null));
+            names.Add(player.Name);
             if (player.Record is { } flags)
                 coverage.Add(new(players.Count - 1, flags,
                     count == null ? CountKey.None : count.Mode == CountMode.RunningCount ? CountKey.Running : CountKey.Rounded,
@@ -80,7 +86,7 @@ public static class SetupResolver
             Seats = setup.Seats.OrderBy(seat => seat.Position)
                 .Select(seat => new Seat(order.IndexOf(seat.PlayerId), seat.Slot)).ToArray(),
             Coverage = coverage.OrderByDescending(item => item.Player == focal).ToArray()
-        }, issues.ToImmutable());
+        }, issues.ToImmutable()) { PlayerNames = names.ToImmutable() };
     }
 
     private delegate void Report(SetupSeverity severity, SetupSection section, string message, Guid? player = null,

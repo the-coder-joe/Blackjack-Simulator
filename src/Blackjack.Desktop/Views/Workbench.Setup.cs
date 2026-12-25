@@ -19,10 +19,10 @@ public partial class Workbench
         setup = new(repo, root);
         var view = setupView = new SetupView(setup);
         GameSetupHost.Child = view;
-        view.OpenResultRequested += (id, player, limits) => Guard(async () =>
+        view.OpenResultRequested += (id, player, limits, names) => Guard(async () =>
         {
             SetResultsVisible(true);
-            await SelectResultsRun(id, player, limits);
+            await SelectResultsRun(id, player, limits, names);
         });
         Closing += async (_, e) =>
         {

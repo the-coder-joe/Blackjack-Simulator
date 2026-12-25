@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Blackjack.Application;
 
 namespace Blackjack.Desktop.Views;
@@ -11,6 +13,11 @@ public partial class Workbench
     bool resultsCanEdit;
     int archiveReads;
     const int simulationSubmissions = 0;
+    readonly DispatcherTimer resultsTyping = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    // One visit to a field. However often it pauses, Undo and Escape return to what was there before it.
+    (int Key, AnalysisInputs Before, ResultsDisplay? Shown, bool Recorded)? resultsEdit;
+    // The figures before the last change, to say what it did.
+    ResultsDisplay? resultsBefore;
 
     void SetupResults()
     {
@@ -39,6 +46,7 @@ public partial class Workbench
         resultsView.UndoRequested += UndoResultsRamp;
         resultsView.PlayerRequested += id => Guard(() => evaluation = SwitchResultsPlayer(id));
         results.Changed += RefreshResults;
+        resultsTyping.Tick += (_, _) => ApplyResultsDrafts(finished: false);
     }
 
     void SetResultsVisible(bool visible)
@@ -64,16 +72,18 @@ public partial class Workbench
     // Bets and their undo history for the open result's other players.
     readonly Dictionary<Guid, (BetRamp Ramp, BetRamp[] History)> resultsBets = [];
     int resultsRequest;
+    bool resultsCalculating;
 
     bool CanEditResults => resultsCanEdit && resultsRun != null && resultsInputs != null &&
         results.Display?.Price.RunId == resultsRun.Header.RunId;
-    bool CanUndoResults => CanEditResults && results.Ready && results.Display?.RampIssue == null && resultsHistory.Count > 0;
+    bool CanUndoResults => CanEditResults && results.Display?.RampIssue == null && resultsHistory.Count > 0;
 
     void RefreshResults()
     {
         if (!ResultsHost.IsVisible) return;
         resultsView.Update(results.Display, results.Status, results.Ready, CanUndoResults,
-            resultsHistory.Count == 0, CanEditResults, ResultsEditorText);
+            resultsHistory.Count == 0, CanEditResults, ResultsEditorText,
+            key => results.GetError(key is >= -20 and <= 20 ? key + 20 : key), results.LatestError, resultsBefore);
     }
 
     string? ResultsEditorText(int key)
@@ -93,63 +103,144 @@ public partial class Workbench
     {
         if (!ResultsHost.IsVisible || !CanEditResults) return;
         if (key < 41 && results.Display?.RampIssue != null) return;
-        resultsPending?.Cancel();
+        if (resultsEdit?.Key != key) resultsEdit = (key, resultsInputs!, ResultsShowing(resultsInputs!), false);
+        CancelResults();
         results.StageDraft(key, text);
+        resultsTyping.Stop();
+        resultsTyping.Start();
     }
 
-    void CommitResultsDrafts()
+    void CommitResultsDrafts() => ApplyResultsDrafts(finished: true);
+
+    /// <summary>Uses every valid entry. An invalid one is only reported once it is finished, and never holds up the others.</summary>
+    void ApplyResultsDrafts(bool finished)
     {
-        if (!CanEditResults || !results.HasDrafts || resultsInputs == null || resultsRun == null) return;
-        try
+        resultsTyping.Stop();
+        if (CanEditResults && results.PendingKeys is { Count: > 0 } pending && resultsInputs != null)
         {
-            var ramp = resultsInputs.Ramp;
-            var limits = resultsRun.BetLimits;
-            var wagers = ramp.X.ToArray();
-            for (int i = 0; i < wagers.Length; i++)
+            bool changed = false;
+            var showing = ResultsShowing(resultsInputs);
+            foreach (int key in pending)
             {
-                if (results.GetDraft(i) is not string draft) continue;
-                if (!decimal.TryParse(draft, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var wager) ||
-                    wager <= 0 || decimal.Round(wager, 2) != wager)
-                    throw new FormatException($"Enter a bet above $0, in whole cents, for {(ramp.Signal == CountKey.Running ? "running" : "true")} count {i - 20:+0;-0;0}.");
-                if (limits.TableMinimum is decimal min && wager < min)
-                    throw new FormatException($"The table minimum is ${min:#,0.##}.");
-                if (limits.TableMaximum is decimal max && wager > max)
-                    throw new FormatException($"The table maximum is ${max:#,0.##}.");
-                wagers[i] = wager;
+                try
+                {
+                    var next = WithResultsDraft(resultsInputs, key, results.GetDraft(key)!);
+                    changed |= UseResultsInputs(next);
+                    results.ClearDraft(key);
+                }
+                catch (FormatException ex) when (finished)
+                {
+                    // Drop anything a pause took from this entry, so the figures match the last finished one.
+                    if (resultsEdit is { } edit && edit.Key == key) UseResultsInputs(edit.Before);
+                    results.Reject(key, ex.Message);
+                }
+                catch (FormatException) { }
             }
-            double bankroll = ResultsNumber(ResultsViewModel.BankrollKey, resultsInputs.Bankroll, "bankroll");
-            double pace = ResultsNumber(ResultsViewModel.PaceKey, resultsInputs.HandsPerHour, "hands per hour");
-            if (!wagers.SequenceEqual(ramp.X)) resultsHistory.Push(resultsInputs.Snapshot().Ramp);
-            resultsInputs = resultsInputs with { Ramp = ramp with { X = wagers }, Bankroll = bankroll, HandsPerHour = pace };
-            results.ClearDrafts();
+            if (changed)
+            {
+                resultsBefore = resultsEdit is { } edited ? edited.Shown : showing;
+                results.PassError();
+            }
             evaluation = EvaluateResults();
         }
-        catch (FormatException ex) { results.Invalidate(ex.Message); }
+        if (finished) resultsEdit = null;
     }
 
-    double ResultsNumber(int key, double current, string label)
+    /// <summary>The display, if it already reflects these inputs. A slow earlier edit must not count toward a later one.</summary>
+    ResultsDisplay? ResultsShowing(AnalysisInputs inputs) => results.Display is { } display && display.Inputs is { } used &&
+        used.SameWagers(inputs) && used.Bankroll == inputs.Bankroll && used.HandsPerHour == inputs.HandsPerHour ? display : null;
+
+    void CancelResults()
     {
-        if (results.GetDraft(key) is not string draft) return current;
+        resultsPending?.Cancel();
+        resultsRequest++;
+        resultsCalculating = resultsView.Calculating = false;
+    }
+
+    /// <summary>Applies inputs, keeping one undo step for the whole visit to a field.</summary>
+    bool UseResultsInputs(AnalysisInputs next)
+    {
+        var current = resultsInputs!;
+        bool ramp = !next.Ramp.X.SequenceEqual(current.Ramp.X);
+        bool changed = ramp || next.Bankroll != current.Bankroll || next.HandsPerHour != current.HandsPerHour;
+        if (ramp)
+        {
+            if (resultsEdit is not { } edit) resultsHistory.Push(current.Ramp);
+            else
+            {
+                bool differs = !next.Ramp.X.SequenceEqual(edit.Before.Ramp.X);
+                if (differs && !edit.Recorded) resultsHistory.Push(edit.Before.Ramp);
+                else if (!differs && edit.Recorded) resultsHistory.Pop();
+                resultsEdit = edit with { Recorded = differs };
+            }
+        }
+        resultsInputs = next;
+        return changed;
+    }
+
+    AnalysisInputs WithResultsDraft(AnalysisInputs inputs, int key, string draft)
+    {
+        if (key == ResultsViewModel.BankrollKey) return inputs with { Bankroll = ResultsNumber(draft, "bankroll", 1_000_000_000) };
+        if (key == ResultsViewModel.PaceKey) return inputs with { HandsPerHour = ResultsNumber(draft, "hands per hour", 10_000) };
+        var limits = resultsRun!.BetLimits;
+        var label = $"{(inputs.Ramp.Signal == CountKey.Running ? "running" : "true")} count {key - 20:+0;−0;0}";
+        if (!decimal.TryParse(draft.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var wager) ||
+            wager <= 0 || decimal.Round(wager, 2) != wager)
+            throw new FormatException($"Enter a bet above $0, in whole cents, for {label}.");
+        if (wager > 1_000_000) throw new FormatException($"Enter a bet of $1,000,000 or less for {label}.");
+        if (limits.TableMinimum is decimal min && wager < min)
+            throw new FormatException($"The bet at {label} is below the ${min:#,0.##} table minimum.");
+        if (limits.TableMaximum is decimal max && wager > max)
+            throw new FormatException($"The bet at {label} is above the ${max:#,0.##} table maximum.");
+        var wagers = inputs.Ramp.X.ToArray();
+        wagers[key] = wager;
+        return inputs with { Ramp = inputs.Ramp with { X = wagers } };
+    }
+
+    static double ResultsNumber(string draft, string label, double most)
+    {
         if (!double.TryParse(draft, out var number) || !double.IsFinite(number) || number <= 0)
             throw new FormatException($"Enter a number above 0 for {label}.");
+        if (number > most) throw new FormatException($"Enter {most:N0} or less for {label}.");
         return number;
     }
 
     void RevertResultsDraft(int key)
     {
-        if (results.GetDraft(key) == null) return;
+        if (resultsEdit is { } edit && edit.Key == key)
+        {
+            UseResultsInputs(edit.Before);
+            resultsBefore = null;
+        }
+        else if (results.GetDraft(key) == null) return;
+        resultsTyping.Stop();
+        resultsEdit = null;
         results.ClearDraft(key);
-        if (!results.HasDrafts) evaluation = EvaluateResults();
-        else RefreshResults();
+        RefreshResults();
+        evaluation = EvaluateResults();
     }
 
     void UndoResultsRamp()
     {
-        if (CanUndoResults && resultsHistory.TryPop(out var ramp) && resultsInputs != null)
-        {
-            resultsInputs = resultsInputs with { Ramp = ramp };
-            evaluation = EvaluateResults();
-        }
+        if (!CanUndoResults || resultsInputs == null) return;
+        ForgetResultsEdit();
+        results.ClearDrafts();
+        resultsBefore = ResultsShowing(resultsInputs);
+        resultsInputs = resultsInputs with { Ramp = resultsHistory.Pop() };
+        evaluation = EvaluateResults();
+    }
+
+    void ForgetResultsEdit()
+    {
+        resultsTyping.Stop();
+        resultsEdit = null;
+        resultsBefore = null;
+    }
+
+    async Task DimSlowResults(int request)
+    {
+        await Task.Delay(250);
+        if (request == resultsRequest && resultsCalculating) resultsView.Calculating = true;
     }
 
     async Task EvaluateResults()
@@ -159,6 +250,8 @@ public partial class Workbench
         resultsPending?.Dispose();
         var cts = resultsPending = new();
         var request = ++resultsRequest;
+        resultsCalculating = true;
+        _ = DimSlowResults(request);
         try
         {
             await results.EvaluateAsync(resultsRun, resultsInputs, [], new bool[41], cts.Token,
@@ -175,14 +268,21 @@ public partial class Workbench
         {
             if (request == resultsRequest) { results.Invalidate(ex.Message); RefreshResults(); }
         }
+        finally
+        {
+            if (request == resultsRequest) resultsCalculating = resultsView.Calculating = false;
+        }
     }
 
-    async Task SelectResultsRun(Guid id, int? configuredPlayer = null, TableBetLimits? setupLimits = null)
+    async Task SelectResultsRun(Guid id, int? configuredPlayer = null, TableBetLimits? setupLimits = null,
+        ImmutableList<string>? setupNames = null)
     {
         var request = ++selection;
-        resultsPending?.Cancel();
+        CancelResults();
         resultsCanEdit = false;
+        ForgetResultsEdit();
         results.Invalidate("Opening result…");
+        resultsView.StartOver();
         var catalog = (await repo.FindAsync(new RunQuery(RunId: id))).FirstOrDefault()
             ?? throw new KeyNotFoundException("That saved result couldn't be found.");
         if (request != selection) return;
@@ -194,7 +294,7 @@ public partial class Workbench
         var sample = await LoadResultsSample(id, player.PlayerId);
         if (request != selection) return;
         var limits = setupLimits ?? setup.ResultBetLimits(id);
-        resultsRun = new(run, sample, limits);
+        resultsRun = new(run, sample, limits, setup.ResultPlayerNames(id) ?? setupNames);
         resultsInputs = new(player.PlayerId, SetupRun.DefaultResultsRamp(run, player.PlayerId, limits), 100, 10000, 100, 2000, .05);
         resultsHistory.Clear();
         resultsBets.Clear();
@@ -208,7 +308,8 @@ public partial class Workbench
     {
         if (resultsRun is not { } run || resultsInputs is not { } current || playerId == current.PlayerId && results.Ready) return;
         var request = ++selection;
-        resultsPending?.Cancel();
+        CancelResults();
+        ForgetResultsEdit();
         results.ClearDrafts();
         if (playerId == current.PlayerId) { await EvaluateResults(); return; }
         resultsCanEdit = false;
@@ -225,7 +326,7 @@ public partial class Workbench
         resultsBets[current.PlayerId] = (current.Ramp, resultsHistory.Reverse().ToArray());
         var (ramp, history) = resultsBets.TryGetValue(playerId, out var bets) ? bets :
             (SetupRun.DefaultResultsRamp(run.Header, playerId, run.BetLimits), []);
-        resultsRun = new(run.Header, sample, run.BetLimits);
+        resultsRun = new(run.Header, sample, run.BetLimits, run.PlayerNames);
         resultsInputs = current with { PlayerId = playerId, Ramp = ramp };
         resultsHistory.Clear();
         foreach (var earlier in history) resultsHistory.Push(earlier);

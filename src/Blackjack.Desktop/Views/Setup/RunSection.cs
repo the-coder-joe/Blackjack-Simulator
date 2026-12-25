@@ -117,7 +117,11 @@ public sealed partial class SetupView
         state.Children.Add(buttons);
         state.Children.Add(editing);
         openSaved.Click += (_, _) => OpenSaved();
-        openMatch.Click += (_, _) => { if (model.Match is { } match) OpenResultRequested?.Invoke(match.RunId, match.PlayerIndex, model.CurrentBetLimits); };
+        openMatch.Click += (_, _) =>
+        {
+            if (model.Match is { } match)
+                OpenResultRequested?.Invoke(match.RunId, match.PlayerIndex, model.CurrentBetLimits, model.CurrentPlayerNames);
+        };
         repeatMatch.Click += (_, _) =>
         {
             if (!model.CanRun || model.Match is not { } match) return;
@@ -134,7 +138,7 @@ public sealed partial class SetupView
 
     void OpenSaved()
     {
-        if (model.Run.RunId is Guid id) OpenResultRequested?.Invoke(id, model.Run.PlayerIndex, model.ResultBetLimits(id));
+        if (model.Run.RunId is Guid id) OpenResultRequested?.Invoke(id, model.Run.PlayerIndex, model.ResultBetLimits(id), null);
     }
 
     static string PhaseLabel(SetupRunPhase phase) => phase switch

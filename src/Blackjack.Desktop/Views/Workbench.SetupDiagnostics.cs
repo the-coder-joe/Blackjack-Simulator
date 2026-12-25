@@ -99,7 +99,7 @@ public partial class Workbench
         await CapturePage("run", compact: true);
 
         var first = setup.Setup.Players[0];
-        var second = first with { Id = Guid.NewGuid(), Name = "Player 2" };
+        var second = first with { Id = Guid.NewGuid(), Name = "Morgan" };
         setup.Update(s => s with
         {
             Players = [first, second], Seats = [new(1, first.Id), new(2, second.Id)], FocalPlayerId = second.Id
@@ -122,6 +122,9 @@ public partial class Workbench
             "Results selects the saved archive, second player and table limits");
         var shown = results.Display!;
         int other = resultsView.PlayerChoice.SelectedIndex == 0 ? 1 : 0, original = 1 - other;
+        CheckSetup(resultsView.PlayerChoice.ItemsSource is string[] names &&
+            names[original] == second.Name && names[other] == first.Name,
+            "The Results dropdown shows the names of the recorded players");
         resultsView.BankrollEditor.Text = "20000";
         resultsView.WagerEditor(3).Text = "55";
         CommitResultsDrafts();

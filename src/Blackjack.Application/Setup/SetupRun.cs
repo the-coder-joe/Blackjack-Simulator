@@ -43,7 +43,7 @@ public sealed class SetupRun
 
     public static SetupRun Start(RunRepository repository, GameSetup setup, SetupLibrary library, ulong seed,
         SimulationRunOptions options, IReadOnlyList<SetupQueueEntry> queue)
-        => new(repository, () => Resolve(setup, library), seed, setup.Target, options, queue.ToArray());
+        => new(repository, () => Resolve(setup, library).Config!, seed, setup.Target, options, queue.ToArray());
 
     public static SetupRun Start(RunRepository repository, SetupQueueEntry entry, SimulationRunOptions options,
         IReadOnlyList<SetupQueueEntry>? queue = null)
@@ -83,10 +83,15 @@ public sealed class SetupRun
         GameSetup setup, SetupLibrary library, ulong seed, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var config = Resolve(setup, library);
+        var resolution = Resolve(setup, library);
         var streams = await SetupStreams.ReserveAsync(repository, workspace.Queue, enqueue: true).ConfigureAwait(false);
-        return workspace with { Queue = workspace.Queue.Add(new(Guid.NewGuid(), name.Trim(), config,
-            seed, streams.First, setup.Target) { BetLimits = new(setup.TableMinimum, setup.TableMaximum) }) };
+        return workspace with
+        {
+            Queue = workspace.Queue.Add(new(Guid.NewGuid(), name.Trim(), resolution.Config!, seed, streams.First, setup.Target)
+            {
+                BetLimits = new(setup.TableMinimum, setup.TableMaximum), PlayerNames = resolution.PlayerNames
+            })
+        };
     }
 
     public static WorkspaceSnapshot RemoveFromQueue(WorkspaceSnapshot workspace, int index)
@@ -248,9 +253,10 @@ public sealed class SetupRun
         return (ulong)Math.Ceiling(Math.Min(shoes, batchRounds / rounds));
     }
 
-    private static SimulationConfig Resolve(GameSetup setup, SetupLibrary library)
+    private static SetupResolution Resolve(GameSetup setup, SetupLibrary library)
     {
         var resolution = SetupResolver.Resolve(setup, library);
-        return resolution.Config ?? throw new SetupRunBlockedException(resolution.Issues);
+        if (resolution.Config == null) throw new SetupRunBlockedException(resolution.Issues);
+        return resolution;
     }
 }

@@ -77,6 +77,7 @@ public static class Palette
     public static readonly SolidColorBrush MastSelectedText = Make("#173730", "#F2FAF4");
 
     // Results graph and bets
+    public static readonly SolidColorBrush Changed = Make("#FBE3A1", "#5C4A16");
     public static readonly SolidColorBrush PlotBand = Make("#DCEFE4", "#24483B");
     public static readonly SolidColorBrush PlotZero = Make("#8DAC9C", "#6F9484");
     public static readonly SolidColorBrush BetBar = Make("#80B99D", "#3F7D66");

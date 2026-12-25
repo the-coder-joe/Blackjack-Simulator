@@ -583,6 +583,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
     /// <summary>The Table page's limits. A matching result uses these because the cards do not depend on them.</summary>
     public TableBetLimits CurrentBetLimits => new(Setup.TableMinimum, Setup.TableMaximum);
     public TableBetLimits ResultBetLimits(Guid runId) => snapshot.RunBetLimits?.GetValueOrDefault(runId) ?? default;
+    internal ImmutableList<string> CurrentPlayerNames => resolution.PlayerNames;
+    internal ImmutableList<string>? ResultPlayerNames(Guid runId) => snapshot.RunPlayerNames?.GetValueOrDefault(runId);
     /// <summary>Completes after the terminal update, and reports failures from run notifications.</summary>
     public Task RunFinished { get; private set; } = Task.CompletedTask;
 
@@ -593,17 +595,17 @@ public sealed partial class SetupViewModel : IAsyncDisposable
     {
         if (disposed || !CanRun) return;
         Follow(SetupRun.Start(repository, Setup, Library, snapshot.Seed, RunOptions, snapshot.Queue),
-            resolution.Config!.Coverage[0].Player, CurrentBetLimits);
+            resolution.Config!.Coverage[0].Player, CurrentBetLimits, CurrentPlayerNames);
     }
 
     /// <summary>Deals the matching saved result's cards again and saves them as another result.</summary>
     public void RepeatMatch()
     {
         if (disposed || !CanRun || Match is not { } match || matched is not { } saved) return;
-        Follow(SetupRun.Repeat(repository, saved, RunOptions), match.PlayerIndex, CurrentBetLimits);
+        Follow(SetupRun.Repeat(repository, saved, RunOptions), match.PlayerIndex, CurrentBetLimits, CurrentPlayerNames);
     }
 
-    private void Follow(SetupRun session, int playerIndex, TableBetLimits limits)
+    private void Follow(SetupRun session, int playerIndex, TableBetLimits limits, ImmutableList<string> names)
     {
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         activeRun = session;
@@ -611,7 +613,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         Run = new(SetupRunPhase.Running, PlayerIndex: playerIndex);
         RunFinished = finished.Task;
         try { Notify(SetupChange.Run); }
-        finally { _ = Task.Run(() => RelayRunAsync(session, playerIndex, limits, finished)); }
+        finally { _ = Task.Run(() => RelayRunAsync(session, playerIndex, limits, names, finished)); }
     }
 
     public void StopAndSave() => RequestStop(discard: false);
@@ -632,7 +634,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         Notify(SetupChange.Run);
     }
 
-    private async Task RelayRunAsync(SetupRun session, int playerIndex, TableBetLimits limits, TaskCompletionSource finished)
+    private async Task RelayRunAsync(SetupRun session, int playerIndex, TableBetLimits limits, ImmutableList<string> names,
+        TaskCompletionSource finished)
     {
         var errors = new List<Exception>();
         try
@@ -650,8 +653,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
                         return;
                     }
 
-                    SetRunOutcome(terminal, update.Progress, playerIndex, limits);
-                    if (Run.RunId != null && limits.IsSet) ScheduleSave(immediate: true);
+                    SetRunOutcome(terminal, update.Progress, playerIndex, limits, names);
+                    if (Run.RunId != null) ScheduleSave(immediate: true);
                     activeRun = null;
                     NotifyRun();
                 }).ConfigureAwait(false);
@@ -688,7 +691,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         _ => SetupRunPhase.Running
     };
 
-    private void SetRunOutcome(SetupRunResult terminal, SimulationProgress? progress, int playerIndex, TableBetLimits limits)
+    private void SetRunOutcome(SetupRunResult terminal, SimulationProgress? progress, int playerIndex, TableBetLimits limits,
+        ImmutableList<string>? names)
     {
         Run = terminal switch
         {
@@ -699,6 +703,12 @@ public sealed partial class SetupViewModel : IAsyncDisposable
                 Error: terminal.Error?.GetBaseException().Message ?? "No result could be saved.")
         };
         if (Run.RunId is not Guid runId) return;
+        if (names != null)
+            snapshot = snapshot with
+            {
+                RunPlayerNames = (snapshot.RunPlayerNames ?? ImmutableDictionary<Guid, ImmutableList<string>>.Empty)
+                    .SetItem(runId, names)
+            };
         if (limits.IsSet)
             snapshot = snapshot with
             {

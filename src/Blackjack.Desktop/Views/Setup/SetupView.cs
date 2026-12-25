@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -34,7 +35,7 @@ public sealed partial class SetupView : UserControl
     readonly TextBlock storage = Small();
     StackPanel tableAdvanced = null!, runAdvanced = null!;
     bool customPayout, customAmount, updating;
-    public event Action<Guid, int, TableBetLimits>? OpenResultRequested;
+    public event Action<Guid, int, TableBetLimits, ImmutableList<string>?>? OpenResultRequested;
 
     public SetupView(SetupViewModel model)
     {

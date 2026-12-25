@@ -80,7 +80,7 @@ public sealed partial class SetupViewModel
             var player = entry.Config.Coverage.FirstOrDefault()?.Player ?? 0;
             if (update.Run.Terminal is { } terminal)
             {
-                SetRunOutcome(terminal, update.Run.Progress, player, entry.BetLimits);
+                SetRunOutcome(terminal, update.Run.Progress, player, entry.BetLimits, entry.PlayerNames);
                 if (terminal.Status == SimulationStatus.StoppedEmpty)
                     Run = Run with { Error = "No finished shoes to save. Scenario kept in queue." };
                 else

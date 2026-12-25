@@ -103,11 +103,13 @@ internal partial class ResultsView
     void UpdateDetails(ResultsDisplay? display, bool ready)
     {
         moreFigures.IsVisible = breakdown.IsVisible = display != null;
-        var ids = display?.Header.Players.Select(player => player.PlayerId).ToArray() ?? [];
-        if (!ids.SequenceEqual(playerIds))
+        var players = display?.Header.Players ?? [];
+        var ids = players.Select(player => player.PlayerId).ToArray();
+        var names = players.Select(player => display!.PlayerName(player.Coverage.Player)).ToArray();
+        if (!ids.SequenceEqual(playerIds) || playerChoice.ItemsSource is string[] previous && !names.SequenceEqual(previous))
         {
             playerIds = ids;
-            playerChoice.ItemsSource = display?.Header.Players.Select(player => $"Player {player.Coverage.Player + 1}").ToArray();
+            playerChoice.ItemsSource = names;
         }
         playerChoice.IsVisible = ids.Length > 1;
         // While another player loads, keep the choice on the player that was asked for.
@@ -132,8 +134,9 @@ internal partial class ResultsView
     // The rows are only built while they can be seen.
     void UpdateBreakdown(ResultsDisplay? display)
     {
-        if (breakdown.IsExpanded && breakdown.Content != null && ReferenceEquals(display, shownBreakdown)) return;
+        if (breakdown.IsExpanded && breakdown.Content != null && display != null && ReferenceEquals(display.Price, shownBreakdown?.Price)) return;
         shownBreakdown = display;
+        breakdownCells.Clear();
         if (!breakdown.IsExpanded || display == null) { breakdown.Content = null; return; }
         var rows = ResultsCountRow.From(display);
         if (!rows.Any(row => row.Count != null))
@@ -155,6 +158,7 @@ internal partial class ResultsView
                 cell.Margin = new(6, 4);
                 cell.TextAlignment = i == 0 ? TextAlignment.Left : TextAlignment.Right;
                 Grid.SetRow(cell, line); Grid.SetColumn(cell, i); grid.Children.Add(cell);
+                breakdownCells.Add(cell);
             }
         }
         string Edge(double? edge, double? margin) => Percent(edge).Replace("-", "−") + (edge != null && margin is { } value ? " " + ResultsMargins.Percent(value) : "");

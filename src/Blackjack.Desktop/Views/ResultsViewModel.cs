@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Blackjack.Application;
 
 namespace Blackjack.Desktop.Views;
@@ -15,6 +16,7 @@ internal sealed record ResultsDisplay
 {
     readonly RunHeader header;
     readonly AnalysisInputs inputs;
+    readonly ImmutableList<string>? playerNames;
 
     public int Revision { get; }
     public RunHeader Header => header with { Players = header.Players.ToArray() };
@@ -31,7 +33,8 @@ internal sealed record ResultsDisplay
     public ProjectionSeries? Projection { get; private init; }
 
     public ResultsDisplay(int revision, RunHeader source, AnalysisInputs frozen, Guid[] additional,
-        bool[] locks, SavedRunAnalysis analysis, int horizon, ResultsDisplay? prior, TableBetLimits betLimits)
+        bool[] locks, SavedRunAnalysis analysis, int horizon, ResultsDisplay? prior, TableBetLimits betLimits,
+        ImmutableList<string>? playerNames)
     {
         Revision = revision;
         var config = source.Config;
@@ -46,6 +49,7 @@ internal sealed record ResultsDisplay
             }
         };
         inputs = frozen;
+        this.playerNames = playerNames;
         Additional = Array.AsReadOnly(additional);
         Price = analysis.Price;
         Calculators = analysis.Calculators;
@@ -89,17 +93,24 @@ internal sealed record ResultsDisplay
         Price.HourlyUnavailableReason ?? "These figures are too large to project. Try fewer hours.";
 
     public ResultsDisplay WithHorizon(int hours) => this with { Horizon = hours, Projection = Project(hours) };
+
+    public string PlayerName(int index) =>
+        playerNames != null && index >= 0 && index < playerNames.Count && !string.IsNullOrWhiteSpace(playerNames[index])
+            ? playerNames[index] : $"Player {index + 1}";
 }
 
 /// <summary>One opened result. A new instance means the next price cannot reuse the last one.</summary>
 internal sealed class ResultsSample(RunHeader header,
-    Func<AnalysisInputs, CancellationToken, Task<SavedRunAnalysis>> evaluate, TableBetLimits betLimits = default)
+    Func<AnalysisInputs, CancellationToken, Task<SavedRunAnalysis>> evaluate, TableBetLimits betLimits = default,
+    ImmutableList<string>? playerNames = null)
 {
-    public ResultsSample(RunHeader header, Pricing.CompactSample sample, TableBetLimits betLimits = default)
-        : this(header, (inputs, token) => SavedRunAnalysis.EvaluateAsync(sample, inputs, token), betLimits) { }
+    public ResultsSample(RunHeader header, Pricing.CompactSample sample, TableBetLimits betLimits = default,
+        ImmutableList<string>? playerNames = null)
+        : this(header, (inputs, token) => SavedRunAnalysis.EvaluateAsync(sample, inputs, token), betLimits, playerNames) { }
 
     public RunHeader Header => header;
     public TableBetLimits BetLimits => betLimits;
+    public ImmutableList<string>? PlayerNames => playerNames;
     public Task<SavedRunAnalysis> EvaluateAsync(AnalysisInputs inputs, CancellationToken token) => evaluate(inputs, token);
 }
 
@@ -111,6 +122,8 @@ internal sealed class ResultsViewModel
 {
     public const int BankrollKey = 41, PaceKey = 42;
     readonly Dictionary<int, string> drafts = [];
+    readonly Dictionary<int, string> errors = [];
+    int? latestError;
     WeakReference<ResultsSample>? accepted;
 
     public event Action? Changed;
@@ -124,13 +137,22 @@ internal sealed class ResultsViewModel
 
     public bool HasDrafts => drafts.Count > 0;
     public string? GetDraft(int key) => drafts.GetValueOrDefault(key);
-    public void ClearDraft(int key) => drafts.Remove(key);
-    public void ClearDrafts() => drafts.Clear();
+    /// <summary>Entries still to be used. A rejected one waits until it is typed in again.</summary>
+    public IReadOnlyList<int> PendingKeys => drafts.Keys.Where(key => !errors.ContainsKey(key)).ToArray();
+    /// <summary>Why a finished entry was not used. The figures keep the last value that was.</summary>
+    public string? GetError(int key) => errors.GetValueOrDefault(key);
+    /// <summary>The last rejection, until another edit takes effect.</summary>
+    public string? LatestError => latestError is int key ? GetError(key) : null;
+    public void Reject(int key, string message) { errors[key] = message; latestError = key; }
+    public void PassError() => latestError = null;
+    public void ClearDraft(int key) { drafts.Remove(key); errors.Remove(key); }
+    public void ClearDrafts() { drafts.Clear(); errors.Clear(); }
 
     public void StageDraft(int key, string text)
     {
         drafts[key] = text;
-        Invalidate("Editing…");
+        errors.Remove(key);
+        Invalidate(Status);
     }
 
     public void Invalidate(string reason)
@@ -160,10 +182,9 @@ internal sealed class ResultsViewModel
         var members = additional.ToArray();
         var locked = locks.ToArray();
         int request = ++Revision;
-        if (Status != "Updating…")
+        if (Ready)
         {
             Ready = false;
-            Status = "Updating…";
             Changed?.Invoke();
         }
         try
@@ -197,7 +218,8 @@ internal sealed class ResultsViewModel
                 price.PlayerId != frozen.PlayerId || price.HandsPerHour != frozen.HandsPerHour)
                 throw new InvalidOperationException("These figures belong to a different result. Open the result again.");
 
-            Display = new(request, sample.Header, frozen, members, locked, result, Horizon, Display, sample.BetLimits);
+            Display = new(request, sample.Header, frozen, members, locked, result, Horizon, Display, sample.BetLimits,
+                sample.PlayerNames);
             accepted = new(sample);
             Ready = true;
             Status = Display.ProjectionStatus;
