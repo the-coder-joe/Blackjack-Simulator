@@ -171,10 +171,15 @@ public partial class Workbench
         outlookPending?.Cancel();
         outlookCanEdit = false;
         outlook.Invalidate("Opening result…");
-        var saved = await OpenMaterializedResult(id, []);
+        var catalog = (await repo.FindAsync(new RunQuery(RunId: id))).FirstOrDefault()
+            ?? throw new KeyNotFoundException($"No saved run matches {id:D} and the requested coverage.");
         if (request != selection) return;
-        var player = saved.Summary.Run.Players.FirstOrDefault(entry => configuredPlayer == null || entry.Coverage.Player == configuredPlayer)
+        var players = catalog.Summary.Run.Players;
+        var player = players.FirstOrDefault(entry => entry.Coverage.Player == configuredPlayer)
+            ?? players.FirstOrDefault()
             ?? throw new InvalidOperationException("The archive has no recorded player.");
+        var saved = await OpenMaterializedResult(id, [], player.PlayerId);
+        if (request != selection) return;
         outlookRun = saved;
         outlookInputs = new(player.PlayerId, SetupRun.DefaultOutlookRamp(saved.Summary.Run, player.PlayerId), 100, 10000, 100, 2000, .05);
         outlookHistory.Clear();
@@ -183,10 +188,20 @@ public partial class Workbench
         await EvaluateOutlook();
     }
 
-    Task<SavedRun> OpenMaterializedResult(Guid id, IReadOnlyList<Guid> members)
+    async Task<SavedRun> OpenMaterializedResult(Guid id, IReadOnlyList<Guid> members, Guid playerId)
     {
         materializedArchiveReads += 1 + members.Count;
-        return CombinedSample.OpenAsync(repo, id, members);
+        try
+        {
+            return members.Count == 0
+                ? await repo.OpenAsync(id, playerId)
+                : await CombinedSample.OpenAsync(repo, id, members);
+        }
+        catch (ArchiveReadLimitException error)
+        {
+            throw new InvalidOperationException(
+                "This result is too large to open. Record fewer optional results or simulate fewer rounds.", error);
+        }
     }
 }
 

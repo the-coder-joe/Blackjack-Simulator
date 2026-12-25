@@ -143,10 +143,49 @@ internal static class SetupRunChecks
             await foreach (var update in failedSave.ReadUpdatesAsync())
                 reportedFailure |= update.Terminal == failedResult;
             Check(reportedFailure, "the terminal update includes the publication failure");
+
+            await CheckFilteredPricing(repository, setup, library);
         }
         finally { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
         Console.WriteLine($"Setup run, queue, matching and Outlook checks passed in {elapsed.Elapsed.TotalSeconds:F2} s.");
     }
+
+    private static async Task CheckFilteredPricing(RunRepository repository, GameSetup setup, SetupLibrary library)
+    {
+        var second = setup.Players[0] with { Id = Guid.NewGuid(), Name = "Second player" };
+        var twoPlayers = setup with
+        {
+            Players = [setup.Players[0], second],
+            Seats = [setup.Seats[0], new(2, second.Id)],
+            Target = new(SimulationTargetKind.Shoes, 32)
+        };
+        var result = await SetupRun.Start(repository, twoPlayers, library, 42, Options).Completion;
+        Check(result is { Status: SimulationStatus.Completed, RunId: not null }, $"two recorded players publish: {result.Error}");
+        var id = result.RunId!.Value;
+        var full = await repository.OpenAsync(id);
+        var catalog = (await repository.FindAsync(new RunQuery(RunId: id))).Single();
+        Check(catalog.Summary.Run.Players.Length == 2, "catalog lists both recorded players");
+        foreach (var player in catalog.Summary.Run.Players)
+        {
+            var filtered = await repository.OpenAsync(id, player.PlayerId);
+            Check(filtered.Data.Length > 0 && filtered.Data.All(entry => entry.Data.Coverage.Player == player.Coverage.Player),
+                "filtered open materializes only the selected player");
+            var ramp = SetupRun.DefaultOutlookRamp(full.Summary.Run, player.PlayerId);
+            var expected = Pricing.Evaluate(full, player.PlayerId, ramp);
+            var actual = Pricing.Evaluate(filtered, player.PlayerId, ramp);
+            Check(expected.UnavailableReason == null && expected.StandardError.HasValue &&
+                SameMetrics(expected, actual) && expected.Counts.Count == actual.Counts.Count &&
+                expected.Counts.Zip(actual.Counts).All(pair =>
+                    pair.First with { Metrics = pair.Second.Metrics } == pair.Second &&
+                    SameMetrics(pair.First.Metrics, pair.Second.Metrics)),
+                $"filtered pricing and uncertainty match exactly for configured player {player.Coverage.Player}");
+        }
+    }
+
+    private static bool SameMetrics(PriceResult expected, PriceResult actual)
+        => expected with { Counts = actual.Counts, Histogram = actual.Histogram } == actual &&
+            (expected.Histogram == null ? actual.Histogram == null :
+                actual.Histogram != null && expected.Histogram.SequenceEqual(actual.Histogram));
 
     private static async Task<SetupRunResult> StopAfterProgress(RunRepository repository, GameSetup setup,
         SetupLibrary library, string? spillDirectory = null)
