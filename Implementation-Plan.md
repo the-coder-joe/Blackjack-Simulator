@@ -8,7 +8,7 @@ The repository already contains standalone C++ fixtures, targeted performance be
 
 The [analysis plan](Analysis-Plan.md) maps the saved-run calculations to their current C# implementations and the desktop.
 
-Use the [C# project and service design](CSharp-Architecture.md) for phases 7–10. Introduce the shared result types at the managed boundary and keep collection and archive reads independently testable.
+Use the [C# architecture](CSharp-Architecture.md) for phases 7–10. Keep collection and archive reads independently testable.
 
 Run the [native tests](Validation.md#native-build-and-tests), [managed checks](Validation.md#managed-runner), [archive checks](Validation.md#storage-and-recovery) and [analysis and desktop walkthrough](Validation.md#analysis-and-desktop-walkthrough) from the repository root. Previous desktop walkthroughs describe an older UI and need reassessment. Use `--prototype` for the synthetic performance fixture. See the [desktop guide](README.md) for supported settings and validation limits.
 
