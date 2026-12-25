@@ -15,5 +15,6 @@
           Link="blackjack_native.dll" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Blackjack.Contracts/Blackjack.Contracts.csproj" />
     <ProjectReference Include="../Blackjack.Application/Blackjack.Application.csproj" />
+    <ProjectReference Include="../Blackjack.Prototype/Blackjack.Prototype.csproj" />
   </ItemGroup>
 </Project>
