@@ -1,12 +1,13 @@
 [CmdletBinding()]
-param()
+param([string]$Version)
 
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT' -or -not [Environment]::Is64BitProcess) { throw 'Run from an x64 Windows PowerShell process.' }
 $root = Split-Path $PSScriptRoot -Parent
 $native = Join-Path $root 'build/native'
 $project = Join-Path $root 'src/Blackjack.Desktop/Blackjack.Desktop.csproj'
-$version = ([xml](Get-Content -Raw -LiteralPath $project)).SelectSingleNode('//Version').InnerText
+if (-not $Version) { $Version = ([xml](Get-Content -Raw -LiteralPath $project)).SelectSingleNode('//Version').InnerText }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "'$Version' is not a version like 1.1.0." }
 $output = Join-Path $root "build/packages/$version"
 $publish = Join-Path $output 'app'
 $setup = Join-Path $output 'BlackjackSimulator-Setup.exe'
@@ -39,7 +40,7 @@ if (-not (Test-Path -LiteralPath $cmake)) { $cmake = 'cmake' }
 Invoke-CheckedCommand $cmake @('-S', $root, '-B', $native, '-G', 'Visual Studio 17 2022', '-A', 'x64')
 Invoke-CheckedCommand $cmake @('--build', $native, '--config', 'Release', '--target', 'blackjack_native', '--', '/m:1', '/nr:false')
 
-Invoke-CheckedCommand dotnet @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+Invoke-CheckedCommand dotnet @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', "-p:Version=$Version",
     '-p:DebugType=none', '-p:SatelliteResourceLanguages=en', '-m:1', '-p:UseSharedCompilation=false', '-o', $publish)
 foreach ($required in 'Blackjack.Desktop.exe', 'blackjack_native.dll', 'coreclr.dll') {
     if (-not (Test-Path -LiteralPath (Join-Path $publish $required))) { throw "Missing $required" }

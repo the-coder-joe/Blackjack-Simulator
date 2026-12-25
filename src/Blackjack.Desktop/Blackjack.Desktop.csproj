@@ -2,7 +2,8 @@
   <PropertyGroup>
     <NativeDir Condition="'$(NativeDir)' == ''">../../build/native/$(Configuration)</NativeDir>
     <OutputType>WinExe</OutputType>
-    <Version>1.0.0</Version>
+    <!-- Local builds only. The release workflow sets the real version. -->
+    <Version>0.0.0</Version>
     <Product>Blackjack Simulator</Product>
     <AssemblyTitle>Blackjack Simulator</AssemblyTitle>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
