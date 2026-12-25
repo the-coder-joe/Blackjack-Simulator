@@ -32,6 +32,12 @@ public sealed partial class SetupView
         return button;
     }
 
+    static void SetSelected(Button button, bool selected)
+    {
+        button.Classes.Set("selected", selected);
+        AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
+    }
+
     static void Add(Grid grid, Control child, int column = 0, int row = 0)
     {
         Grid.SetColumn(child, column);
@@ -126,8 +132,9 @@ public sealed partial class SetupView
         foreach (var option in options)
         {
             var button = ActionButton(option.Label, $"{name}: {option.Label}", "segment");
-            button.Click += (_, _) => set(option.Value);
-            refresh.Add(() => button.Classes.Set("selected", EqualityComparer<T>.Default.Equals(option.Value, get())));
+            bool Selected() => EqualityComparer<T>.Default.Equals(option.Value, get());
+            button.Click += (_, _) => { if (!Selected()) set(option.Value); };
+            refresh.Add(() => SetSelected(button, Selected()));
             panel.Children.Add(button);
             if (field != null) fields.TryAdd(field.Value, button);
         }

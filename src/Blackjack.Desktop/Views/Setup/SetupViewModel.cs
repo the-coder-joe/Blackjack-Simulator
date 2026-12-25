@@ -17,10 +17,14 @@ public enum SetupRunPhase { Idle, Running, Stopping, Saved, Discarded, Failed }
 public sealed record SetupRunState(SetupRunPhase Phase, SimulationProgress? Progress = null, Guid? RunId = null,
     int PlayerIndex = 0, string? Error = null);
 
-public sealed record SetupMatch(Guid RunId, int PlayerIndex, ulong DealerRounds);
+/// <summary>Target is what repeating the result will run.</summary>
+public sealed record SetupMatch(Guid RunId, int PlayerIndex, ulong DealerRounds, SimulationTarget Target);
 
-/// <summary>A problem to list. Input is set when typed text is the cause.</summary>
-public sealed record SetupProblem(SetupIssue Issue, SetupInput? Input = null);
+/// <summary>Counts typed for one player. They follow the same rules as SetupInput.</summary>
+public enum PlayerInput { SecondSpotAt, EnterAt, LeaveAt }
+
+/// <summary>A problem to list. Input or PlayerInput is set when typed text is the cause.</summary>
+public sealed record SetupProblem(SetupIssue Issue, SetupInput? Input = null, PlayerInput? PlayerInput = null);
 
 /// <summary>
 /// Everything Game setup shows, with no Avalonia types. Use on the thread owning the captured context.
@@ -31,7 +35,7 @@ public sealed class SetupViewModel : IAsyncDisposable
 
     private readonly SynchronizationContext? context = SynchronizationContext.Current;
     private readonly RunRepository repository;
-    private readonly Func<CancellationToken, Task<IReadOnlyList<CatalogRun>>> catalog;
+    private readonly Func<SetupResolution, CancellationToken, Task<CatalogRun?>> findMatch;
     private readonly WorkspaceStore workspaceStore;
     private readonly string workspaceFolder;
     private readonly SetupLibraryStore libraryStore;
@@ -52,17 +56,18 @@ public sealed class SetupViewModel : IAsyncDisposable
     private volatile bool disposed;
 
     private CancellationTokenSource? matchRequest;
+    private RunSummary? matched;
     private SetupRun? activeRun;
 
     /// <summary>Loads the saved setup and library from dataFolder. Never throws for an unreadable file.</summary>
     public SetupViewModel(RunRepository repository, string dataFolder)
-        : this(repository, dataFolder, token => repository.FindAsync(cancellationToken: token)) { }
+        : this(repository, dataFolder, (resolution, token) => repository.FindMatchAsync(resolution, cancellationToken: token)) { }
 
     internal SetupViewModel(RunRepository repository, string dataFolder,
-        Func<CancellationToken, Task<IReadOnlyList<CatalogRun>>> catalog)
+        Func<SetupResolution, CancellationToken, Task<CatalogRun?>> findMatch)
     {
         this.repository = repository;
-        this.catalog = catalog;
+        this.findMatch = findMatch;
         workspaceFolder = Path.GetFullPath(Path.Combine(dataFolder, "workspaces"));
         workspaceStore = new(workspaceFolder);
         libraryPath = Path.GetFullPath(Path.Combine(dataFolder, "setup-library.json"));
@@ -183,6 +188,13 @@ public sealed class SetupViewModel : IAsyncDisposable
     /// <summary>Applies a change to the setup, resolves again and schedules a save.</summary>
     public void Update(Func<GameSetup, GameSetup> change) => ApplySetup(change(Setup), Library);
 
+    /// <summary>Applies one edit that changes the setup and saved items together, such as saving a player.</summary>
+    public void Update(Func<GameSetup, SetupLibrary, (GameSetup Setup, SetupLibrary Library)> change)
+    {
+        var (setup, library) = change(Setup, Library);
+        ApplySetup(setup, library);
+    }
+
     public void UpdateLibrary(Func<SetupLibrary, SetupLibrary> change) => ApplySetup(Setup, change(Library));
 
     private void ApplySetup(GameSetup setup, SetupLibrary library, SetupResolution? resolved = null,
@@ -190,6 +202,7 @@ public sealed class SetupViewModel : IAsyncDisposable
     {
         if (setup != Setup || library != Library)
         {
+            PrunePlayerDrafts(setup, library);
             if (resolved == null && (setup.Game.NaturalNumerator, setup.Game.NaturalDenominator) !=
                 (Setup.Game.NaturalNumerator, Setup.Game.NaturalDenominator))
             {
@@ -256,7 +269,7 @@ public sealed class SetupViewModel : IAsyncDisposable
         var candidate = ParseSetupInput(input, text);
         if (candidate == null)
         {
-            SetDraft(input, text, "Enter a whole number.");
+            SetDraft(input, text, NumberError(input));
             return;
         }
         var resolved = candidate == Setup ? resolution : SetupResolver.Resolve(candidate, Library);
@@ -285,7 +298,8 @@ public sealed class SetupViewModel : IAsyncDisposable
                 candidate = Setup with { Game = input == SetupInput.PayoutNumerator
                     ? game with { NaturalNumerator = payout } : game with { NaturalDenominator = payout } };
         }
-        else if (int.TryParse(text, out int value))
+        // Zero rounds means shuffling at a cut, which has its own button.
+        else if (int.TryParse(text, out int value) && (input != SetupInput.FixedRounds || value != 0))
         {
             candidate = Setup with { Game = input switch
             {
@@ -299,6 +313,9 @@ public sealed class SetupViewModel : IAsyncDisposable
 
         return candidate;
     }
+
+    private static string NumberError(SetupInput input) =>
+        input == SetupInput.FixedRounds ? "Enter a whole number, 1 or more." : "Enter a whole number.";
 
     private static SetupIssue? InputIssue(SetupInput input, SetupResolution resolved) =>
         resolved.Issues.Find(issue => issue.Severity == SetupSeverity.Error && issue.Field == Field(input));
@@ -315,7 +332,7 @@ public sealed class SetupViewModel : IAsyncDisposable
                 if (!IsActive(input) || input is SetupInput.Seed or SetupInput.Workers) continue;
                 if (ParseSetupInput(input, draft.Text) is not { } candidate)
                 {
-                    drafts[input] = draft with { Issue = draft.Issue with { Message = "Enter a whole number." } };
+                    drafts[input] = draft with { Issue = draft.Issue with { Message = NumberError(input) } };
                     continue;
                 }
                 var resolved = candidate == Setup ? resolution : SetupResolver.Resolve(candidate, Library);
@@ -372,11 +389,86 @@ public sealed class SetupViewModel : IAsyncDisposable
             .Select(pair => new SetupProblem(pair.Value.Issue, pair.Key)).ToArray();
         var problems = typed.Concat(resolution.Issues
             .Where(issue => !typed.Any(problem => issue.Severity == SetupSeverity.Error && issue.Field == problem.Issue.Field))
-            .Select(issue => new SetupProblem(issue))).OrderByDescending(problem => problem.Issue.Severity).ToImmutableList();
+            .Select(issue => new SetupProblem(issue))).Concat(PlayerDraftProblems())
+            .OrderByDescending(problem => problem.Issue.Severity).ToImmutableList();
         if (Problems.SequenceEqual(problems)) return SetupChange.None;
         Problems = problems;
         return SetupChange.Issues;
     }
+
+    private readonly Dictionary<(Guid Player, PlayerInput Input), string> playerDrafts = [];
+
+    /// <summary>Text that was typed for a player's count and is not valid. Null when the setting is current.</summary>
+    public string? PlayerText(Guid player, PlayerInput input) => playerDrafts.GetValueOrDefault((player, input));
+
+    /// <summary>Blank means any count for entry and never for leaving. A second spot needs a number.</summary>
+    public void SetPlayerText(Guid playerId, PlayerInput input, string text)
+    {
+        if (Setup.Players.Find(player => player.Id == playerId) is not { } player ||
+            Library.Settings(player) is not { } settings) return;
+        int? value = null;
+        var valid = input != PlayerInput.SecondSpotAt && string.IsNullOrWhiteSpace(text);
+        if (int.TryParse(text.Replace('\u2212', '-'), NumberStyles.Integer, CultureInfo.CurrentCulture, out var number))
+            (value, valid) = (number, true);
+        if (!valid)
+        {
+            if (PlayerText(playerId, input) == text) return;
+            playerDrafts[(playerId, input)] = text;
+            Notify(SetupChange.Setup | UpdateProblems());
+            return;
+        }
+        var flags = playerDrafts.Remove((playerId, input)) ? SetupChange.Setup : SetupChange.None;
+        settings = input switch
+        {
+            PlayerInput.SecondSpotAt => settings with { SecondSpotAt = value },
+            PlayerInput.EnterAt => settings with { EnterAt = value },
+            _ => settings with { LeaveAt = value }
+        };
+        ApplySetup(SetupEditing.SetSettings(Setup, Library, playerId, settings), Library, flags: flags);
+    }
+
+    /// <summary>Drops typed text when an explicit choice replaces or removes its control.</summary>
+    public void ClearPlayerText(Guid playerId, params PlayerInput[] inputs)
+    {
+        var removed = false;
+        foreach (var input in inputs) removed |= playerDrafts.Remove((playerId, input));
+        if (removed) Notify(SetupChange.Setup | UpdateProblems());
+    }
+
+    // A draft goes with its player, its control, or a new value for its setting.
+    private void PrunePlayerDrafts(GameSetup setup, SetupLibrary library)
+    {
+        foreach (var key in playerDrafts.Keys.ToArray())
+        {
+            var player = setup.Players.Find(value => value.Id == key.Player);
+            var now = player == null ? null : library.Settings(player);
+            var before = Setup.Players.Find(value => value.Id == key.Player) is { } old ? Library.Settings(old) : null;
+            static int? Value(PlayerSettings? settings, PlayerInput input) => input switch
+            {
+                PlayerInput.SecondSpotAt => settings?.SecondSpotAt,
+                PlayerInput.EnterAt => settings?.EnterAt,
+                _ => settings?.LeaveAt
+            };
+            if (now?.CountId == null || Value(now, key.Input) != Value(before, key.Input) ||
+                (key.Input == PlayerInput.SecondSpotAt &&
+                    !setup.Seats.Any(seat => seat.PlayerId == key.Player && seat.Slot == 2)))
+                playerDrafts.Remove(key);
+        }
+    }
+
+    private IEnumerable<SetupProblem> PlayerDraftProblems() => playerDrafts.Keys.OrderBy(key => key.Player)
+        .ThenBy(key => key.Input).Select(key =>
+        {
+            var name = Setup.Players.Find(player => player.Id == key.Player)?.Name;
+            var (field, what) = key.Input switch
+            {
+                PlayerInput.SecondSpotAt => (SetupField.EntryRules, "second spot"),
+                PlayerInput.EnterAt => (SetupField.EntryRules, "entry"),
+                _ => (SetupField.LeaveAt, "leaving")
+            };
+            return new SetupProblem(new(SetupSeverity.Error, SetupSection.Entry,
+                $"Enter a whole number for {name}'s {what} count.", key.Player, Field: field), PlayerInput: key.Input);
+        });
 
     private const string WorkerError = "Enter a positive worker count, or leave it blank for automatic.";
     private static bool ValidWorkers(int workers) => workers is > 0 and <= int.MaxValue / 2;
@@ -412,7 +504,11 @@ public sealed class SetupViewModel : IAsyncDisposable
         matchRequest?.Dispose();
         matchRequest = null;
         var flags = clear && Match != null ? SetupChange.Match : SetupChange.None;
-        if (clear) Match = null;
+        if (clear)
+        {
+            Match = null;
+            matched = null;
+        }
         if (disposed || resolution.Config == null) MatchLookup = Task.CompletedTask;
         else
         {
@@ -424,25 +520,23 @@ public sealed class SetupViewModel : IAsyncDisposable
 
     private async Task FindMatchAsync(SetupResolution requested, CancellationToken token)
     {
-        SetupMatch? match;
+        RunSummary? found;
         try
         {
-            match = await Task.Run(async () =>
-            {
-                var found = SetupRun.FindMatch(requested, await catalog(token).ConfigureAwait(false));
-                return found == null ? null : new SetupMatch(found.Summary.Run.RunId,
-                    requested.Config!.Coverage[0].Player, found.Summary.Run.DealerRounds);
-            }, token).ConfigureAwait(false);
+            found = (await Task.Run(() => findMatch(requested, token), token).ConfigureAwait(false))?.Summary;
         }
         catch (Exception)
         {
             // The catalog is optional for starting a new run.
             return;
         }
+        var match = found == null ? null : new SetupMatch(found.Run.RunId, requested.Config!.Coverage[0].Player,
+            found.Run.DealerRounds, SetupRun.RepeatTarget(found.Run));
         await OnContextAsync(() =>
         {
             if (token.IsCancellationRequested || Match == match) return;
             Match = match;
+            matched = found;
             Notify(SetupChange.Match);
         }).ConfigureAwait(false);
     }
@@ -451,11 +545,25 @@ public sealed class SetupViewModel : IAsyncDisposable
     /// <summary>Completes after the terminal update, and reports failures from run notifications.</summary>
     public Task RunFinished { get; private set; } = Task.CompletedTask;
 
+    private SimulationRunOptions RunOptions => new(snapshot.Workers, LowPriority: LowPriority);
+
+    /// <summary>Deals new cards, even when a saved result has the same seed.</summary>
     public void StartRun()
     {
         if (disposed || !CanRun) return;
-        var playerIndex = resolution.Config!.Coverage[0].Player;
-        var session = SetupRun.Start(repository, Setup, Library, snapshot.Seed, new(snapshot.Workers, LowPriority: LowPriority));
+        Follow(SetupRun.Start(repository, Setup, Library, snapshot.Seed, RunOptions, snapshot.Queue),
+            resolution.Config!.Coverage[0].Player);
+    }
+
+    /// <summary>Deals the matching saved result's cards again and saves them as another result.</summary>
+    public void RepeatMatch()
+    {
+        if (disposed || !CanRun || Match is not { } match || matched is not { } saved) return;
+        Follow(SetupRun.Repeat(repository, saved, RunOptions), match.PlayerIndex);
+    }
+
+    private void Follow(SetupRun session, int playerIndex)
+    {
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         activeRun = session;
         Run = new(SetupRunPhase.Running, PlayerIndex: playerIndex);
@@ -532,6 +640,9 @@ public sealed class SetupViewModel : IAsyncDisposable
 
     /// <summary>A file that could not be read or written, for display. Null when storage is fine.</summary>
     public string? StorageProblem { get; private set; }
+
+    /// <summary>The last write failed or has not happened yet.</summary>
+    public bool HasUnsavedChanges => dirty;
 
     private void ScheduleSave()
     {

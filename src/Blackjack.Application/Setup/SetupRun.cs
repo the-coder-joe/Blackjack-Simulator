@@ -44,8 +44,12 @@ public sealed class SetupRun
 
     /// <summary>Runs the saved inputs again. The saved batch size overrides the supplied batch size.</summary>
     public static SetupRun Repeat(RunRepository repository, RunSummary saved, SimulationRunOptions options)
-        => new(repository, () => WorkspaceSnapshot.FreezeConfig(saved.Run.Config), 0, saved.Run.Target, options, [],
+        => new(repository, () => WorkspaceSnapshot.FreezeConfig(saved.Run.Config), 0, RepeatTarget(saved.Run), options, [],
             repeat: saved);
+
+    /// <summary>A run that was saved early repeats the shoes it finished.</summary>
+    public static SimulationTarget RepeatTarget(RunHeader run)
+        => run.Reason == "SavedEarly" ? new(SimulationTargetKind.Shoes, run.Shoes) : run.Target;
 
     public void StopAndSave() => stop.Request(SimulationStopMode.StopAndSave);
     public void CancelAndDiscard() => stop.Request(SimulationStopMode.CancelAndDiscard);
@@ -91,8 +95,6 @@ public sealed class SetupRun
                 seed = first.Seed;
                 firstStream = first.Stream;
                 options = options with { ShoesPerBatch = repeat.Run.Settings.ShoesPerBatch };
-                if (repeat.Run.Reason == "SavedEarly")
-                    target = new(SimulationTargetKind.Shoes, repeat.Run.Shoes);
             }
             else if (options.ShoesPerBatch == null)
             {

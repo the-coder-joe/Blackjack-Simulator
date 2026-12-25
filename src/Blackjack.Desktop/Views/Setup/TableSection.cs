@@ -26,9 +26,28 @@ public sealed partial class SetupView
         Typed(shoe, "Burn cards", SetupInput.Burns, SetupField.Burns);
         var dealer = Card(left, "Dealer and payout");
         Row(dealer, "Soft 17", Choice("Dealer on soft 17", new[] { ("Stands", false), ("Hits", true) }, () => model.Setup.Game.HitSoft17, v => Game(g => g with { HitSoft17 = v })));
-        Row(dealer, "Blackjack pays", Choice("Blackjack payout", new[] { ("3:2", (3u, 2u)), ("6:5", (6u, 5u)), ("1:1", (1u, 1u)), ("Custom", (0u, 0u)) }, () => { var g = model.Setup.Game; var p = (g.NaturalNumerator, g.NaturalDenominator); return !customPayout && (p is (3, 2) or (6, 5) or (1, 1)) ? p : (0u, 0u); }, v => { customPayout = v == (0u, 0u); if (!customPayout) { model.ClearText(SetupInput.PayoutNumerator); model.ClearText(SetupInput.PayoutDenominator); Game(g => g with { NaturalNumerator = v.Item1, NaturalDenominator = v.Item2 }); } Changed(SetupChange.Setup); }, SetupField.Payout));
-        var numerator = Typed(dealer, "Payout amount", SetupInput.PayoutNumerator, SetupField.Payout); var denominator = Typed(dealer, "Per bet", SetupInput.PayoutDenominator);
-        refresh.Add(() => { var g = model.Setup.Game; numerator.IsVisible = denominator.IsVisible = customPayout || (g.NaturalNumerator, g.NaturalDenominator) is not ((3, 2) or (6, 5) or (1, 1)); });
+        (uint, uint) Payout()
+        {
+            var p = (model.Setup.Game.NaturalNumerator, model.Setup.Game.NaturalDenominator);
+            return !customPayout && (p is (3, 2) or (6, 5) or (1, 1)) ? p : (0u, 0u);
+        }
+        refresh.Add(() => customPayout |= Payout() == (0u, 0u));
+        Row(dealer, "Blackjack pays", Choice("Blackjack payout",
+            new[] { ("3:2", (3u, 2u)), ("6:5", (6u, 5u)), ("1:1", (1u, 1u)), ("Custom", (0u, 0u)) }, Payout, v =>
+            {
+                bool custom = v == (0u, 0u);
+                if (!custom)
+                {
+                    model.ClearText(SetupInput.PayoutNumerator);
+                    model.ClearText(SetupInput.PayoutDenominator);
+                    Game(g => g with { NaturalNumerator = v.Item1, NaturalDenominator = v.Item2 });
+                }
+                customPayout = custom; // Last, because the updates above refresh the page with the old payout.
+                Changed(SetupChange.Setup);
+            }, SetupField.Payout));
+        var numerator = Typed(dealer, "Payout amount", SetupInput.PayoutNumerator, SetupField.Payout);
+        var denominator = Typed(dealer, "Per bet", SetupInput.PayoutDenominator);
+        refresh.Add(() => numerator.IsVisible = denominator.IsVisible = customPayout);
         Row(dealer, "Insurance", Menu("Insurance", 116, new[] { ("Offered", Insurance.All), ("Not offered", Insurance.Disabled), ("Blackjack only", Insurance.NaturalsOnly) }, () => model.Setup.Game.Insurance, v => Game(g => g with { Insurance = v })));
         var split = Card(right, "Doubling and splitting");
         Row(split, "Double on", Choice("Doubling", new[] { ("Any two cards", false), ("Limited totals", true) }, () => model.Setup.Game.DoubleHard != null || model.Setup.Game.DoubleSoft != null,
@@ -49,14 +68,20 @@ public sealed partial class SetupView
         var surrender = Card(right, "Surrender");
         var late = Menu("Surrender", double.NaN, new[] { ("None", 0), ("Late", 1), ("Late, some dealer cards", 2) },
             () => model.Setup.Game.LateUpcards switch { 0 => 0, 0x7fe => 1, _ => 2 },
-            v => { if (v == 2) tableAdvanced.IsVisible = true; else Game(g => g with { LateUpcards = v == 1 ? 0x7feu : 0 }); });
-        late.MinWidth = 78;
+            v =>
+            {
+                if (v != 2) Game(g => g with { LateUpcards = v == 1 ? 0x7feu : 0 });
+            });
+        // Individual cards are chosen under Advanced, so the partial entry only describes that choice.
+        var partial = new ComboBoxItem { Content = "Late, some dealer cards" };
+        late.ItemsSource = new[] { new ComboBoxItem { Content = "None" }, new ComboBoxItem { Content = "Late" }, partial };
         Row(surrender, "Surrender", late);
         var earlyNote = Small("Early surrender is on. It follows a fixed built-in policy.");
         surrender.Children.Add(earlyNote);
         refresh.Add(() =>
         {
-            late.Width = late.SelectedIndex == 2 ? 184 : 68;
+            partial.IsVisible = partial.IsEnabled = late.SelectedIndex == 2;
+            late.Width = late.SelectedIndex == 2 ? 184 : 78;
             earlyNote.IsVisible = model.Setup.Game.EarlyUpcards != 0;
         });
 
@@ -91,10 +116,13 @@ public sealed partial class SetupView
             options.Children.Add(line);
         }
         options.Children.Add(Small("Early surrender uses a fixed built-in policy. The chart cannot change it yet."));
-        options.Children.Add(Toggle("Surrender after a split", () => model.Setup.Game.SurrenderAfterSplit,
-            v => Game(g => g with { SurrenderAfterSplit = v }), SetupField.SurrenderOptions));
-        options.Children.Add(Toggle("Surrender on more than two cards", () => model.Setup.Game.SurrenderMulti,
-            v => Game(g => g with { SurrenderMulti = v })));
+        var afterSplit = Toggle("Surrender after a split", () => model.Setup.Game.SurrenderAfterSplit,
+            v => Game(g => g with { SurrenderAfterSplit = v }));
+        var extraCard = Toggle("Surrender on more than two cards", () => model.Setup.Game.SurrenderMulti,
+            v => Game(g => g with { SurrenderMulti = v }));
+        options.Children.Add(afterSplit);
+        options.Children.Add(extraCard);
+        refresh.Add(() => fields[SetupField.SurrenderOptions] = model.Setup.Game.SurrenderAfterSplit ? afterSplit : extraCard);
         dealing.Children.Add(Heading("Splitting and dealing"));
         dealing.Children.Add(Toggle("Hit split aces", () => model.Setup.Game.HitSplitAces, v => Game(g => g with { HitSplitAces = v })));
         dealing.Children.Add(Toggle("Split unlike tens, such as K–Q", () => model.Setup.Game.EqualValuePairs, v => Game(g => g with { EqualValuePairs = v })));

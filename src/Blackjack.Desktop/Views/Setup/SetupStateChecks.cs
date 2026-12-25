@@ -35,7 +35,7 @@ public static class SetupStateChecks
 
     private static async Task CheckRevalidatingDrafts(string folder, RunRepository repo)
     {
-        await using var vm = new SetupViewModel(repo, folder, _ => Task.FromResult<IReadOnlyList<CatalogRun>>([]));
+        await using var vm = new SetupViewModel(repo, folder, (_, _) => Task.FromResult<CatalogRun?>(null));
         var events = new List<SetupChange>();
         vm.Changed += events.Add;
         vm.SetText(SetupInput.Cut, "350");
@@ -387,13 +387,24 @@ public static class SetupStateChecks
         await vm.MatchLookup;
         Check(vm.Match?.RunId == vm.Run.RunId, "Publishing refreshes an existing match.");
 
+        var early = (await repo.OpenAsync(vm.Run.RunId!.Value)).Summary;
+        Check(vm.Match!.Target == new SimulationTarget(SimulationTargetKind.Shoes, early.Run.Shoes),
+            "Repeating an early result targets the shoes it finished.");
+        vm.RepeatMatch();
+        await vm.RunFinished;
+        var repeated = vm.Run.RunId is Guid repeatedId ? (await repo.OpenAsync(repeatedId)).Summary : null;
+        Check(repeated != null && repeated.Run.RunId != early.Run.RunId && repeated.Run.DealerRounds == early.Run.DealerRounds &&
+            repeated.Replay.Select(batch => batch.Identity).SequenceEqual(early.Replay.Select(batch => batch.Identity)),
+            $"Repeat exactly deals the same cards into a new result. {vm.Run.Error}");
+        await vm.MatchLookup;
+
         var canceledAfterProgress = false;
         vm.Changed += CancelWithProgress;
         vm.StartRun();
         await vm.RunFinished;
         vm.Changed -= CancelWithProgress;
         Check(canceledAfterProgress && vm.Run is { Phase: SetupRunPhase.Discarded, RunId: null } &&
-            (await repo.FindAsync()).Count == 2, "Cancel discards completed batches without publishing.");
+            (await repo.FindAsync()).Count == 3, "Cancel discards completed batches without publishing.");
 
         var failing = new RunRepository(Path.Combine(folder, "publication-failure"),
             beforeRename: () => throw new IOException("Publication blocked for check."));
@@ -428,11 +439,11 @@ public static class SetupStateChecks
         var started = new ConcurrentQueue<TaskCompletionSource<IReadOnlyList<CatalogRun>>>();
         var store = new WorkspaceStore(Path.Combine(folder, "workspaces"));
         store.Save(new() { Setup = setup });
-        await using var vm = new SetupViewModel(repo, folder, _ =>
+        await using var vm = new SetupViewModel(repo, folder, async (resolution, _) =>
         {
             var result = new TaskCompletionSource<IReadOnlyList<CatalogRun>>(TaskCreationOptions.RunContinuationsAsynchronously);
             started.Enqueue(result);
-            return result.Task;
+            return SetupRun.FindMatch(resolution, await result.Task);
         });
         var stale = vm.MatchLookup;
         await Until(() => started.Count == 1, "The first catalog request starts.");

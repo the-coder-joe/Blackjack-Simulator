@@ -2,7 +2,7 @@ using Blackjack.Application;
 
 namespace Blackjack.Desktop.Views;
 
-// Invoked by the Outlook walkthrough with the materialized single-spot result.
+// Invoked by the Outlook walkthrough with the single-spot result, both in full and as Outlook loads it.
 internal static class OutlookStateChecks
 {
     static void Check(bool ok, string description)
@@ -10,10 +10,10 @@ internal static class OutlookStateChecks
         if (!ok) throw new InvalidOperationException("Outlook state check failed. " + description);
     }
 
-    public static async Task VerifyAsync(SavedRun run, AnalysisInputs inputs)
+    public static async Task VerifyAsync(SavedRun run, OutlookSample opened, AnalysisInputs inputs)
     {
         var vm = new OutlookViewModel();
-        Task<SavedRunAnalysis> Evaluate(AnalysisInputs draft) => vm.EvaluateAsync(run, draft, [], new bool[41], default);
+        Task<SavedRunAnalysis> Evaluate(AnalysisInputs draft) => vm.EvaluateAsync(opened, draft, [], new bool[41], default);
         Check(!vm.Ready && vm.Display == null && vm.EvaluationCount == 0, "Startup should be empty.");
         var baseline = await Evaluate(inputs);
         var first = vm.Display!;
@@ -51,7 +51,7 @@ internal static class OutlookStateChecks
             await Evaluate(inputs with { PlayerId = Guid.NewGuid() });
             throw new InvalidDataException("Missing player coverage was accepted.");
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("not collected")) { }
+        catch (ArgumentException ex) when (ex.Message.Contains("another player")) { }
         Check(!vm.Ready && ReferenceEquals(vm.Display, accepted), "Missing coverage must keep the previous display.");
 
         await ReversedReplies(run, inputs, baseline);
@@ -61,12 +61,13 @@ internal static class OutlookStateChecks
     {
         // A recording evaluator deliberately ignores cancellation. Resolve its tasks in any order.
         var calls = new List<(AnalysisInputs Inputs, TaskCompletionSource<SavedRunAnalysis> Reply)>();
-        var vm = new OutlookViewModel((_, draft, _) =>
+        var vm = new OutlookViewModel();
+        Task<SavedRunAnalysis> Record(AnalysisInputs draft, CancellationToken _)
         {
             var reply = new TaskCompletionSource<SavedRunAnalysis>(TaskCreationOptions.RunContinuationsAsynchronously);
             calls.Add((draft, reply));
             return reply.Task;
-        });
+        }
         var header = run.Summary.Run;
         var config = header.Config;
         var first = header.Players.Single(p => p.PlayerId == inputs.PlayerId);
@@ -79,7 +80,7 @@ internal static class OutlookStateChecks
             Coverage = [..config.Coverage, added]
         };
         var fixture = header with { Players = [..header.Players, second], Config = table };
-        var sample = run with { Summary = run.Summary with { Run = fixture } };
+        var sample = new OutlookSample(fixture, Record);
         Task<SavedRunAnalysis> Evaluate(AnalysisInputs draft) => vm.EvaluateAsync(sample, draft, [], new bool[41], default);
         async Task Reject(Task pending)
         {
