@@ -185,6 +185,13 @@ public sealed class SetupViewModel : IAsyncDisposable
     /// <summary>Applies a change to the setup, resolves again and schedules a save.</summary>
     public void Update(Func<GameSetup, GameSetup> change) => ApplySetup(change(Setup), Library);
 
+    /// <summary>Applies one edit that changes the setup and saved items together, such as saving a player.</summary>
+    public void Update(Func<GameSetup, SetupLibrary, (GameSetup Setup, SetupLibrary Library)> change)
+    {
+        var (setup, library) = change(Setup, Library);
+        ApplySetup(setup, library);
+    }
+
     public void UpdateLibrary(Func<SetupLibrary, SetupLibrary> change) => ApplySetup(Setup, change(Library));
 
     private void ApplySetup(GameSetup setup, SetupLibrary library, SetupResolution? resolved = null,
