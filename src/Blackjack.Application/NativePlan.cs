@@ -17,6 +17,7 @@ internal static unsafe partial class Native
     internal const uint Version = 2;
     internal struct Player { public int Counting, Second, Threshold, Playing, Enter, Leave; }
     internal struct Profile { public byte* Count; public ulong CountLength; public byte* Strategy; public ulong StrategyLength; }
+    internal struct Policy { public byte* Text; public ulong Length; }
     internal struct PlayerOptions { public int Initial, InsuranceEnabled, InsuranceThreshold; }
     internal struct Options
     {
@@ -102,9 +103,9 @@ internal static unsafe partial class Native
     [LibraryImport(Dll, EntryPoint = "bj_compile_profiles_v2")]
     internal static partial int CompileProfiles(Config* config, Profile* profiles, ulong profileCount,
         nint* plan, Info* info, ulong count, byte* error, ulong length);
-    [LibraryImport(Dll, EntryPoint = "bj_compile_options_v2")]
-    internal static partial int CompileOptions(Config* config, Profile* profiles, ulong profileCount,
-        Options* options, nint* plan, Info* info, ulong count, byte* error, ulong length);
+    [LibraryImport(Dll, EntryPoint = "bj_compile_policies_v2")]
+    internal static partial int CompilePolicies(Config* config, Profile* profiles, ulong profileCount,
+        Options* options, Policy* policies, ulong policyCount, nint* plan, Info* info, ulong count, byte* error, ulong length);
     [LibraryImport(Dll, EntryPoint = "bj_builtin_chart_v2")]
     internal static partial int BuiltInChart(int decks, int h17, int das, byte* actions, ulong capacity, byte* error, ulong length);
     [LibraryImport(Dll, EntryPoint = "bj_release_v2")]
@@ -169,12 +170,13 @@ public unsafe sealed class NativePlan : IDisposable
                 config.EarlyUpcards!=0 || config.SurrenderAfterSplit || config.SurrenderMulti || config.HitSplitAces ||
                 config.DealerSequence!=DealerSequence.AmericanPeek || config.Liability!=Liability.All ||
                 config.Players.Any(player=>player.InitialRunningCount!=0 || player.InsuranceThreshold!=null ||
-                    player.CountTags!=null || player.Strategy!=null);
+                    player.CountTags!=null || player.Strategy!=null || player.Participation!=null);
             if(!needsOptions)
                 Native.Check(Native.Compile(&input,&plan,output,input.CoverageCount,error,Native.ErrorSize),error);
             else
             {
                 var profiles = new Native.Profile[players.Length];
+                var policies = new Native.Policy[players.Length];
                 var options = config.Players.Select(player => new Native.PlayerOptions {
                     Initial = player.InitialRunningCount, InsuranceEnabled = player.InsuranceThreshold.HasValue ? 1 : 0,
                     InsuranceThreshold = player.InsuranceThreshold ?? 0 }).ToArray();
@@ -193,9 +195,15 @@ public unsafe sealed class NativePlan : IDisposable
                             profiles[i].Strategy = (byte*)Marshal.StringToCoTaskMemUTF8(player.Strategy);
                             profiles[i].StrategyLength = (ulong)System.Text.Encoding.UTF8.GetByteCount(player.Strategy);
                         }
+                        if (player.Participation is not null)
+                        {
+                            policies[i].Text = (byte*)Marshal.StringToCoTaskMemUTF8(player.Participation);
+                            policies[i].Length = (ulong)System.Text.Encoding.UTF8.GetByteCount(player.Participation);
+                        }
                     }
                     fixed (Native.Profile* profile = profiles)
                     fixed (Native.PlayerOptions* playerOptions = options)
+                    fixed (Native.Policy* policy = policies)
                     {
                         var extended = new Native.Options { Size = (uint)sizeof(Native.Options), Abi = Native.Version,
                             DoubleHard = config.DoubleHard ?? 0x1ffffc, DoubleSoft = config.DoubleSoft ?? 0x1ffffc,
@@ -203,7 +211,7 @@ public unsafe sealed class NativePlan : IDisposable
                             SurrenderMulti = config.SurrenderMulti ? 1 : 0, DealerSequence = (int)config.DealerSequence,
                             Liability = (int)config.Liability, HitSplitAces = config.HitSplitAces ? 1 : 0,
                             Players = playerOptions, PlayerCount = (ulong)options.Length };
-                        Native.Check(Native.CompileOptions(&input, profile, (ulong)profiles.Length, &extended,
+                        Native.Check(Native.CompilePolicies(&input, profile, (ulong)profiles.Length, &extended, policy, (ulong)policies.Length,
                             &plan, output, input.CoverageCount, error, Native.ErrorSize), error);
                     }
                 }
@@ -214,6 +222,7 @@ public unsafe sealed class NativePlan : IDisposable
                         Marshal.FreeCoTaskMem((nint)profile.Count);
                         Marshal.FreeCoTaskMem((nint)profile.Strategy);
                     }
+                    foreach (var policy in policies) Marshal.FreeCoTaskMem((nint)policy.Text);
                 }
             }
         }

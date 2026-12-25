@@ -14,13 +14,20 @@ namespace bj {
 // count separately, but a private card subsequently shown in public does not.
 class ObserverHistory {
 public:
-    explicit ObserverHistory(const CompiledCount& count) : count_(count) {}
+    // Absent betting and insurance counts fall back to the primary count.
+    explicit ObserverHistory(const CompiledCount& count, const CompiledCount* bet = nullptr,
+                             const CompiledCount* insurance = nullptr);
     ObserverHistory(CompiledCount&&) = delete;
     void expose(int position, Card card);
     CountSnapshot snapshot(const Shoe& shoe) const;
+    CountSnapshot bet_snapshot(const Shoe& shoe) const;
+    CountSnapshot insurance_snapshot(const Shoe& shoe) const;
 
 private:
+    CountSnapshot snapshot(const CountObserver& count, const Shoe& shoe) const;
+
     CountObserver count_;
+    std::optional<CountObserver> bet_, insurance_;
     std::bitset<Shoe::max_decks * Card::face_count> seen_;
     int visible_ = 0;
 };
@@ -48,6 +55,9 @@ struct Participation {
 
 struct Player {
     std::optional<CountDefinition> count = CountDefinition::hi_lo();
+    // Alternative tags for the same system. Betting tags drive participation and pre-bet
+    // buckets, insurance tags drive insurance entries. Playing decisions use count.
+    std::optional<CountTags> bet_tags, insurance_tags;
     StrategyDefinition strategy = StrategyDefinition::six_deck_basic();
     Participation participation;
 };
@@ -135,6 +145,7 @@ private:
     struct Binding {
         bool counting;
         CompiledCount count;
+        std::optional<CompiledCount> bet, insurance;
         CompiledStrategy strategy;
         Participation policy;
         std::vector<int> band_at;

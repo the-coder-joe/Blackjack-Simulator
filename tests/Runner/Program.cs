@@ -125,6 +125,10 @@ using (var early = new NativePlan(oneRound with { EarlyUpcards = (1u << 1) | (1u
 using (var delayed = new NativePlan(oneRound with { DealerSequence = DealerSequence.Delayed, Liability = Liability.Original }))
     Check(delayed.Scripted(request, hard16).DealerRounds == 1, "delayed dealer and liability rules");
 
+ReplayChecks.Run();
+CountTextChecks.Run();
+ParticipationChecks.Run();
+await QuickEstimateChecks.RunAsync();
 SetupChecks.Run();
 SetupEditingChecks.Run();
 await SetupRunChecks.RunAsync();

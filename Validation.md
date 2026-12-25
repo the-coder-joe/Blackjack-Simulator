@@ -6,6 +6,102 @@ The managed scripted tests compare Hi-Lo to neutral tags, then check hard 16 aga
 
 The short-deck variants use selected total-dependent adjustments from the [single- and double-deck reference charts](https://www.888casino.com/blog/blackjack-strategy-guide/blackjack-charts/) and [double-deck rule discussion](https://www.888casino.com/blog/blackjack-strategy/how-play-double-deck-blackjack-game/). A scripted hard eight against six distinguishes the single-deck decision from the two- and six-deck decisions. The three-deck game uses the shoe chart. These checks do not establish optimal play for every rule set.
 
+## Phase 19 — independent engine validation
+
+### Exact replay
+
+[ReplayOracle](tests/Runner/ReplayOracle.cs) deals, plays, counts and settles a known shoe with rules written separately from the engine. It takes only the count-free strategy chart from the engine. [ReplayChecks](tests/Runner/ReplayChecks.cs) shuffles shoes in C#, plays them through both, and compares every round's opening count, net result, splits, actions and insurance exactly. It runs with the ordinary Runner suite.
+
+All 832,266 rounds matched in 98 rule profiles, 250 shoes each. They cover the 16 combinations of soft 17, double after split, late surrender and resplit aces with 1, 2, 6 and 8 decks. The rest cover restricted doubling, early surrender, extended late surrender, hand limits, mixed tens, hit split aces, insurance choices, 6:5 and all four delayed-dealer loss rules. Replaying with one rule deliberately wrong was detected for each of the four common rules and each delayed-dealer rule. This does not show that the strategy chart is optimal, or test extra seats, participation or custom counts. The first version copied two engine faults instead of catching them: the early surrender choices and an unnecessary dealer draw without a hole card. The [second simulator](#comparison-with-a-second-simulator) found both.
+
+### All 16 rule combinations
+
+```powershell
+dotnet build tests/Validation -c Release -m:1
+dotnet tests/Validation/bin/Release/net10.0/Validation.dll 200000000 profiles
+dotnet tests/Validation/bin/Release/net10.0/Validation.dll 400000000 counts
+dotnet tests/Validation/bin/Release/net10.0/Validation.dll 500000000 edges
+```
+
+Six decks, 78 cards cut off, one spot, no insurance, at least 200 million rounds each, seed 20261223, first stream 54. Every SE is about 0.008 points. These include the cut-card effect, so they sit slightly above published fresh-shoe figures.
+
+| Dealer on soft 17 | Double after split | Late surrender | Resplit aces | House edge |
+|---|---|---|---|---:|
+| Stands | Yes | No | No | 0.4231% |
+| Stands | Yes | No | Yes | 0.3573% |
+| Stands | Yes | Yes | No | 0.3597% |
+| Stands | Yes | Yes | Yes | 0.2927% |
+| Stands | No | No | No | 0.5739% |
+| Stands | No | No | Yes | 0.5067% |
+| Stands | No | Yes | No | 0.4977% |
+| Stands | No | Yes | Yes | 0.4274% |
+| Hits | Yes | No | No | 0.6374% |
+| Hits | Yes | No | Yes | 0.5690% |
+| Hits | Yes | Yes | No | 0.5548% |
+| Hits | Yes | Yes | Yes | 0.4872% |
+| Hits | No | No | No | 0.7814% |
+| Hits | No | No | Yes | 0.7124% |
+| Hits | No | Yes | No | 0.6933% |
+| Hits | No | Yes | Yes | 0.6247% |
+
+### Published house edges
+
+These reshuffle after every round to remove the cut-card effect, with at least 500 million rounds each. The reference is the [total-dependent table](https://wizardofodds.com/games/blackjack/appendix/15/) with no surrender and no resplitting aces. It does not state its hand limit; ours is four. Every SE is about 0.005 points and the largest gap is 2.3 SE. The check fails beyond 0.01 points plus four SE.
+
+| Decks | Dealer on soft 17 | Double after split | Simulated | Published | Difference |
+|---:|---|---|---:|---:|---:|
+| 1 | Hits | No | 0.1984% | 0.1881% | +0.0103 |
+| 1 | Hits | Yes | 0.0460% | 0.0438% | +0.0022 |
+| 1 | Stands | No | 0.0002% | -0.0026% | +0.0028 |
+| 1 | Stands | Yes | -0.1409% | -0.1442% | +0.0033 |
+| 2 | Hits | No | 0.5310% | 0.5365% | -0.0055 |
+| 2 | Hits | Yes | 0.3958% | 0.3911% | +0.0047 |
+| 2 | Stands | No | 0.3282% | 0.3350% | -0.0068 |
+| 2 | Stands | Yes | 0.2010% | 0.1923% | +0.0087 |
+| 4 | Hits | No | 0.7182% | 0.7067% | +0.0115 |
+| 4 | Hits | Yes | 0.5578% | 0.5617% | -0.0039 |
+| 4 | Stands | No | 0.4978% | 0.4951% | +0.0027 |
+| 4 | Stands | Yes | 0.3518% | 0.3530% | -0.0012 |
+| 6 | Hits | No | 0.7544% | 0.7629% | -0.0085 |
+| 6 | Hits | Yes | 0.6206% | 0.6184% | +0.0022 |
+| 6 | Stands | No | 0.5535% | 0.5480% | +0.0055 |
+| 6 | Stands | Yes | 0.4061% | 0.4062% | -0.0001 |
+| 8 | Hits | No | 0.7849% | 0.7911% | -0.0062 |
+| 8 | Hits | Yes | 0.6501% | 0.6468% | +0.0033 |
+| 8 | Stands | No | 0.5817% | 0.5744% | +0.0073 |
+| 8 | Stands | Yes | 0.4385% | 0.4329% | +0.0056 |
+
+The table has no surrender or resplit-ace figures. Those are checked as [eight-deck rule effects](https://wizardofodds.com/games/blackjack/rule-variations/) on the player's return, each with an SE of about 0.007 points.
+
+| Rule change | Simulated | Published |
+|---|---:|---:|
+| Dealer hits soft 17 | -0.206 | -0.22 |
+| No double after split | -0.140 | -0.14 |
+| Late surrender against ten | +0.073 | +0.07 |
+| Resplit aces | +0.079 | +0.08 |
+
+### Hi-Lo results by count
+
+The reference is a published simulation with charts of [frequency](https://www.blackjackincolor.com/truecount1.htm) and [advantage](https://www.blackjackincolor.com/truecount2.htm) by true count. It used six decks, S17, DAS, late surrender, 4.81 decks dealt, half-deck estimates and truncated counts. The published values below were measured from chart pixels: about 0.15 points for frequency and 0.003 for gain. The gain scale was confirmed by the page's own statement that +1 is worth 0.79 points more than zero. Our runs match those settings, with at least 400 million rounds each. "Gain" is the advantage at a count minus the advantage at the count below.
+
+| Count | Published frequency % | Alone | 1 other player | 3 other players | Published gain | Gain, 1 other player |
+|---:|---:|---:|---:|---:|---:|---:|
+| -4 | 2.8 | 3.152 | 2.908 | 2.817 | 0.456 | 0.598 ± 0.060 |
+| -3 | 3.7 | 4.035 | 3.809 | 3.714 | 0.474 | 0.505 ± 0.045 |
+| -2 | 7.8 | 8.238 | 7.929 | 7.779 | 0.501 | 0.473 ± 0.036 |
+| -1 |  | 11.796 | 11.541 | 11.389 | 0.459 | 0.465 ± 0.027 |
+| 0 |  | 41.583 | 41.936 | 42.474 | 0.718 | 0.720 ± 0.019 |
+| +1 |  | 10.557 | 10.892 | 10.911 | 0.790 | 0.791 ± 0.020 |
+| +2 | 7.7 | 7.096 | 7.459 | 7.509 | 0.593 | 0.556 ± 0.027 |
+| +3 | 3.7 | 3.355 | 3.561 | 3.585 | 0.590 | 0.596 ± 0.037 |
+| +4 | 2.8 | 2.509 | 2.701 | 2.725 | 0.659 | 0.618 ± 0.046 |
+| +5 |  | 1.137 | 1.233 | 1.246 | 0.692 | 0.680 ± 0.062 |
+| +6 |  | 0.922 | 1.003 | 1.017 | 0.727 | 0.719 ± 0.077 |
+
+The reference does not state its number of players, how half decks are rounded, or whether aces can be resplit. It used over 100 playing deviations and ours used 22. Treat this as agreement with a closely matched source, not an exact reproduction. The program prints these without a pass limit.
+
+**The unseen hole card matters when playing alone.** Under the [current reveal rule](Round-Execution.md) the hole card stays uncounted if the player has already busted, surrendered or had a natural. After a negative peek an unseen card under an ace or ten tends to be low, so the observed count runs low. In a separate one-player replay of 23 million rounds with exact counts and the same 4.81 decks dealt, always turning the card over raised +3 from 3.46% to 3.81% of rounds and +5 from 1.19% to 1.34%. A dealer who always shows the card would therefore give a solo player more high counts than we report. There is no setting for this yet.
+
 ## Comparison with a second simulator
 
 The [reference simulator](tests/Reference/README.md) is a separate implementation of the rules. It deals the same shoes as the engine and compares every round, then compares long-run averages with its own shuffles. Its notes record results, the engine faults it found and what it does not cover.
@@ -48,7 +144,7 @@ After storage reuse the 1,000,002,035-round test took 54.901 s (18.21 million ro
 
 ## Phase 11A — six-deck regression checks
 
-Build native Release first. The argument is the minimum number of dealer rounds per cut-card scenario. Use 1000000 for a quick check or reproduce the recorded run below.
+These historical runs predate the Phase 19 program, which now runs all 16 profiles. Build native Release first. The argument is the minimum number of dealer rounds per cut-card scenario. Use 1000000 for a quick check or reproduce the recorded run below.
 
 ```powershell
 dotnet build tests/Validation -c Release -m:1
@@ -68,9 +164,9 @@ Seed 20261223, first stream 54, one spot, 3:2, US peek, double on any two, up to
 | Allow resplitting aces | 100,000,780 | 0.3487% | 0.0116 |
 | Baseline, first round only | 100,000,768 | 0.4215% | 0.0116 |
 
-The first-round check isolates the [cut-card effect](https://wizardofodds.com/games/blackjack/cut-card-effect/) by reshuffling every round. It always targets 100 million rounds, finishes the last 1,024-shoe group and checks that every prebet count is zero. The estimate was 1.32 SE from the [six-deck total-dependent reference of 0.4062%](https://wizardofodds.com/games/blackjack/appendix/15/). A deviation above four SE, about 0.046 percentage points, fails this smoke test. The other scenarios are diagnostics. The H17 and no-DAS variants retain the baseline strategy, so exact agreement with rule-optimized tables is not expected.
+The first-round check isolates the [cut-card effect](https://wizardofodds.com/games/blackjack/cut-card-effect/) by reshuffling every round. The program always targets at least 100 million rounds for this game, finishes the last 1,024-shoe group and checks that every prebet count is zero. The estimate was 1.32 SE from the [six-deck total-dependent reference of 0.4062%](https://wizardofodds.com/games/blackjack/appendix/15/). A deviation above four SE, about 0.046 percentage points, fails this smoke test. The other scenarios are diagnostics. At that time the H17 and no-DAS variants retained the baseline strategy, so exact agreement with rule-optimized tables is not expected.
 
-The CLI prints all floored Hi-Lo count frequencies and conditional player returns. At TC 0 the baseline observed 26.2502% of rounds with −0.1793% player EV. At +3 it observed 3.3729% with +1.2594% EV. Independent per-count reference validation remains open. The analysis checks separately verify an eight-opportunity ledger with two correlated spots, unequal wager repricing, paired differences, DI, comparative score and modeled ruin. A benchmark stake scaling check verifies standardized SCORE at 13.5% modeled ruin on $10,000.
+The CLI prints all floored Hi-Lo count frequencies and conditional player returns. At TC 0 the baseline observed 26.2502% of rounds with −0.1793% player EV. At +3 it observed 3.3729% with +1.2594% EV. See [Phase 19](#hi-lo-results-by-count) for the outside comparison. The analysis checks separately verify an eight-opportunity ledger with two correlated spots, unequal wager repricing, paired differences, DI, comparative score and modeled ruin. A benchmark stake scaling check verifies standardized SCORE at 13.5% modeled ruin on $10,000.
 
 Use small, targeted checks at the layers where failures can occur. Track each test or fixture against relevant [requirements](Blackjack-Requirements.md) and retain seeds, input versions and reproduction commands with failures. A full second engine and Lean proofs are optional follow-up work. Neither is a gate for implementing the simulator or validating its production path.
 
@@ -84,7 +180,7 @@ cmake --build build/native --config Release
 ctest --test-dir build/native -C Release --output-on-failure
 ```
 
-Expect sixteen passes. The [smoke test](tests/native_smoke.c) checks ABI v2 and the [boundary test](tests/abi_test.cpp) compares DLL output against the C++ collector, including each undersized transfer buffer. Five [standalone fixtures](#existing-fixtures) remain independent reference cases. Nine native tests use the C++ engine objects built for the DLL. Rebuild after edits before rerunning CTest.
+Expect seventeen passes. The [smoke test](tests/native_smoke.c) checks ABI v2 and the [boundary test](tests/abi_test.cpp) compares DLL output against the C++ collector, including each undersized transfer buffer. Five [standalone fixtures](#existing-fixtures) remain independent reference cases. Nine native tests use the C++ engine objects built for the DLL. Rebuild after edits before rerunning CTest.
 
 ### Managed runner
 

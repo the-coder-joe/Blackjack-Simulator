@@ -3,6 +3,7 @@
 #include "round.hpp"
 
 #include <array>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -45,6 +46,10 @@ std::int64_t quantize(Rational value, int steps, CountRounding rounding);
 
 using CountTags = std::array<Rational, Card::face_count>;
 
+// Adds weight times the surplus of the marked faces among the cards seen: how many were seen,
+// less the number expected from a full deck's proportions.
+CountTags with_surplus(CountTags tags, const std::bitset<Card::face_count>& faces, Rational weight);
+
 struct SideCountDefinition {
     std::string name;
     CountTags tags{};
@@ -71,6 +76,7 @@ struct CountDefinition {
     CountRounding final_rounding{CountRounding::floor};
     std::vector<CountSegment> segments; // Empty uses the ordinary remaining-decks divisor.
     std::vector<SideCountDefinition> side_counts;
+    Rational shift{}; // Added to the true count after conversion and before final rounding.
 
     static CountDefinition hi_lo();
 };
@@ -104,6 +110,7 @@ private:
     bool true_count_{};
     CountBasis basis_{};
     CountRounding rounding_{};
+    Rational shift_{};
     Grid primary_;
     std::vector<Grid> sides_;
     std::vector<DepthConversion> conversions_;
