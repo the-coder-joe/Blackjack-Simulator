@@ -1,5 +1,7 @@
 # Requirements coverage audit
 
+For the desktop and engine assessment at `3027c2e`, see the [application requirements audit](Application-Requirements-Audit.md).
+
 This audit is a historical backend snapshot. The former Workbench UI has been removed. Results currently has no save or workspace UI; other UI pages have not been planned. Historical UI evidence does not establish current UI support.
 
 This is an implementation inventory against [Blackjack-Requirements.md](Blackjack-Requirements.md), not certification of CVCX equivalence. Status describes the code and available fixtures. A supported item still needs its stated acceptance check before release. Partial means some behavior exists with a material gap. Open means no adequate implementation or verification was found. External means evidence or a separate service is needed.
