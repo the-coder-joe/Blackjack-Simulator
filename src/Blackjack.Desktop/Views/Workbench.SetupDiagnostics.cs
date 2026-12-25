@@ -213,6 +213,13 @@ public partial class Workbench
                 var value = Find<ProgressBar>(this, "Simulation progress").Value;
                 Check(value > 0 && Math.Abs(value - setup.Run.Progress!.DealerRounds * 100d / 100_000_000) < 1e-9,
                     "Live progress uses the frozen target");
+                var speed = SetupView.SpeedLabel(SetupRunPhase.Running, setup.Run.Progress);
+                Check(speed.Contains(" elapsed · about ") && speed.Contains(" left · ") && speed.Contains(" rounds per second"),
+                    $"Live progress shows time and speed. {speed}");
+                Check(!SetupView.SpeedLabel(SetupRunPhase.Stopping, setup.Run.Progress).Contains(" left") &&
+                    SetupView.SpeedLabel(SetupRunPhase.Saved, setup.Run.Progress).StartsWith("Took ") &&
+                    SetupView.SpeedLabel(SetupRunPhase.Discarded, setup.Run.Progress) == "",
+                    "Time left ends with a stop request, and a saved run keeps its duration");
                 await Both("running");
                 Click("Table");
                 Click("Show run progress");

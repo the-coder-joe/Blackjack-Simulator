@@ -23,6 +23,15 @@ internal static class ResultsStateChecks
         var plusThree = first.Price.Counts.Single(c => c.Count == 3).Metrics;
         Check(first.Cells[23].Contribution == plusThree.Profit * inputs.HandsPerHour / first.Price.Hands,
             "+3 uses the original hands for the whole sample.");
+        var margins = ResultsMargins.From(first.Price);
+        Check(first.Price.HourlyStandardError is > 0 && margins.Hourly > 0 &&
+            Math.Abs(margins.Hourly.GetValueOrDefault() / first.Price.HourlyStandardError.Value - 1.959963984540054) < 1e-12 &&
+            margins.Edge > first.Price.EdgeStandardError, "Margins of error must be 95% of the sampling error.");
+        Check(ResultsMargins.From(first.Price with { Hourly = margins.Hourly.GetValueOrDefault() / 2 }).Score == null &&
+            ResultsMargins.From(first.Price with { Hourly = margins.Hourly.GetValueOrDefault() * 2 }).Score != null,
+            "The score margin must be hidden when the win rate could be zero.");
+        Check(ResultsMargins.From(first.Price with { HourlyStandardError = null, EdgeStandardError = null,
+            ComparativeScoreStandardError = null }) == default, "Missing sampling errors must not become margins.");
         var copy = first.Inputs;
         copy.Ramp.X[23] = 999;
         Check(first.Inputs.Ramp.X[23] == inputs.Ramp.X[23], "Wager arrays must be independently owned.");
