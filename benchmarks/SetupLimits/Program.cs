@@ -11,7 +11,8 @@ if (args.Length > 0 && args[0] == "large") {
         var players = Enumerable.Range(0, count).Select(i => first with { Id = Guid.NewGuid(), Name = $"Player {i+1}", Record = all ? (CollectionFlags)15 : CollectionFlags.Standard }).ToArray();
         setup = setup with { Players = System.Collections.Immutable.ImmutableList.CreateRange(players), Seats = System.Collections.Immutable.ImmutableList.CreateRange(players.Select((p,i) => new TableSeat(i + 1, p.Id, 1))), FocalPlayerId = players[0].Id, Target = setup.Target with { Count = rounds } };
         var repository = new RunRepository(dir);
-        var result = await SetupRun.Start(repository, setup, new SetupLibrary(), 20261224, new SimulationRunOptions(WorkerCount: Math.Max(1, Environment.ProcessorCount - 2))).Completion;
+        int workerCount = Math.Clamp(Environment.ProcessorCount - 2, 1, SimulationRunOptions.MaxWorkerCount);
+        var result = await SetupRun.Start(repository, setup, new SetupLibrary(), 20261224, new SimulationRunOptions(WorkerCount: workerCount)).Completion;
         Console.WriteLine($"publish status={result.Status} id={result.RunId} error={result.Error} seconds={watch.Elapsed.TotalSeconds:F1}");
         if (result.RunId is Guid id) {
             Console.WriteLine($"repository-bytes={Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length)} archive-bytes={Directory.GetFiles(dir, "*.bjarchive", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length)}");

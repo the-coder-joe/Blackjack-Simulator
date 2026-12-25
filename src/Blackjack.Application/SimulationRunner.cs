@@ -38,8 +38,14 @@ public sealed record SimulationScenario(string Id, SimulationConfig Config, ulon
     ulong FirstStream, SimulationTarget Target, SimulationStop? Stop = null);
 
 public sealed record SimulationRunOptions(int? WorkerCount = null, ulong? ShoesPerBatch = null,
-    bool LowPriority = false);
+    bool LowPriority = false)
+{
+    public const int MaxWorkerCount = 64;
+    public static int AutomaticWorkerCount => Math.Clamp(Environment.ProcessorCount - 1, 1, MaxWorkerCount);
+    public static bool IsValidWorkerCount(int count) => count is >= 1 and <= MaxWorkerCount;
+}
 
+/// <summary>WorkerCount is the effective worker pool size for the submission.</summary>
 public sealed record SimulationExecutionSettings(SimulationRunOptions Requested, int WorkerCount,
     ulong ShoesPerBatch, bool LowPriority);
 
@@ -87,9 +93,10 @@ public sealed class SimulationRunner
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(onBatchCommitted);
 
-        int workerCount = options.WorkerCount ?? Math.Max(1, Environment.ProcessorCount - 1);
-        if (workerCount is <= 0 or > int.MaxValue / 2)
-            throw new ArgumentOutOfRangeException(nameof(options), "Worker count must be positive and allow twice as many outstanding batches.");
+        int workerLimit = options.WorkerCount ?? SimulationRunOptions.AutomaticWorkerCount;
+        if (!SimulationRunOptions.IsValidWorkerCount(workerLimit))
+            throw new ArgumentOutOfRangeException(nameof(options),
+                $"Worker count must be between 1 and {SimulationRunOptions.MaxWorkerCount}.");
         if (options.ShoesPerBatch == 0)
             throw new ArgumentOutOfRangeException(nameof(options), "Batch size must be positive.");
 
@@ -141,11 +148,11 @@ public sealed class SimulationRunner
             }
         }
 
-        return Task.Run(() => Run(members, options, workerCount, onBatchCommitted, onProgress, cancellationToken));
+        return Task.Run(() => Run(members, options, workerLimit, onBatchCommitted, onProgress, cancellationToken));
     }
 
     private IReadOnlyList<SimulationRunResult> Run(List<Member> members, SimulationRunOptions options,
-        int workerCount, Action<string, BatchResult> onBatchCommitted, Action<SimulationProgress>? onProgress,
+        int workerLimit, Action<string, BatchResult> onBatchCommitted, Action<SimulationProgress>? onProgress,
         CancellationToken cancellationToken)
     {
         var gate = new object();
@@ -154,7 +161,7 @@ public sealed class SimulationRunner
         var elapsed = Stopwatch.StartNew();
         using var process = Process.GetCurrentProcess();
         TimeSpan? initialCpu = ReadCpu(process);
-        int capacity = 2 * workerCount;
+        int capacity = 0;
         int outstanding = 0;
         int activeWorkers = 0;
         int nextMember = 0;
@@ -291,21 +298,33 @@ public sealed class SimulationRunner
                 (member.Plan, member.Error) = compiled;
             }
 
-            if (members.Any(member => member.Plan is not null))
+            int workerCount = 0;
+            foreach (var member in members)
             {
-                for (int i = 0; i < workerCount; i++)
-                {
-                    var worker = new Thread(Work) { IsBackground = true, Name = $"Blackjack simulation {i + 1}" };
-                    if (options.LowPriority)
-                    {
-                        try { worker.Priority = ThreadPriority.BelowNormal; }
-                        catch (PlatformNotSupportedException) { effectiveLowPriority = false; }
-                        catch (System.ComponentModel.Win32Exception) { effectiveLowPriority = false; }
-                    }
+                RefreshStop(member);
+                if (member.Plan is null || member.Stop is not null) continue;
 
-                    worker.Start();
-                    workers.Add(worker);
+                // A round target generally cannot be converted to a batch count before dealing.
+                ulong batches = member.Scenario.Target.Kind == SimulationTargetKind.Shoes
+                    ? (member.Scenario.Target.Count - 1) / member.ShoesPerBatch + 1
+                    : member.StreamCount;
+                workerCount += (int)Math.Min(batches, (ulong)(workerLimit - workerCount));
+                if (workerCount == workerLimit) break;
+            }
+
+            capacity = 2 * workerCount;
+            for (int i = 0; i < workerCount; i++)
+            {
+                var worker = new Thread(Work) { IsBackground = true, Name = $"Blackjack simulation {i + 1}" };
+                if (options.LowPriority)
+                {
+                    try { worker.Priority = ThreadPriority.BelowNormal; }
+                    catch (PlatformNotSupportedException) { effectiveLowPriority = false; }
+                    catch (System.ComponentModel.Win32Exception) { effectiveLowPriority = false; }
                 }
+
+                worker.Start();
+                workers.Add(worker);
             }
 
             int remaining = members.Count;

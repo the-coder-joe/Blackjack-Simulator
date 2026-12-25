@@ -41,7 +41,11 @@ public sealed partial class SetupView
         AutomationProperties.SetName((Border)card.Parent!, "Queue");
         card.Children.Add(queueRows);
         runQueue.HorizontalAlignment = HorizontalAlignment.Left;
-        runQueue.Click += (_, _) => model.StartQueue();
+        runQueue.Click += (_, _) =>
+        {
+            if (model.CanRunQueue) model.StartQueue();
+            else if (model.InputError(SetupInput.Workers) != null) ShowProblems();
+        };
         card.Children.Add(runQueue);
     }
 

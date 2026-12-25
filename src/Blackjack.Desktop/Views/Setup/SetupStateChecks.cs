@@ -24,10 +24,12 @@ public static class SetupStateChecks
     {
         var repo = new RunRepository(Path.Combine(root, "runs"));
         await CheckEditing(Path.Combine(root, "editing"), repo);
+        await CheckWorkerSettings(Path.Combine(root, "workers"), repo);
         await CheckRevalidatingDrafts(Path.Combine(root, "drafts"), repo);
         await CheckBetLimitEditing(Path.Combine(root, "bet-limits"), repo);
         await CheckRecovery(Path.Combine(root, "recovery"), repo);
         await CheckWorkspaceOrder(Path.Combine(root, "workspace-order"), repo);
+        await CheckQueueRecovery(Path.Combine(root, "queue-recovery"), repo);
         await CheckRuns(Path.Combine(root, "run-state"), repo);
     }
 
@@ -64,6 +66,39 @@ public static class SetupStateChecks
         vm.SetText(SetupInput.TableMinimum, "7");
         Check(vm.CanRun && vm.Setup.TableMinimum == 7m && vm.Setup.TableMaximum == 7m,
             "Equal limits are valid.");
+    }
+
+    private static async Task CheckWorkerSettings(string folder, RunRepository repo)
+    {
+        var store = new WorkspaceStore(Path.Combine(folder, "workspaces"));
+        var saved = store.Save(new()
+        {
+            Workers = int.MaxValue,
+            Queue = [new(Guid.NewGuid(), "Saved job", new(), 42, 0, new(SimulationTargetKind.Shoes, 1))]
+        });
+        await using (var vm = new SetupViewModel(repo, folder, (_, _) => Task.FromResult<CatalogRun?>(null)))
+        {
+            string max = SimulationRunOptions.MaxWorkerCount.ToString(CultureInfo.CurrentCulture);
+            Check(vm.Text(SetupInput.Workers) == int.MaxValue.ToString(CultureInfo.CurrentCulture) &&
+                vm.InputError(SetupInput.Workers)?.Contains(max) == true && !vm.CanRun && !vm.CanRunQueue,
+                "A saved oversized count remains editable and blocks both run paths.");
+            vm.StartRun();
+            vm.StartQueue();
+            Check(!vm.IsRunActive, "An invalid saved count cannot start a run or queue.");
+            vm.SetText(SetupInput.Workers, max);
+            Check(vm.CanRun && vm.CanRunQueue, "The maximum worker count is accepted.");
+            foreach (var invalid in new[] { "0", "-1", (SimulationRunOptions.MaxWorkerCount + 1).ToString(CultureInfo.CurrentCulture), "2147483648" })
+            {
+                vm.SetText(SetupInput.Workers, invalid);
+                Check(!vm.CanRun && !vm.CanRunQueue && vm.InputError(SetupInput.Workers) != null,
+                    "An invalid worker draft blocks runs.");
+            }
+            vm.SetText(SetupInput.Workers, "");
+            Check(vm.CanRun && vm.CanRunQueue && vm.AutomaticWorkers == SimulationRunOptions.AutomaticWorkerCount,
+                "Clearing the field restores bounded automatic workers.");
+            await vm.SaveNowAsync();
+        }
+        Check(store.Open(saved.Id).Workers == null, "The corrected worker setting persists.");
     }
 
     private static async Task CheckRevalidatingDrafts(string folder, RunRepository repo)
@@ -136,17 +171,35 @@ public static class SetupStateChecks
 
         await using (var vm = new SetupViewModel(repo, folder))
         {
-            Check(vm.CanRun && vm.StorageProblem?.Contains(badWorkspace) == true && vm.StorageProblem.Contains(badLibrary),
-                "A corrupt workspace and library use defaults and name both files.");
+            Check(vm.CanRun && !vm.CanEditLibrary && vm.StorageProblem?.Contains(badWorkspace) == true &&
+                vm.StorageProblem.Contains(badLibrary) && vm.StorageProblem.Contains("reopen the app"),
+                "Corrupt storage uses defaults, names both files and explains how to restore library editing.");
+            var setup = vm.Setup;
+            var originalLibrary = vm.Library;
+            var player = setup.FocalPlayerId;
+            var strategy = new BasicStrategy(Guid.NewGuid(), "New strategy");
+            var count = SetupLibrary.HiLo with { Id = Guid.NewGuid(), Name = "New count" };
+            Check(!vm.UpdateLibrary(library => library.Save(strategy)) &&
+                !vm.Update((current, library) => SetupEditing.SaveStrategyAsNew(current, library, player, strategy)) &&
+                !vm.Update((current, library) => SetupEditing.SaveCountAsNew(current, library, player, count)) &&
+                !vm.Update((current, library) => SetupEditing.SaveAsNewPlayer(current, library, player, "New player", Guid.NewGuid())),
+                "Both standalone and combined library edits are rejected.");
+            Check(vm.Setup == setup && vm.Library == originalLibrary && !vm.HasUnsavedChanges,
+                "Rejected edits leave no new settings, library items or pending saves.");
             vm.SetText(SetupInput.Amount, "83");
-            vm.UpdateLibrary(library => library.Save(new BasicStrategy(Guid.NewGuid(), "In memory")));
             await vm.SaveNowAsync();
+            Check(!vm.HasUnsavedChanges, "An ordinary workspace edit still saves.");
         }
         Check(File.ReadAllBytes(badWorkspace).SequenceEqual(workspaceBytes) &&
             File.ReadAllBytes(badLibrary).SequenceEqual(libraryBytes) && Directory.GetFiles(workspaces).Length == 2,
             "Recovery saves to a new workspace and preserves both bad files byte for byte.");
         await using (var vm = new SetupViewModel(repo, folder))
-            Check(vm.Setup.Target.Count == 83 && vm.Library.Strategies.Count == 0, "Restart picks the recovered workspace.");
+            Check(vm.CanRun && !vm.CanEditLibrary && vm.Setup.Target.Count == 83 &&
+                vm.Setup.Players.Single() is { SavedPlayerId: null, Overrides: { } settings } &&
+                settings.StrategyId == SetupLibrary.BasicId && settings.CountId == SetupLibrary.HiLoId,
+                "Restart picks the recovered workspace with all of its original references.");
+
+        await CheckLibraryWriteFailure(Path.Combine(folder, "library-write"), repo);
 
         var future = Path.Combine(folder, "future");
         var futureWorkspaces = Path.Combine(future, "workspaces");
@@ -160,6 +213,35 @@ public static class SetupStateChecks
             vm.SetText(SetupInput.Amount, "23");
         }
         Check(File.ReadAllBytes(futureFile).SequenceEqual(futureBytes), "An unsupported workspace is also preserved.");
+    }
+
+    private static async Task CheckLibraryWriteFailure(string folder, RunRepository repo)
+    {
+        var libraryPath = Path.Combine(folder, "setup-library.json");
+        var workspaces = new WorkspaceStore(Path.Combine(folder, "workspaces"));
+        var setup = GameSetup.Default();
+        var prior = workspaces.Save(new() { Setup = setup });
+        var savedPlayerId = Guid.NewGuid();
+        await using (var vm = new SetupViewModel(repo, folder))
+        {
+            Directory.CreateDirectory(libraryPath);
+            Check(vm.CanEditLibrary &&
+                vm.Update((current, library) => SetupEditing.SaveAsNewPlayer(current, library, setup.FocalPlayerId,
+                    "New player", savedPlayerId)), "A healthy library accepts a combined edit.");
+            await vm.SaveNowAsync();
+            Check(vm.HasUnsavedChanges && vm.StorageProblem?.Contains(libraryPath) == true &&
+                workspaces.Open(prior.Id).Setup?.Players.Single().SavedPlayerId == null,
+                "A failed library replacement leaves the previously saved workspace intact.");
+
+            Directory.Delete(libraryPath);
+            await vm.SaveNowAsync();
+            Check(!vm.HasUnsavedChanges && vm.StorageProblem == null, "A retry writes both files.");
+        }
+
+        await using var restored = new SetupViewModel(repo, folder);
+        Check(restored.CanRun && restored.Setup.Players.Single().SavedPlayerId == savedPlayerId &&
+            restored.Library.Player(savedPlayerId)?.Name == "New player",
+            "The retried workspace resolves its saved player after a restart.");
     }
 
     private static async Task CheckWorkspaceOrder(string folder, RunRepository repo)
@@ -183,6 +265,55 @@ public static class SetupStateChecks
         }
         Check(store.Open(newer.Id).Seed == 13 && File.ReadAllBytes(badFile).SequenceEqual(badBytes),
             "Recovery saves back to the readable workspace and preserves the damaged file.");
+    }
+
+    private static async Task CheckQueueRecovery(string folder, RunRepository repo)
+    {
+        (string Name, string QueueJson)[] cases =
+        [
+            ("omitted", ""), ("null", ",\"Queue\":null"), ("null-entry", ",\"Queue\":[null]"),
+            ("bad-shape", ",\"Queue\":{}"), ("bad-entry", ",\"Queue\":[{}]")
+        ];
+        foreach (var (name, queueJson) in cases)
+        foreach (var hasOlder in new[] { false, true })
+        {
+            var path = Path.Combine(folder, name, hasOlder ? "with-older" : "without-older");
+            var workspaces = Path.Combine(path, "workspaces");
+            Directory.CreateDirectory(workspaces);
+            var store = new WorkspaceStore(workspaces);
+            var entry = new SetupQueueEntry(Guid.NewGuid(), "Kept scenario", new(), 75, null,
+                new(SimulationTargetKind.Shoes, 10));
+            var older = hasOlder ? store.Save(new() { Name = "Older setup", Seed = 75, Queue = [entry] }) : null;
+            var id = Guid.NewGuid();
+            var file = Path.Combine(workspaces, $"{id:D}.bjworkspace");
+            File.WriteAllText(file, $$"""{"SchemaVersion":2,"Id":"{{id:D}}","Seed":13{{queueJson}}}""");
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
+            var bytes = File.ReadAllBytes(file);
+
+            await using (var vm = new SetupViewModel(repo, path, (_, _) => Task.FromResult<CatalogRun?>(null)))
+            {
+                if (name == "omitted")
+                {
+                    Check(vm.Queue.IsEmpty && vm.Text(SetupInput.Seed) == "13" && vm.StorageProblem == null,
+                        "An omitted queue restores the newest setup with an empty queue.");
+                    continue;
+                }
+
+                var description = $"A {name} queue with hasOlder={hasOlder}";
+                var destination = hasOlder ? "your recovered setup \"Older setup\"" : "a new file";
+                Check(vm.CanRun && vm.StorageProblem?.Contains(file) == true &&
+                    vm.StorageProblem.Contains("The file has been kept.") && vm.StorageProblem.Contains(destination),
+                    $"{description} reports the preserved file and recovery destination.");
+                Check(hasOlder ? vm.Queue.Count == 1 && vm.Queue[0].Id == entry.Id && vm.Text(SetupInput.Seed) == "75"
+                    : vm.Queue.IsEmpty && vm.Text(SetupInput.Seed) == "42", $"{description} restores a usable queue.");
+                vm.SetText(SetupInput.Seed, "83");
+                await vm.SaveNowAsync();
+            }
+
+            Check(File.ReadAllBytes(file).SequenceEqual(bytes), $"Recovery preserves the {name} workspace byte for byte.");
+            var saved = older == null ? store.List().Single(info => info.Id != id).Id : older.Id;
+            Check(store.Open(saved).Seed == 83, "Edits are saved at the reported recovery destination.");
+        }
     }
 
     private static async Task CheckRuns(string folder, RunRepository repo)

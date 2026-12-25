@@ -216,7 +216,7 @@ public sealed partial class SetupView
     void SetSpots(Guid id, bool two, int? secondAt = null)
     {
         var before = model.Setup;
-        model.Update((setup, library) => (SetupEditing.SetSpots(setup, library, id, two, secondAt), library));
+        model.Update(setup => SetupEditing.SetSpots(setup, model.Library, id, two, secondAt));
         if (two && model.Setup == before && !before.Seats.Any(seat => seat.PlayerId == id && seat.Slot == 2))
             Toast("No free seat for a second spot.");
     }
@@ -297,12 +297,13 @@ public sealed partial class SetupView
 
     async void SaveAsNewPlayer(Guid id)
     {
+        if (!model.CanEditLibrary) return;
         if (Seated(id) is not { } player) return;
         var name = await AskName("Save as new player", player.Name, "Save");
         if (name == null) return;
-        model.Update((setup, library) => SetupEditing.SaveAsNewPlayer(setup, library, id, name, Guid.NewGuid()));
-        Toast($"Saved “{name}”.");
+        if (!model.Update((setup, library) => SetupEditing.SaveAsNewPlayer(setup, library, id, name, Guid.NewGuid()))) return;
         FocusSoon(playerPanel.AnalyzeButton);
+        await ConfirmLibrarySaveAsync($"Saved “{name}”.");
     }
 
     async void DeleteSaved(Guid id)
@@ -343,13 +344,13 @@ public sealed partial class SetupView
             FocusSoon(savedPlayers.Menu(id));
             return;
         }
-        model.Update((setup, library) =>
+        if (!model.Update((setup, library) =>
         {
             var result = SetupEditing.DeleteSavedPlayer(setup, library, id, replacement);
             return (result.Setup, result.Library);
-        });
-        Toast($"Deleted “{saved.Name}”.");
+        })) return;
         FocusSoon(savedPlayers.DefaultMenu);
+        await ConfirmLibrarySaveAsync($"Deleted “{saved.Name}”.");
     }
 
     static TextBlock DialogText(string text) => new() { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap };
@@ -464,6 +465,12 @@ public sealed partial class SetupView
         toast.IsVisible = true;
         toastTimer.Stop();
         toastTimer.Start();
+    }
+
+    async Task ConfirmLibrarySaveAsync(string message)
+    {
+        await model.SaveNowAsync();
+        if (!model.HasUnsavedChanges) Toast(message);
     }
 
     // Dragging is done with plain pointer events so that Escape can cancel it.

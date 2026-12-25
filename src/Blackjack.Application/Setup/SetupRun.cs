@@ -11,11 +11,18 @@ public sealed class SetupRunBlockedException(ImmutableList<SetupIssue> issues)
 }
 
 public sealed record SetupRunResult(SimulationStatus Status, Guid? RunId, Exception? Error = null);
-public sealed record SetupRunUpdate(SimulationProgress? Progress, SetupRunResult? Terminal = null);
+public enum SetupRunStage { Simulating, PreparingArchive, Publishing }
+public sealed record SetupRunUpdate(SimulationProgress? Progress, SetupRunResult? Terminal = null)
+{
+    public SetupRunStage Stage { get; init; }
+}
 
 public sealed class SetupRun
 {
     private readonly SimulationStop stop = new();
+    private readonly object stopGate = new();
+    private readonly CancellationTokenSource discard = new();
+    private bool publishing, finished;
     private readonly Channel<SetupRunUpdate> updates = Channel.CreateBounded<SetupRunUpdate>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
 
@@ -52,8 +59,20 @@ public sealed class SetupRun
     public static SimulationTarget RepeatTarget(RunHeader run)
         => run.Reason == "SavedEarly" ? new(SimulationTargetKind.Shoes, run.Shoes) : run.Target;
 
-    public void StopAndSave() => stop.Request(SimulationStopMode.StopAndSave);
-    public void CancelAndDiscard() => stop.Request(SimulationStopMode.CancelAndDiscard);
+    public void StopAndSave() => TryStop(SimulationStopMode.StopAndSave);
+    public void CancelAndDiscard() => TryStop(SimulationStopMode.CancelAndDiscard);
+
+    /// <summary>Requests a stop if the run has not begun publication or handled a previous request.</summary>
+    public bool TryStop(SimulationStopMode mode)
+    {
+        lock (stopGate)
+        {
+            if (publishing || finished || stop.Mode != null) return false;
+            stop.Request(mode);
+            if (mode == SimulationStopMode.CancelAndDiscard) discard.Cancel();
+            return true;
+        }
+    }
 
     public static CatalogRun? FindMatch(SetupResolution resolution, IEnumerable<CatalogRun> candidates,
         Guid? selectedRunId = null)
@@ -91,10 +110,12 @@ public sealed class SetupRun
     {
         SetupRunResult outcome;
         SimulationProgress? last = null;
+        var token = discard.Token;
         try
         {
+            token.ThrowIfCancellationRequested();
             // The archive may have been published just before the queue file was updated.
-            var published = queueId is Guid id ? await repository.FindQueueResultAsync(id).ConfigureAwait(false) : null;
+            var published = queueId is Guid id ? await repository.FindQueueResultAsync(id, token).ConfigureAwait(false) : null;
             if (published == null) outcome = await Execute().ConfigureAwait(false);
             else
             {
@@ -104,17 +125,27 @@ public sealed class SetupRun
                 outcome = new(run.Reason == "SavedEarly" ? SimulationStatus.SavedEarly : SimulationStatus.Completed, run.RunId);
             }
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            outcome = new(SimulationStatus.Discarded, null);
+        }
         catch (Exception error)
         {
             outcome = new(SimulationStatus.Failed, null, error);
         }
 
+        lock (stopGate)
+        {
+            finished = true;
+            discard.Dispose();
+        }
         updates.Writer.TryWrite(new(last is null ? null : last with { Terminal = null }, outcome));
         updates.Writer.Complete();
         return outcome;
 
         async Task<SetupRunResult> Execute()
         {
+            token.ThrowIfCancellationRequested();
             var config = resolve();
             if (repeat != null)
             {
@@ -135,10 +166,10 @@ public sealed class SetupRun
                 throw new InvalidOperationException("The shoe target exceeds the saved batch limit at this batch size.");
 
             using var streams = repeat == null
-                ? await SetupStreams.ReserveAsync(repository, queue, firstStream).ConfigureAwait(false)
+                ? await SetupStreams.ReserveAsync(repository, queue, firstStream, cancellationToken: token).ConfigureAwait(false)
                 : await SetupStreams.ReserveRepeatAsync(firstStream!.Value,
                     target.Kind == SimulationTargetKind.Shoes ? (ulong)repeat.Replay.Length :
-                    Math.Min(SetupStreams.Limit - firstStream.Value, SetupStreams.MaxBatches + int.MaxValue))
+                    Math.Min(SetupStreams.Limit - firstStream.Value, SetupStreams.MaxBatches + int.MaxValue), token)
                     .ConfigureAwait(false);
             var jobId = queueId ?? Guid.NewGuid();
             var scenario = new SimulationScenario(jobId.ToString("N"), config, seed, streams.First, target, stop);
@@ -146,8 +177,20 @@ public sealed class SetupRun
             {
                 last = progress;
                 if (progress.Terminal == null) updates.Writer.TryWrite(new(progress));
-            }).ConfigureAwait(false);
+                else if (progress.Terminal.Status is SimulationStatus.Completed or SimulationStatus.SavedEarly)
+                    updates.Writer.TryWrite(new(progress with { Terminal = null }) { Stage = SetupRunStage.PreparingArchive });
+            }, token, BeginPublication).ConfigureAwait(false);
             return new(last!.Terminal!.Status, saved?.Run.RunId);
+        }
+
+        void BeginPublication()
+        {
+            lock (stopGate)
+            {
+                token.ThrowIfCancellationRequested();
+                publishing = true;
+                updates.Writer.TryWrite(new(last! with { Terminal = null }) { Stage = SetupRunStage.Publishing });
+            }
         }
     }
 

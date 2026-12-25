@@ -3,11 +3,17 @@ namespace Blackjack.Application;
 public static class RunPublication
 {
     // One archive per scenario. Only the scheduler's accepted prefix is eligible.
-    public static async Task<RunSummary?> RunAndSaveAsync(this RunRepository repository,
+    public static Task<RunSummary?> RunAndSaveAsync(this RunRepository repository,
         SimulationScenario scenario, SimulationRunOptions options, Guid jobId,
         Action<SimulationProgress>? progress = null, CancellationToken cancellationToken = default)
+        => repository.RunAndSaveAsync(scenario, options, jobId, progress, cancellationToken, beginPublication: null);
+
+    internal static async Task<RunSummary?> RunAndSaveAsync(this RunRepository repository,
+        SimulationScenario scenario, SimulationRunOptions options, Guid jobId,
+        Action<SimulationProgress>? progress, CancellationToken cancellationToken, Action? beginPublication)
     {
-        var outcome = (await repository.RunGroupAsync([scenario], options, jobId, progress, cancellationToken)
+        var outcome = (await repository.RunGroupAsync([scenario], options, jobId, 16L << 20, progress, cancellationToken,
+                beginPublication: beginPublication)
             .ConfigureAwait(false)).Single();
         if (outcome.Error != null) throw new InvalidOperationException("Simulation failed before publication.", outcome.Error);
         return outcome.Summary;
@@ -23,7 +29,8 @@ public static class RunPublication
     internal static async Task<IReadOnlyList<Outcome>> RunGroupAsync(this RunRepository repository,
         IReadOnlyList<SimulationScenario> scenarios, SimulationRunOptions options, Guid jobId,
         long retainedBatchBudget, Action<SimulationProgress>? progress = null,
-        CancellationToken cancellationToken = default, Action<string>? onSpillOpened = null)
+        CancellationToken cancellationToken = default, Action<string>? onSpillOpened = null,
+        Action? beginPublication = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentOutOfRangeException.ThrowIfNegative(retainedBatchBudget);
@@ -49,9 +56,11 @@ public static class RunPublication
                 }
                 try
                 {
-                    // The runner has settled stop requests. Publish the accepted prefix to completion.
+                    // Setup can discard a completed simulation until publication begins.
+                    var saveToken = beginPublication == null ? CancellationToken.None : cancellationToken;
+                    saveToken.ThrowIfCancellationRequested();
                     var summary = stage.Complete(result);
-                    var saved = await repository.SaveAsync(summary, stage.ReadPartition, CancellationToken.None)
+                    var saved = await repository.SaveAsync(summary, stage.ReadPartition, saveToken, beginPublication)
                         .ConfigureAwait(false);
                     outcomes.Add(new(result.Id, saved, null));
                 }

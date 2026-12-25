@@ -10,6 +10,7 @@ public sealed partial class SetupViewModel
 
     public ImmutableList<SetupQueueEntry> Queue => snapshot.Queue;
     public bool CanEditQueue => !disposed && !IsRunActive && !editingQueue;
+    internal bool CanRunQueue => CanEditQueue && !Queue.IsEmpty && InputError(SetupInput.Workers) == null;
     public bool IsQueueRunning => activeQueue != null;
     public bool IsStopping => Run.Phase == SetupRunPhase.Stopping || (IsQueueRunning && queueStopping);
     public int QueuePosition { get; private set; }
@@ -56,7 +57,7 @@ public sealed partial class SetupViewModel
 
     public void StartQueue()
     {
-        if (!CanEditQueue || Queue.IsEmpty) return;
+        if (!CanRunQueue) return;
         QueueTotal = Queue.Count;
         QueuePosition = 0;
         CurrentScenario = null;
@@ -92,10 +93,12 @@ public sealed partial class SetupViewModel
                     saved = saveTail;
                 }
             }
-            else if (next || Run.Progress != update.Run.Progress)
-                Run = new(queueStopping ? SetupRunPhase.Stopping : SetupRunPhase.Running, update.Run.Progress,
-                    PlayerIndex: player);
-            else return;
+            else
+            {
+                var state = new SetupRunState(RunPhase(update.Run.Stage), update.Run.Progress, PlayerIndex: player);
+                if (!next && Run == state) return;
+                Run = state;
+            }
             Notify(SetupChange.Run);
         }).ConfigureAwait(false);
         if (saved != null) await saved.ConfigureAwait(false);
@@ -110,7 +113,8 @@ public sealed partial class SetupViewModel
         {
             activeQueue = null;
             if (error != null) Run = new(SetupRunPhase.Failed, Error: error);
-            else if (Run.Phase is SetupRunPhase.Running or SetupRunPhase.Stopping)
+            else if (Run.Phase is SetupRunPhase.Running or SetupRunPhase.Stopping or
+                SetupRunPhase.PreparingArchive or SetupRunPhase.Saving)
                 Run = new(SetupRunPhase.Discarded);
             Notify(SetupChange.Run);
         }).ConfigureAwait(false);

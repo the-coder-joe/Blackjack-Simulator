@@ -271,13 +271,13 @@ public abstract class ItemEditor<T> : SetupEditor where T : class
     {
         if (!HasChanges) return;
         var item = draft;
-        model.UpdateLibrary(library => Stored(library, item));
+        if (!model.UpdateLibrary(library => Stored(library, item))) return;
         Close($"Saved “{NameOf(item)}”, used by {Players(Reach())}.");
     }
 
     void SaveAsNew(string name)
     {
-        model.Update((setup, library) => StoredAsNew(setup, library, name));
+        if (!model.Update((setup, library) => StoredAsNew(setup, library, name))) return;
         var player = model.Setup.Players.Find(p => p.Id == playerId)!.Name;
         Close($"{player} now uses “{name}”. Other players are unchanged.");
     }
@@ -307,11 +307,11 @@ public abstract class ItemEditor<T> : SetupEditor where T : class
         var answer = await AskAsync($"“{name}” is in use", body, ("Cancel", 0, null), ("Replace and delete", 1, "primary"));
         if (answer != 1) return;
         var target = others[Math.Max(0, replacement.SelectedIndex)].Id;
-        model.Update((setup, library) =>
+        if (!model.Update((setup, library) =>
         {
             var deleted = Deleted(setup, library, target);
             return (deleted.Setup, deleted.Library);
-        });
+        })) return;
         Close($"Deleted “{name}”.");
     }
 }
@@ -327,7 +327,7 @@ public sealed partial class SetupView
     // The strategy and counting editors plug in here. Players calls these from its Edit buttons.
     internal void EditStrategy(Guid playerId)
     {
-        if (openEditor != null || model.Setup.Players.Find(p => p.Id == playerId) is not { } player ||
+        if (!model.CanEditLibrary || openEditor != null || model.Setup.Players.Find(p => p.Id == playerId) is not { } player ||
             model.Library.Settings(player) is not { } settings ||
             model.Library.Strategy(settings.StrategyId) is not { } strategy) return;
         ShowEditor(new StrategyEditor(model, playerId, strategy));
@@ -335,7 +335,7 @@ public sealed partial class SetupView
 
     internal void EditCount(Guid playerId)
     {
-        if (openEditor != null || model.Setup.Players.Find(p => p.Id == playerId) is not { } player ||
+        if (!model.CanEditLibrary || openEditor != null || model.Setup.Players.Find(p => p.Id == playerId) is not { } player ||
             model.Library.Settings(player) is not { CountId: Guid id } || model.Library.Count(id) is not { } count) return;
         ShowEditor(new CountEditor(model, playerId, count));
     }
@@ -357,7 +357,7 @@ public sealed partial class SetupView
         TopLevel.GetTopLevel(this)?.AddHandler(KeyDownEvent, EscapeEditor);
     }
 
-    void HideEditor(string? message)
+    async void HideEditor(string? message)
     {
         if (openEditor == null) return;
         ((Grid)Content!).Children.Remove(openEditor);
@@ -378,7 +378,7 @@ public sealed partial class SetupView
                     c.IsEffectivelyVisible && AutomationProperties.GetName(c) == name) ?? navigation[SetupSection.Players];
             target.Focus(NavigationMethod.Tab);
         }, DispatcherPriority.Loaded);
-        if (message != null) Toast(message);
+        if (message != null) await ConfirmLibrarySaveAsync(message);
     }
 
     void EscapeEditor(object? sender, KeyEventArgs e)

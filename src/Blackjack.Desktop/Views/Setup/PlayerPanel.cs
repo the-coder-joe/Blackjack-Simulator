@@ -81,6 +81,15 @@ public sealed partial class SetupView
 
             var update = ActionButton("Update saved player");
             var saveModified = ActionButton("Save as new player");
+            if (!Model.CanEditLibrary)
+            {
+                foreach (var button in new[] { update, saveModified, saveNew, editCount, editChart })
+                {
+                    button.IsEnabled = false;
+                    ToolTip.SetTip(button, "Restore the setup library to edit saved players, strategies and counts.");
+                    ToolTip.SetShowOnDisabled(button, true);
+                }
+            }
             var warning = Note("Modified at this seat only");
             warning.FontWeight = FontWeight.Bold;
             modified = Box("warn", new StackPanel { Spacing = 4, Children = { warning, Buttons(update, saveModified, reset) } });
@@ -150,14 +159,14 @@ public sealed partial class SetupView
             };
             // A blank name is not kept.
             name.LostFocus += (_, _) => { if (view.Seated(id) is { } player) SetText(name, player.Name, true); };
-            update.Click += (_, _) =>
+            update.Click += async (_, _) =>
             {
                 if (view.Seated(id) is not { SavedPlayerId: Guid saved }) return;
-                Model.Update((setup, library) => SetupEditing.UpdateSavedPlayer(setup, library, id));
+                if (!Model.Update((setup, library) => SetupEditing.UpdateSavedPlayer(setup, library, id))) return;
                 var followers = Model.Setup.Players.Count(player => player.SavedPlayerId == saved && player.Overrides == null);
-                view.Toast($"Updated “{Model.Library.Player(saved)!.Name}”. " +
-                    $"{followers} seated player{(followers == 1 ? " follows" : "s follow")} it.");
                 view.FocusSoon(AnalyzeButton);
+                await view.ConfirmLibrarySaveAsync($"Updated “{Model.Library.Player(saved)!.Name}”. " +
+                    $"{followers} seated player{(followers == 1 ? " follows" : "s follow")} it.");
             };
             saveModified.Click += (_, _) => view.SaveAsNewPlayer(id);
             saveNew.Click += (_, _) => view.SaveAsNewPlayer(id);
@@ -404,7 +413,7 @@ public sealed partial class SetupView
             countChoices.AddRange(new[] { SetupLibrary.HiLo, SetupLibrary.KnockOut }.Concat(library.Counts)
                 .Select(item => (item.Name, (Guid?)item.Id)));
             Choices(count, ref counts, countChoices, settings.CountId);
-            editCount.IsEnabled = settings.CountId is Guid countId && library.Count(countId) != null;
+            editCount.IsEnabled = Model.CanEditLibrary && settings.CountId is Guid countId && library.Count(countId) != null;
             deviations.IsVisible = counting;
             deviations.IsChecked = settings.UseDeviations;
             plain.IsVisible = counting && !settings.UseDeviations;
@@ -417,7 +426,7 @@ public sealed partial class SetupView
 
             Choices(strategy, ref strategies, new[] { SetupLibrary.Basic }.Concat(library.Strategies)
                 .Select(item => (item.Name, (Guid?)item.Id)).ToList(), found?.StrategyId ?? Guid.Empty);
-            editChart.IsEnabled = library.Strategy(settings.StrategyId) != null;
+            editChart.IsEnabled = Model.CanEditLibrary && library.Strategy(settings.StrategyId) != null;
 
             var atCount = second != null && settings.SecondSpotAt != null;
             SetSelected(oneSpot, second == null);

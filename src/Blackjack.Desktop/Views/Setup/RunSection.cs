@@ -139,7 +139,9 @@ public sealed partial class SetupView
 
     static string PhaseLabel(SetupRunPhase phase) => phase switch
     {
+        SetupRunPhase.PreparingArchive => "Preparing to save…",
         SetupRunPhase.Stopping => "Stopping…",
+        SetupRunPhase.Saving => "Saving…",
         SetupRunPhase.Discarded => "Run discarded",
         SetupRunPhase.Failed => "Run failed",
         _ => phase.ToString()
@@ -203,13 +205,15 @@ public sealed partial class SetupView
             _ => PhaseLabel(state.Phase)
         };
         if (model.IsQueueRunning)
-            status.Text = model.IsStopping ? "Stopping queue" : scenario == null ? "Starting queue" :
+            status.Text = model.IsStopping && state.Phase != SetupRunPhase.Saving ? "Stopping queue" :
+                scenario == null ? "Starting queue" :
                 $"Scenario {model.QueuePosition} of {model.QueueTotal} · {status.Text}";
         runningScenario.Text = scenario?.Name;
         runningScenario.IsVisible = scenario != null;
         // Visible from every section, so a run is never out of sight.
         barStatus.IsVisible = active || state.RunId != null;
-        barStatus.Content = model.IsQueueRunning ? $"Queue · {Math.Floor(progress.Value)}%" :
+        barStatus.Content = state.Phase == SetupRunPhase.Saving ? "Saving…" :
+            model.IsQueueRunning ? $"Queue · {Math.Floor(progress.Value)}%" :
             active ? $"{PhaseLabel(state.Phase)} {Math.Floor(progress.Value)}%" : $"{finished} · View results";
         AutomationProperties.SetName(barStatus, active ? "Show run progress" : "View results of the latest run");
         var unit = shoes ? "shoe" : "round";
@@ -222,7 +226,11 @@ public sealed partial class SetupView
         };
         speedText.Text = SpeedLabel(state.Phase, state.Progress);
         speedText.IsVisible = speedText.Text.Length > 0;
-        stop.IsVisible = discard.IsVisible = active && !model.IsStopping;
+        var saving = state.Phase == SetupRunPhase.Saving;
+        discard.IsVisible = active && !model.IsStopping && !saving;
+        stop.IsVisible = active && !model.IsStopping && (!saving || model.IsQueueRunning);
+        stop.Content = saving ? "Stop queue after save" : "Stop and save";
+        AutomationProperties.SetName(stop, (string)stop.Content);
         openSaved.IsVisible = !active && state.Phase == SetupRunPhase.Saved && state.RunId != null;
         UpdateQueue();
     }

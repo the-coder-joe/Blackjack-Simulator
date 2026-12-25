@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
@@ -22,11 +23,13 @@ public sealed partial class RunRepository
 {
     private const string ArchiveExtension = ".bjarchive";
     private const string StagePrefix = ".blackjack-stage-";
+    private static readonly TimeSpan WriterLockTimeout = TimeSpan.FromSeconds(5);
     private readonly string directory;
     private readonly string connectionString;
     private readonly Action? afterRename;
     private readonly Action? beforeRename;
-    private readonly Lazy<Task<RunRecovery>> startup;
+    private readonly object startupGate = new();
+    private Task<RunRecovery>? startup;
 
     static RunRepository() => SQLitePCL.Batteries_V2.Init();
 
@@ -39,7 +42,6 @@ public sealed partial class RunRepository
         {
             DataSource = Path.Combine(this.directory, "catalog.sqlite3"), Pooling = false
         }.ToString();
-        startup = new(() => Task.Run(() => Maintain(false, CancellationToken.None)));
     }
 
     public Task<RunSummary> PublishAsync(SavedRun run, CancellationToken cancellationToken = default)
@@ -47,9 +49,10 @@ public sealed partial class RunRepository
             cancellationToken);
 
     internal Task<RunSummary> SaveAsync(RunSummary summary,
-        Func<Guid, ulong, IEnumerable<StoredPlayer>> readPartition, CancellationToken cancellationToken)
+        Func<Guid, ulong, IEnumerable<StoredPlayer>> readPartition, CancellationToken cancellationToken,
+        Action? beginPublication)
         => InBackground(() => Publish(path => RunArchive.Write(path, summary, readPartition, cancellationToken),
-            cancellationToken), cancellationToken);
+            cancellationToken, beginPublication), cancellationToken);
 
     public Task<RunSummary> ImportAsync(string archivePath, CancellationToken cancellationToken = default)
     {
@@ -78,7 +81,7 @@ public sealed partial class RunRepository
         return SetupRun.FindMatch(resolution, candidates, selectedRunId);
     }
 
-    internal Task<ulong[]> ReadStreamsAsync() => InBackground(() =>
+    internal Task<ulong[]> ReadStreamsAsync(CancellationToken token) => InBackground(() =>
     {
         using var db = OpenDatabase();
         using var command = Command(db, "SELECT summary FROM archives;");
@@ -86,6 +89,7 @@ public sealed partial class RunRepository
         var streams = new HashSet<ulong>();
         while (reader.Read())
         {
+            token.ThrowIfCancellationRequested();
             var summary = DeserializeSummary(reader.GetString(0));
             foreach (var batch in summary.Replay)
             {
@@ -95,16 +99,16 @@ public sealed partial class RunRepository
             }
         }
         return streams.ToArray();
-    }, CancellationToken.None);
+    }, token);
 
-    internal Task<RunSummary?> FindQueueResultAsync(Guid id) => InBackground(() =>
+    internal Task<RunSummary?> FindQueueResultAsync(Guid id, CancellationToken token) => InBackground(() =>
     {
         using var db = OpenDatabase();
         var result = Find();
         if (result != null) return result;
         using var pending = Command(db, "SELECT file_name FROM intents WHERE job_id = $job;", ("$job", Id(id)));
         if (pending.ExecuteScalar() is not string file || !File.Exists(Path.Combine(directory, file))) return null;
-        Maintain(false, CancellationToken.None);
+        Maintain(false, token);
         return Find();
 
         RunSummary? Find()
@@ -115,7 +119,7 @@ public sealed partial class RunRepository
                 """, ("$job", Id(id)));
             return command.ExecuteScalar() is string summary ? DeserializeSummary(summary) : null;
         }
-    }, CancellationToken.None);
+    }, token);
 
     public Task<SavedRun> OpenAsync(Guid runId, Guid? playerId = null, ulong? statisticalGroupId = null,
         CancellationToken cancellationToken = default)
@@ -144,12 +148,20 @@ public sealed partial class RunRepository
 
     private Task<T> InBackground<T>(Func<T> operation, CancellationToken token) => Task.Run(async () =>
     {
-        await startup.Value.WaitAsync(token).ConfigureAwait(false);
+        Task<RunRecovery> initialization;
+        lock (startupGate)
+        {
+            // A busy folder is temporary. Other callers may still need a shared recovery if this caller cancels.
+            if (startup == null || startup.Exception?.InnerException is TimeoutException)
+                startup = Task.Run(() => Maintain(false, CancellationToken.None));
+            initialization = startup;
+        }
+        await initialization.WaitAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         return operation();
     }, token);
 
-    private RunSummary Publish(Action<string> stage, CancellationToken token)
+    private RunSummary Publish(Action<string> stage, CancellationToken token, Action? beginPublication = null)
     {
         using var writer = AcquireWriter(token);
         using var db = OpenDatabase();
@@ -180,6 +192,7 @@ public sealed partial class RunRepository
                 if (TryValidate(path, token))
                 {
                     token.ThrowIfCancellationRequested();
+                    beginPublication?.Invoke();
                     Register(db, inspected, logicalHash);
                     return inspected.Summary;
                 }
@@ -190,11 +203,12 @@ public sealed partial class RunRepository
             var finalPath = Path.Combine(directory, finalName);
             beforeRename?.Invoke();
             token.ThrowIfCancellationRequested();
+            beginPublication?.Invoke();
             Execute(db, null, """
                 INSERT INTO intents (archive_id, job_id, file_name) VALUES ($archive, $job, $file)
                 ON CONFLICT(archive_id) DO UPDATE SET job_id = excluded.job_id, file_name = excluded.file_name;
                 """, ("$archive", Id(archiveId)), ("$job", Id(candidate.Summary.Run.JobId)), ("$file", finalName));
-            token.ThrowIfCancellationRequested();
+            if (beginPublication == null) token.ThrowIfCancellationRequested();
             MoveWithoutReplacement(stagedPath, finalPath);
             if (!OperatingSystem.IsWindows())
                 SyncDirectory(directory);
@@ -704,12 +718,16 @@ public sealed partial class RunRepository
     {
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, ".blackjack-writer.lock");
+        var wait = Stopwatch.StartNew();
         while (true)
         {
             token.ThrowIfCancellationRequested();
             try { return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException error) when ((error.HResult & 0xffff) is 11 or 32 or 33)
             {
+                if (wait.Elapsed >= WriterLockTimeout)
+                    throw new TimeoutException($"The run storage folder is busy. Wait for the other save to finish or " +
+                        $"close the other application using this folder, then try again. Folder: {directory}");
                 token.WaitHandle.WaitOne(25);
             }
         }

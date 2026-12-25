@@ -77,6 +77,28 @@ var multiplayer = game with { Players = [new(SecondAt: 3), new(Counting:false)],
     Coverage = [new(1,CollectionFlags.Actions,CountKey.None),new(0,(CollectionFlags)15)] };
 var scenario = new SimulationScenario("sample", multiplayer, 42, 54, new(SimulationTargetKind.Shoes, 37));
 var runner = new SimulationRunner();
+int maxWorkers = SimulationRunOptions.MaxWorkerCount;
+var tiny = scenario with { Target = new(SimulationTargetKind.Shoes, 1) };
+var bounded = new SimulationRunner(_ => batch => new(batch, 1, 2, []));
+foreach (int invalid in new[] { int.MinValue, 0, maxWorkers + 1, int.MaxValue })
+    Reject<ArgumentOutOfRangeException>(() => bounded.RunAsync([tiny], new(invalid), (_, _) => { }));
+Check(SimulationRunOptions.AutomaticWorkerCount == Math.Clamp(Environment.ProcessorCount - 1, 1, maxWorkers),
+    "automatic workers must leave one CPU available when possible and respect the cap");
+foreach (int? requested in new int?[] { maxWorkers, null })
+{
+    var result = (await bounded.RunAsync([tiny], new(requested), (_, _) => { })).Single();
+    Check(result.Status == SimulationStatus.Completed && result.Settings.WorkerCount == 1 &&
+        result.Settings.Requested.WorkerCount == requested, "one batch needs one worker");
+}
+var twoJobs = await bounded.RunAsync([tiny, tiny with { Id = "tiny 2", FirstStream = 55 }],
+    new(maxWorkers), (_, _) => { });
+Check(twoJobs.All(result => result.Status == SimulationStatus.Completed && result.Settings.WorkerCount == 2),
+    "the worker bound includes batches from all scenarios");
+var limited = tiny with { Target = new(SimulationTargetKind.MinimumDealerRounds, 1), FirstStream = (1UL << 63) - 1 };
+var lastStream = (await bounded.RunAsync([limited], new(maxWorkers), (_, _) => { })).Single();
+Check(lastStream.Status == SimulationStatus.Completed && lastStream.Settings.WorkerCount == 1,
+    "a round target with one reserved stream needs one worker");
+
 async Task<string[]> Replay(int workers, ulong? batchSize)
 {
     var data = new List<string>();

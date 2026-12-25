@@ -50,6 +50,7 @@ public partial class Workbench : Window
                 else if (args.Contains("--players-only")) await WalkthroughPlayers();
                 else if (args.Contains("--count-only")) await WalkthroughCount();
                 else if (args.Contains("--queue-only")) await WalkthroughQueue();
+                else if (args.Contains("--run-lock-only")) await WalkthroughRunLock();
                 else if (setupIndex >= 0) await WalkthroughSetup();
                 else await WalkthroughResults(args[index + 2]);
             }

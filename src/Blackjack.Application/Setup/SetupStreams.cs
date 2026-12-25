@@ -14,12 +14,13 @@ internal sealed class SetupStreams(ulong first, ulong count) : IDisposable
     private ulong End { get; } = first + count;
 
     internal static async Task<SetupStreams> ReserveAsync(RunRepository repository,
-        IReadOnlyList<SetupQueueEntry> queue, ulong? requested = null, bool enqueue = false)
+        IReadOnlyList<SetupQueueEntry> queue, ulong? requested = null, bool enqueue = false,
+        CancellationToken cancellationToken = default)
     {
-        await Gate.WaitAsync().ConfigureAwait(false);
+        await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var saved = await repository.ReadStreamsAsync().ConfigureAwait(false);
+            var saved = await repository.ReadStreamsAsync(cancellationToken).ConfigureAwait(false);
             var occupied = Active.Select(run => (run.First, run.End))
                 .Concat(queue.Where(entry => entry.FirstStream.HasValue)
                     .Select(entry => (entry.FirstStream!.Value, BlockEnd(entry.FirstStream.Value))))
@@ -42,9 +43,10 @@ internal sealed class SetupStreams(ulong first, ulong count) : IDisposable
         finally { Gate.Release(); }
     }
 
-    internal static async Task<SetupStreams> ReserveRepeatAsync(ulong first, ulong count)
+    internal static async Task<SetupStreams> ReserveRepeatAsync(ulong first, ulong count,
+        CancellationToken cancellationToken)
     {
-        await Gate.WaitAsync().ConfigureAwait(false);
+        await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var reservation = new SetupStreams(first, count);

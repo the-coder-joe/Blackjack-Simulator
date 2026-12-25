@@ -11,7 +11,7 @@ public enum SetupChange { None = 0, Setup = 1, Issues = 2, Match = 4, Run = 8, S
 /// <summary>Inputs the user types. Invalid text stays visible, adds an error and leaves the setup unchanged.</summary>
 public enum SetupInput { Cut, FixedRounds, Burns, PayoutNumerator, PayoutDenominator, MaxHands, Amount, Seed, Workers, TableMinimum, TableMaximum }
 
-public enum SetupRunPhase { Idle, Running, Stopping, Saved, Discarded, Failed }
+public enum SetupRunPhase { Idle, Running, Stopping, Saved, Discarded, Failed, PreparingArchive, Saving }
 
 /// <summary>PlayerIndex is the analyzed player's position in the run's config, not its archive ID.</summary>
 public sealed record SetupRunState(SetupRunPhase Phase, SimulationProgress? Progress = null, Guid? RunId = null,
@@ -43,7 +43,6 @@ public sealed partial class SetupViewModel : IAsyncDisposable
     private readonly Dictionary<SetupInput, Draft> drafts = [];
     private readonly object notificationGate = new();
     private readonly string? loadProblem;
-    private readonly bool libraryWritable;
 
     private WorkspaceSnapshot snapshot = new();
     private SetupResolution resolution;
@@ -87,11 +86,13 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         try
         {
             Library = libraryStore.Load();
-            libraryWritable = true;
+            CanEditLibrary = true;
         }
         catch (Exception error) when (StorageError(error))
         {
-            problems.Add($"Could not open your saved strategies and counts \"{libraryPath}\". Their file has been kept.");
+            problems.Add($"Could not open your saved players, strategies and counts at \"{libraryPath}\". " +
+                "Library editing is disabled and the original file has been kept. " +
+                "Restore a working copy at that path and reopen the app to edit the library.");
         }
 
         loadProblem = problems.Count == 0 ? null : string.Join(Environment.NewLine, problems);
@@ -136,6 +137,10 @@ public sealed partial class SetupViewModel : IAsyncDisposable
                 if (candidate.Setup is { } setup && (setup.Game == null || setup.Players == null || setup.Seats == null ||
                     setup.Players.Any(player => player == null) || setup.Seats.Any(seat => seat == null)))
                     throw new InvalidDataException("The game setup is incomplete.");
+                if (candidate.Queue == null || candidate.Queue.Any(entry => entry == null || entry.Id == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(entry.Name) || entry.Target.Count == 0 || !Enum.IsDefined(entry.Target.Kind)) ||
+                    candidate.Queue.Select(entry => entry.Id).Distinct().Count() != candidate.Queue.Count)
+                    throw new InvalidDataException("The saved queue is incomplete or damaged.");
                 restored ??= candidate;
             }
             catch (Exception error) when (StorageError(error) || error is NullReferenceException)
@@ -146,7 +151,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         foreach (var file in unreadable)
         {
             var destination = restored == null ? "a new file" : $"your recovered setup \"{restored.Name}\"";
-            problems.Add($"Could not open your saved setup \"{file.FullName}\". Changes will be saved in {destination}.");
+            problems.Add($"Could not open your saved setup \"{file.FullName}\". The file has been kept. Changes will be saved in {destination}.");
         }
         return restored;
     }
@@ -180,6 +185,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
 
     public GameSetup Setup { get; private set; }
     public SetupLibrary Library { get; private set; }
+    public bool CanEditLibrary { get; }
     /// <summary>Errors first, then warnings, then notes. Includes invalid typed text.</summary>
     public ImmutableList<SetupProblem> Problems { get; private set; } = [];
     public bool CanRun => !IsRunActive && !editingQueue && resolution.Config != null &&
@@ -190,14 +196,17 @@ public sealed partial class SetupViewModel : IAsyncDisposable
     /// <summary>Applies a change to the setup, resolves again and schedules a save.</summary>
     public void Update(Func<GameSetup, GameSetup> change) => ApplySetup(change(Setup), Library);
 
-    /// <summary>Applies one edit that changes the setup and saved items together, such as saving a player.</summary>
-    public void Update(Func<GameSetup, SetupLibrary, (GameSetup Setup, SetupLibrary Library)> change)
+    /// <summary>Applies a library edit and its setup changes together. Returns false if the library could not be loaded.</summary>
+    public bool Update(Func<GameSetup, SetupLibrary, (GameSetup Setup, SetupLibrary Library)> change)
     {
+        if (!CanEditLibrary) return false;
         var (setup, library) = change(Setup, Library);
         ApplySetup(setup, library);
+        return true;
     }
 
-    public void UpdateLibrary(Func<SetupLibrary, SetupLibrary> change) => ApplySetup(Setup, change(Library));
+    public bool UpdateLibrary(Func<SetupLibrary, SetupLibrary> change) =>
+        Update((setup, library) => (setup, change(library)));
 
     private void ApplySetup(GameSetup setup, SetupLibrary library, SetupResolution? resolved = null,
         SetupChange flags = SetupChange.None)
@@ -499,8 +508,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
                 $"Enter a whole number for {name}'s {what} count.", key.Player, Field: field), PlayerInput: key.Input);
         });
 
-    private const string WorkerError = "Enter 1 or more CPU threads, or leave it blank for automatic.";
-    private static bool ValidWorkers(int workers) => workers is > 0 and <= int.MaxValue / 2;
+    private static readonly string WorkerError = $"Enter 1 to {SimulationRunOptions.MaxWorkerCount} CPU threads, or leave it blank for automatic.";
+    private static bool ValidWorkers(int workers) => SimulationRunOptions.IsValidWorkerCount(workers);
 
     public bool LowPriority
     {
@@ -509,7 +518,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
     }
 
     /// <summary>What Workers means when its box is empty.</summary>
-    public int AutomaticWorkers => Math.Max(1, Environment.ProcessorCount - 1);
+    public int AutomaticWorkers => SimulationRunOptions.AutomaticWorkerCount;
 
     private void ApplyRunSettings(WorkspaceSnapshot updated, SetupInput? input = null)
     {
@@ -610,15 +619,16 @@ public sealed partial class SetupViewModel : IAsyncDisposable
 
     private void RequestStop(bool discard)
     {
-        if (!IsRunActive || IsStopping) return;
+        if (!IsRunActive || IsStopping || (discard && Run.Phase == SetupRunPhase.Saving)) return;
+        var mode = discard ? SimulationStopMode.CancelAndDiscard : SimulationStopMode.StopAndSave;
         if (activeQueue != null)
         {
             queueStopping = true;
-            activeQueue.Stop(discard ? SimulationStopMode.CancelAndDiscard : SimulationStopMode.StopAndSave);
+            activeQueue.Stop(mode);
         }
-        else if (discard) activeRun!.CancelAndDiscard();
-        else activeRun!.StopAndSave();
-        if (Run.Phase == SetupRunPhase.Running) Run = Run with { Phase = SetupRunPhase.Stopping };
+        else if (!activeRun!.TryStop(mode)) return;
+        if (Run.Phase is SetupRunPhase.Running or SetupRunPhase.PreparingArchive)
+            Run = Run with { Phase = SetupRunPhase.Stopping };
         Notify(SetupChange.Run);
     }
 
@@ -633,8 +643,9 @@ public sealed partial class SetupViewModel : IAsyncDisposable
                 {
                     if (update.Terminal is not { } terminal)
                     {
-                        if (Run.Progress == update.Progress) return;
-                        Run = Run with { Progress = update.Progress };
+                        var state = Run with { Phase = RunPhase(update.Stage), Progress = update.Progress };
+                        if (Run == state) return;
+                        Run = state;
                         NotifyRun();
                         return;
                     }
@@ -668,6 +679,14 @@ public sealed partial class SetupViewModel : IAsyncDisposable
             catch (Exception error) { errors.Add(error); }
         }
     }
+
+    private SetupRunPhase RunPhase(SetupRunStage stage) => stage switch
+    {
+        SetupRunStage.Publishing => SetupRunPhase.Saving,
+        _ when IsStopping => SetupRunPhase.Stopping,
+        SetupRunStage.PreparingArchive => SetupRunPhase.PreparingArchive,
+        _ => SetupRunPhase.Running
+    };
 
     private void SetRunOutcome(SetupRunResult terminal, SimulationProgress? progress, int playerIndex, TableBetLimits limits)
     {
@@ -755,9 +774,9 @@ public sealed partial class SetupViewModel : IAsyncDisposable
 
     private string? WriteFiles(WorkspaceSnapshot saved, SetupLibrary library)
     {
-        string? problem = null;
-        if (libraryWritable && writtenLibrary != library)
+        if (writtenLibrary != library)
         {
+            if (!CanEditLibrary) return "Library changes cannot be saved until the library is restored.";
             try
             {
                 libraryStore.Save(library);
@@ -765,7 +784,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
             }
             catch (Exception error) when (StorageError(error))
             {
-                problem = $"Could not save your strategies and counts \"{libraryPath}\".";
+                // A setup can refer to an item from this write.
+                return $"Could not save your players, strategies and counts at \"{libraryPath}\".";
             }
         }
         if (writtenSnapshot != saved)
@@ -778,11 +798,10 @@ public sealed partial class SetupViewModel : IAsyncDisposable
             catch (Exception error) when (StorageError(error))
             {
                 var path = Path.Combine(workspaceFolder, $"{saved.Id:D}.bjworkspace");
-                var message = $"Could not save your setup \"{path}\".";
-                problem = problem == null ? message : problem + Environment.NewLine + message;
+                return $"Could not save your setup \"{path}\".";
             }
         }
-        return problem;
+        return null;
     }
 
     private static bool StorageError(Exception error) => error is IOException or UnauthorizedAccessException or
@@ -798,6 +817,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         var run = RunFinished.IsCompleted ? Task.CompletedTask : RunFinished;
         matchRequest?.Cancel();
         matchRequest?.Dispose();
+        activeRun?.CancelAndDiscard();
         activeQueue?.Stop(SimulationStopMode.CancelAndDiscard);
         try
         {

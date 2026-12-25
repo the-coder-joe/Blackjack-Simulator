@@ -37,12 +37,25 @@ public partial class Workbench
                 // Both questions come before either answer takes effect, so "stay" loses nothing.
                 var leaveEditor = await setupView.AskLeaveEditorAsync();
                 if (leaveEditor == null) return;
+                var active = setup.IsRunActive;
                 var choice = 0;
-                if (setup.IsRunActive && !setup.IsStopping && (choice = await AskCloseRun()) == 0) return;
+                if (active && !setup.IsStopping)
+                {
+                    if (setup.Run.Phase == SetupRunPhase.Saving) choice = 1;
+                    else if ((choice = await AskCloseRun()) == 0) return;
+                }
                 leaveEditor();
-                if (choice == 1) setup.StopAndSave(); else if (choice == 2) setup.CancelAndDiscard();
+                if (choice == 1 || (choice == 2 && setup.Run.Phase == SetupRunPhase.Saving)) setup.StopAndSave();
+                else if (choice == 2) setup.CancelAndDiscard();
                 IsEnabled = false;
                 await setup.RunFinished;
+                if (active && setup.Run.Phase == SetupRunPhase.Failed)
+                {
+                    IsEnabled = true;
+                    if (await Ask("Run failed", setup.Run.Error ?? "No result could be saved.",
+                        [("Close anyway", 1), ("Keep open", 0)]).Answer == 0) return;
+                    IsEnabled = false;
+                }
                 await setup.QueueEditFinished;
                 await setup.SaveNowAsync();
                 if (setup.HasUnsavedChanges)
@@ -75,10 +88,24 @@ public partial class Workbench
                 ? "What would you like to do with the current scenario? Scenarios that haven’t started stay queued."
                 : "What would you like to do with the running simulation?",
             [("Stop and save", 1), ("Stop and discard", 2), ("Keep running", 0)]);
-        // The run can finish while the question is open. Its result is saved, so nothing is left to ask.
-        await Task.WhenAny(answer, setup.RunFinished);
-        if (!answer.IsCompleted) dialog.Close(setup.Run.Phase == SetupRunPhase.Failed ? 0 : 1);
-        return await answer;
+        var closingForSave = false;
+        setup.Changed += OnRunChanged;
+        try
+        {
+            await Task.WhenAny(answer, setup.RunFinished);
+            if (!answer.IsCompleted) dialog.Close(setup.Run.Phase == SetupRunPhase.Failed ? 0 : 1);
+            return await answer;
+        }
+        finally { setup.Changed -= OnRunChanged; }
+
+        void OnRunChanged(SetupChange change)
+        {
+            if (!change.HasFlag(SetupChange.Run) || setup.Run.Phase != SetupRunPhase.Saving ||
+                answer.IsCompleted || closingForSave) return;
+            closingForSave = true;
+            if (setup.IsQueueRunning) setup.StopAndSave();
+            dialog.Close(1);
+        }
     }
 
     /// <summary>The last choice is the safe one: it has the focus, and Escape or closing the dialog chooses it.</summary>

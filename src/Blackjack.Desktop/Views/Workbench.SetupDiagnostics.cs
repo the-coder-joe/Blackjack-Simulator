@@ -32,6 +32,10 @@ public partial class Workbench
         window.UpdateLayout();
     }
 
+    static IClassicDesktopStyleApplicationLifetime SetupVerificationLifetime() =>
+        Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime
+            ? lifetime : throw new InvalidOperationException("Setup verification requires the desktop lifetime.");
+
     void CheckSetup(bool ok, string message)
     {
         if (!ok) throw new InvalidOperationException(message);
@@ -158,7 +162,7 @@ public partial class Workbench
             window.setup.Text(SetupInput.Seed) == "99", "Reopening restores the setup");
         ClickSetup(window, "Run simulation");
         await WaitForResults(() => window.setup.Run.Progress?.Shoes > 0);
-        var lifetime = (IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current!.ApplicationLifetime!;
+        var lifetime = SetupVerificationLifetime();
         window.Close();
         await WaitForResults(() => lifetime.Windows.Any(w => w.Owner == window));
         ClickSetup(lifetime.Windows.Single(w => w.Owner == window), "Stop and discard");
@@ -166,6 +170,7 @@ public partial class Workbench
         CheckSetup(window.closeReady && window.setup.RunFinished.IsCompleted && window.setup.Run.Phase == SetupRunPhase.Discarded,
             "Closing waits for discard");
 
+        await WalkthroughRunLock();
         var queued = new Workbench(Path.Combine(root, "queue"));
         queued.Show();
         await queued.WalkthroughQueue();
@@ -174,5 +179,112 @@ public partial class Workbench
         await WalkthroughStrategy();
         await WalkthroughCount();
         CheckSetup(true, "Setup walkthrough passed");
+    }
+
+    async Task WalkthroughRunLock()
+    {
+        var lifetime = SetupVerificationLifetime();
+        var scratch = Path.Combine(root, $"run-lock-{Guid.NewGuid():N}");
+        var promptTimeout = TimeSpan.FromSeconds(3);
+        foreach (bool warm in new[] { false, true })
+        {
+            var name = warm ? "warm" : "cold";
+            using var coldWriter = warm ? null : HoldWriter(name);
+            var (window, repository) = OpenWindow(name);
+            if (warm) await repository.FindAsync();
+            using var warmWriter = warm ? HoldWriter(name) : null;
+            window.setup.StartRun();
+            if (warm) await WaitForResults(() => window.setup.Run.Phase == SetupRunPhase.PreparingArchive);
+            window.Close();
+            await WaitForResults(() => lifetime.Windows.Any(w => w.Owner == window));
+            ClickSetup(lifetime.Windows.Single(w => w.Owner == window), "Stop and discard");
+            await window.setup.RunFinished.WaitAsync(promptTimeout);
+            await WaitForResults(() => !window.IsVisible);
+            CheckSetup(window.closeReady && window.setup.Run.Phase == SetupRunPhase.Discarded &&
+                !Directory.EnumerateFiles(Runs(name), "*.bjarchive").Any(),
+                warm ? "Closing discards a completed simulation waiting for the writer lock" :
+                "Closing discards a simulation waiting for first catalog access");
+        }
+
+        using var busyWriter = HoldWriter("timeout");
+        var (busy, busyRepository) = OpenWindow("timeout");
+        busy.setup.StartRun();
+        await busy.setup.RunFinished.WaitAsync(TimeSpan.FromSeconds(10));
+        CheckSetup(busy.setup.Run is { Phase: SetupRunPhase.Failed, Error: var error } &&
+            error?.Contains("then try again", StringComparison.Ordinal) == true,
+            "A busy cold catalog times out with recovery instructions");
+        busyWriter.Dispose();
+        busy.setup.StartRun();
+        await busy.setup.RunFinished.WaitAsync(promptTimeout);
+        CheckSetup(busy.setup.Run.Phase == SetupRunPhase.Saved && (await busyRepository.FindAsync()).Count == 1,
+            "The same repository saves after the writer lock is released");
+        busy.Close();
+        await WaitForResults(() => !busy.IsVisible);
+
+        var (closing, closingRepository) = OpenWindow("close-timeout");
+        await closingRepository.FindAsync();
+        using (HoldWriter("close-timeout"))
+        {
+            closing.setup.StartRun();
+            await WaitForResults(() => closing.setup.Run.Phase == SetupRunPhase.PreparingArchive);
+            closing.Close();
+            await WaitForResults(() => lifetime.Windows.Any(w => w.Owner == closing));
+            ClickSetup(lifetime.Windows.Single(w => w.Owner == closing), "Stop and save");
+            await closing.setup.RunFinished.WaitAsync(TimeSpan.FromSeconds(10));
+            await WaitForResults(() => lifetime.Windows.Any(w => w.Owner == closing && w.Title == "Run failed"));
+            ClickSetup(lifetime.Windows.Single(w => w.Owner == closing && w.Title == "Run failed"), "Keep open");
+            await WaitForResults(() => !closing.closePending);
+            CheckSetup(closing.IsVisible && closing.setup.Run.Error?.Contains("then try again", StringComparison.Ordinal) == true,
+                "Closing after a lock timeout shows the recovery message and lets the user stay");
+        }
+        closing.Close();
+        await WaitForResults(() => !closing.IsVisible);
+
+        using var finishSave = new ManualResetEventSlim();
+        var (queued, queueRepository) = OpenWindow("committed", () =>
+        {
+            if (!finishSave.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Save was never released.");
+        });
+        await queued.setup.AddToQueueAsync("First");
+        await queued.setup.AddToQueueAsync("Second");
+        var waiting = queued.setup.Queue[1].Id;
+        queued.setup.StartQueue();
+        try
+        {
+            await WaitForResults(() => queued.setup.Run.Phase == SetupRunPhase.Saving);
+            CheckSetup(!queued.GetVisualDescendants().OfType<Button>().Any(button => button.IsEffectivelyVisible &&
+                AutomationProperties.GetName(button) == "Stop and discard"),
+                "A committed archive shows Saving and removes discard");
+            queued.Close();
+            await WaitForResults(() => queued.closePending && !queued.IsEnabled);
+            CheckSetup(!lifetime.Windows.Any(w => w.Owner == queued), "Closing during Saving does not offer discard");
+        }
+        finally { finishSave.Set(); }
+        await WaitForResults(() => !queued.IsVisible);
+        CheckSetup(queued.setup.Run.Phase == SetupRunPhase.Saved && queued.setup.Queue.Single().Id == waiting &&
+            (await queueRepository.FindAsync()).Count == 1, "Closing saves the committed scenario and leaves the next queued");
+
+        string Runs(string name) => Path.Combine(scratch, name, "runs");
+
+        FileStream HoldWriter(string name)
+        {
+            Directory.CreateDirectory(Runs(name));
+            return File.Open(Path.Combine(Runs(name), ".blackjack-writer.lock"), FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+        }
+
+        (Workbench Window, RunRepository Repository) OpenWindow(string name, Action? afterRename = null)
+        {
+            var folder = Path.Combine(scratch, name);
+            var repository = new RunRepository(Runs(name), afterRename: afterRename);
+            var window = new Workbench(folder, repository);
+            window.Show();
+            ClickSetup(window, "Game setup");
+            ClickSetup(window, "Run");
+            window.setup.SetText(SetupInput.Workers, "1");
+            window.setup.Update(s => s with { Game = s.Game with { FixedRounds = 3 },
+                Target = new(SimulationTargetKind.Shoes, 1) });
+            return (window, repository);
+        }
     }
 }
