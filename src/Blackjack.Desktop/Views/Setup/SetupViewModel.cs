@@ -265,7 +265,7 @@ public sealed class SetupViewModel : IAsyncDisposable
         var candidate = ParseSetupInput(input, text);
         if (candidate == null)
         {
-            SetDraft(input, text, "Enter a whole number.");
+            SetDraft(input, text, NumberError(input));
             return;
         }
         var resolved = candidate == Setup ? resolution : SetupResolver.Resolve(candidate, Library);
@@ -294,7 +294,8 @@ public sealed class SetupViewModel : IAsyncDisposable
                 candidate = Setup with { Game = input == SetupInput.PayoutNumerator
                     ? game with { NaturalNumerator = payout } : game with { NaturalDenominator = payout } };
         }
-        else if (int.TryParse(text, out int value))
+        // Zero rounds means shuffling at a cut, which has its own button.
+        else if (int.TryParse(text, out int value) && (input != SetupInput.FixedRounds || value != 0))
         {
             candidate = Setup with { Game = input switch
             {
@@ -308,6 +309,9 @@ public sealed class SetupViewModel : IAsyncDisposable
 
         return candidate;
     }
+
+    private static string NumberError(SetupInput input) =>
+        input == SetupInput.FixedRounds ? "Enter a whole number, 1 or more." : "Enter a whole number.";
 
     private static SetupIssue? InputIssue(SetupInput input, SetupResolution resolved) =>
         resolved.Issues.Find(issue => issue.Severity == SetupSeverity.Error && issue.Field == Field(input));
@@ -324,7 +328,7 @@ public sealed class SetupViewModel : IAsyncDisposable
                 if (!IsActive(input) || input is SetupInput.Seed or SetupInput.Workers) continue;
                 if (ParseSetupInput(input, draft.Text) is not { } candidate)
                 {
-                    drafts[input] = draft with { Issue = draft.Issue with { Message = "Enter a whole number." } };
+                    drafts[input] = draft with { Issue = draft.Issue with { Message = NumberError(input) } };
                     continue;
                 }
                 var resolved = candidate == Setup ? resolution : SetupResolver.Resolve(candidate, Library);
@@ -557,6 +561,9 @@ public sealed class SetupViewModel : IAsyncDisposable
 
     /// <summary>A file that could not be read or written, for display. Null when storage is fine.</summary>
     public string? StorageProblem { get; private set; }
+
+    /// <summary>The last write failed or has not happened yet.</summary>
+    public bool HasUnsavedChanges => dirty;
 
     private void ScheduleSave()
     {

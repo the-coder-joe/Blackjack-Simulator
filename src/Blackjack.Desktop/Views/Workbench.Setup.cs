@@ -41,6 +41,13 @@ public partial class Workbench
                 IsEnabled = false;
                 await setup.RunFinished;
                 await setup.SaveNowAsync();
+                if (setup.HasUnsavedChanges)
+                {
+                    IsEnabled = true;
+                    if (await Ask("Changes not saved", $"{setup.StorageProblem} Closing now loses your latest changes.",
+                        [("Close anyway", 1), ("Keep open", 0)]).Answer == 0) return;
+                    IsEnabled = false;
+                }
                 await setup.DisposeAsync();
                 closeReady = true;
                 Close();
@@ -57,18 +64,36 @@ public partial class Workbench
 
     async Task<int> AskCloseRun()
     {
-        var dialog = new Window { Title = "Simulation running", Width = 480, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var panel = new StackPanel { Margin = new Avalonia.Thickness(18), Spacing = 16 };
-        panel.Children.Add(new TextBlock { Text = "What would you like to do with the running simulation?", TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        foreach (var (label, result) in new[] { ("Save partial result", 1), ("Discard", 2), ("Keep running", 0) })
+        var (dialog, answer) = Ask("Simulation running", "What would you like to do with the running simulation?",
+            [("Save partial result", 1), ("Discard", 2), ("Keep running", 0)]);
+        // The run can finish while the question is open. Its result is saved, so nothing is left to ask.
+        await Task.WhenAny(answer, setup.RunFinished);
+        if (!answer.IsCompleted) dialog.Close(setup.Run.Phase == SetupRunPhase.Failed ? 0 : 1);
+        return await answer;
+    }
+
+    /// <summary>The last choice is the safe one: it has the focus, and Escape or closing the dialog chooses it.</summary>
+    (Window Dialog, Task<int> Answer) Ask(string title, string question, (string Label, int Result)[] choices)
+    {
+        var dialog = new Window
         {
-            var button = new Button { Content = label };
+            Title = title, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        var panel = new StackPanel { Margin = new Avalonia.Thickness(18), Spacing = 16 };
+        panel.Children.Add(new TextBlock { Text = question, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        foreach (var (label, result) in choices)
+        {
+            var button = new Button { Content = label, IsCancel = result == 0 };
             AutomationProperties.SetName(button, label);
             button.Click += (_, _) => dialog.Close(result);
+            if (result == 0) dialog.Opened += (_, _) => button.Focus();
             buttons.Children.Add(button);
         }
-        panel.Children.Add(buttons); dialog.Content = new UserControl { Content = panel, Classes = { "setup" } };
-        return await dialog.ShowDialog<int>(this);
+        panel.Children.Add(buttons);
+        dialog.Content = new UserControl { Content = panel, Classes = { "setup" } };
+        if (verify) KeepOffScreen(dialog);
+        return (dialog, dialog.ShowDialog<int>(this));
     }
 }

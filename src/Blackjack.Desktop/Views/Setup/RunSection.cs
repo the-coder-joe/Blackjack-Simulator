@@ -49,12 +49,12 @@ public sealed partial class SetupView
 
     void ChooseAmount(ulong value)
     {
-        customAmount = value == 0;
-        if (!customAmount)
+        if (value != 0)
         {
             model.ClearText(SetupInput.Amount);
             model.Update(s => s with { Target = new(SimulationTargetKind.MinimumDealerRounds, value) });
         }
+        customAmount = value == 0; // Last, because the updates above refresh the page with the old amount.
         Changed(SetupChange.Setup);
     }
 
@@ -65,6 +65,8 @@ public sealed partial class SetupView
         Add(runColumns, left);
         Add(runColumns, right, 1);
         var amount = Card(left, "Amount");
+        // Once an amount is custom, typing a preset amount must not close the box.
+        refresh.Add(() => customAmount |= Preset() == 0);
         amount.Children.Add(Choice("Amount", new[]
         {
             ("10 million", 10_000_000UL), ("100 million", 100_000_000UL), ("1 billion", 1_000_000_000UL), ("Custom", 0UL)

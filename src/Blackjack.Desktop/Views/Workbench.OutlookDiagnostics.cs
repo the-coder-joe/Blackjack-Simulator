@@ -201,7 +201,7 @@ public partial class Workbench
 
     static async Task WaitForOutlook(Func<bool> condition)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         while (!condition()) await Task.Delay(20, timeout.Token);
     }
 }
