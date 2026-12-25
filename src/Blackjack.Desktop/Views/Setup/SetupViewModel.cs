@@ -37,6 +37,7 @@ public sealed class SetupViewModel : IAsyncDisposable
     private readonly SetupLibraryStore libraryStore;
     private readonly string libraryPath;
     private readonly Dictionary<SetupInput, Draft> drafts = [];
+    private readonly object notificationGate = new();
     private readonly string? loadProblem;
     private readonly bool libraryWritable;
 
@@ -48,7 +49,7 @@ public sealed class SetupViewModel : IAsyncDisposable
     private Task saveTail = Task.CompletedTask;
     private int saveRevision;
     private bool dirty;
-    private bool disposed;
+    private volatile bool disposed;
 
     private CancellationTokenSource? matchRequest;
     private SetupRun? activeRun;
@@ -68,23 +69,13 @@ public sealed class SetupViewModel : IAsyncDisposable
         libraryStore = new(libraryPath);
 
         var problems = new List<string>();
-        var workspacePath = workspaceFolder;
         try
         {
-            var current = FindWorkspace();
-            if (current != null)
-            {
-                workspacePath = current.FullName;
-                var restored = workspaceStore.Open(Guid.Parse(Path.GetFileNameWithoutExtension(current.Name)));
-                if (restored.Setup is { } setup && (setup.Game == null || setup.Players == null || setup.Seats == null ||
-                    setup.Players.Any(player => player == null) || setup.Seats.Any(seat => seat == null)))
-                    throw new InvalidDataException("The game setup is incomplete.");
-                snapshot = restored;
-            }
+            snapshot = RestoreWorkspace(problems) ?? snapshot;
         }
         catch (Exception error) when (StorageError(error))
         {
-            problems.Add($"Could not open the workspace \"{workspacePath}\". Changes will be saved in a new workspace.");
+            problems.Add($"Could not open the workspace \"{workspaceFolder}\". Changes will be saved in a new workspace.");
         }
 
         Library = new();
@@ -110,16 +101,74 @@ public sealed class SetupViewModel : IAsyncDisposable
         RefreshMatch();
     }
 
-    private FileInfo? FindWorkspace()
+    private WorkspaceSnapshot? RestoreWorkspace(List<string> problems)
+    {
+        FileInfo[] files;
+        try
+        {
+            files = new DirectoryInfo(workspaceFolder).EnumerateFiles("*.bjworkspace")
+                .Where(file => Guid.TryParseExact(Path.GetFileNameWithoutExtension(file.Name), "D", out _))
+                .OrderByDescending(file => file.LastWriteTimeUtc).ThenBy(file => file.Name, StringComparer.Ordinal)
+                .ToArray();
+        }
+        catch (DirectoryNotFoundException) { return null; }
+        if (files.Length == 0) return null;
+
+        var newestByFileTime = files[0];
+        var candidates = files.Select(file => (File: file, SavedAt: ReadSaveTime(file)))
+            .OrderByDescending(entry => entry.SavedAt ?? entry.File.LastWriteTimeUtc).ToArray();
+        var newestBySaveTime = candidates.FirstOrDefault(entry => entry.SavedAt.HasValue).File;
+        var unreadable = new List<FileInfo>();
+        WorkspaceSnapshot? restored = null;
+        foreach (var (file, _) in candidates)
+        {
+            // After recovery, only files that could warrant a warning still need checking.
+            var reportFailure = file == newestByFileTime || file == newestBySaveTime;
+            if (restored != null && !reportFailure) continue;
+            try
+            {
+                var candidate = workspaceStore.Open(Guid.Parse(Path.GetFileNameWithoutExtension(file.Name)));
+                if (candidate.Setup is { } setup && (setup.Game == null || setup.Players == null || setup.Seats == null ||
+                    setup.Players.Any(player => player == null) || setup.Seats.Any(seat => seat == null)))
+                    throw new InvalidDataException("The game setup is incomplete.");
+                restored ??= candidate;
+            }
+            catch (Exception error) when (StorageError(error) || error is NullReferenceException)
+            {
+                if (reportFailure) unreadable.Add(file);
+            }
+        }
+        foreach (var file in unreadable)
+        {
+            var destination = restored == null ? "a new workspace" : $"the recovered workspace \"{restored.Name}\"";
+            problems.Add($"Could not open the workspace \"{file.FullName}\". Changes will be saved in {destination}.");
+        }
+        return restored;
+    }
+
+    private static DateTimeOffset? ReadSaveTime(FileInfo file)
     {
         try
         {
-            return new DirectoryInfo(workspaceFolder).EnumerateFiles("*.bjworkspace")
-                .Where(file => Guid.TryParseExact(Path.GetFileNameWithoutExtension(file.Name), "D", out _))
-                .OrderByDescending(file => file.LastWriteTimeUtc).ThenBy(file => file.Name, StringComparer.Ordinal)
-                .FirstOrDefault();
+            using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            // WorkspaceStore writes the timestamp in the header, before the potentially large payload.
+            Span<byte> header = stackalloc byte[4096];
+            int length = stream.ReadAtLeast(header, header.Length, false);
+            var reader = new Utf8JsonReader(header[..length], length < header.Length, default);
+            while (reader.Read())
+            {
+                if (reader.CurrentDepth != 1 || reader.TokenType != JsonTokenType.PropertyName ||
+                    !reader.ValueTextEquals(nameof(WorkspaceSnapshot.SavedAtUtc))) continue;
+                if (!reader.Read()) break;
+                return reader.TokenType == JsonTokenType.String && reader.TryGetDateTimeOffset(out var savedAt) &&
+                    savedAt != default ? savedAt : null;
+            }
+            if (length < header.Length) return null;
+            stream.Position = 0;
+            var metadata = JsonSerializer.Deserialize<WorkspaceInfo>(stream);
+            return metadata?.SavedAtUtc is { } timestamp && timestamp != default ? timestamp : null;
         }
-        catch (DirectoryNotFoundException) { return null; }
+        catch (Exception error) when (StorageError(error)) { return null; }
     }
 
     public event Action<SetupChange>? Changed;
@@ -150,6 +199,7 @@ public sealed class SetupViewModel : IAsyncDisposable
             Setup = setup;
             Library = library;
             resolution = resolved ?? SetupResolver.Resolve(setup, library);
+            RecheckDrafts();
             flags |= SetupChange.Setup | RefreshMatch();
             ScheduleSave();
         }
@@ -203,6 +253,24 @@ public sealed class SetupViewModel : IAsyncDisposable
             return;
         }
 
+        var candidate = ParseSetupInput(input, text);
+        if (candidate == null)
+        {
+            SetDraft(input, text, "Enter a whole number.");
+            return;
+        }
+        var resolved = candidate == Setup ? resolution : SetupResolver.Resolve(candidate, Library);
+        if (InputIssue(input, resolved) is { } error)
+        {
+            SetDraft(input, text, error.Message);
+            return;
+        }
+        var flags = drafts.Remove(input) ? SetupChange.Setup : SetupChange.None;
+        ApplySetup(candidate, Library, resolved, flags);
+    }
+
+    private GameSetup? ParseSetupInput(SetupInput input, string text)
+    {
         var game = Setup.Game;
         GameSetup? candidate = null;
         if (input == SetupInput.Amount)
@@ -229,20 +297,43 @@ public sealed class SetupViewModel : IAsyncDisposable
             } };
         }
 
-        if (candidate == null)
+        return candidate;
+    }
+
+    private static SetupIssue? InputIssue(SetupInput input, SetupResolution resolved) =>
+        resolved.Issues.Find(issue => issue.Severity == SetupSeverity.Error && issue.Field == Field(input));
+
+    private void RecheckDrafts()
+    {
+        // Applying one draft can change the validity of another. Each pass either removes a draft or finishes.
+        bool applied;
+        do
         {
-            SetDraft(input, text, "Enter a whole number.");
-            return;
-        }
-        var resolved = candidate == Setup ? resolution : SetupResolver.Resolve(candidate, Library);
-        var error = resolved.Issues.Find(issue => issue.Severity == SetupSeverity.Error && issue.Field == Field(input));
-        if (error != null)
-        {
-            SetDraft(input, text, error.Message);
-            return;
-        }
-        var flags = drafts.Remove(input) ? SetupChange.Setup : SetupChange.None;
-        ApplySetup(candidate, Library, resolved, flags);
+            applied = false;
+            foreach (var (input, draft) in drafts.OrderBy(pair => pair.Key).ToArray())
+            {
+                if (!IsActive(input) || input is SetupInput.Seed or SetupInput.Workers) continue;
+                if (ParseSetupInput(input, draft.Text) is not { } candidate)
+                {
+                    drafts[input] = draft with { Issue = draft.Issue with { Message = "Enter a whole number." } };
+                    continue;
+                }
+                var resolved = candidate == Setup ? resolution : SetupResolver.Resolve(candidate, Library);
+                var issue = InputIssue(input, resolved);
+                // The resolver checks burn cards before either shoe length. Wait until it can validate the draft.
+                if (input is SetupInput.Cut or SetupInput.FixedRounds)
+                    issue ??= InputIssue(SetupInput.Burns, resolved);
+                if (issue != null)
+                {
+                    drafts[input] = draft with { Issue = draft.Issue with { Message = issue.Message } };
+                    continue;
+                }
+                drafts.Remove(input);
+                Setup = candidate;
+                resolution = resolved;
+                applied = true;
+            }
+        } while (applied);
     }
 
     private void SetDraft(SetupInput input, string text, string message)
@@ -268,14 +359,17 @@ public sealed class SetupViewModel : IAsyncDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(input))
     };
 
+    private bool IsActive(SetupInput input) => input switch
+    {
+        SetupInput.Cut => Setup.Game.FixedRounds == 0,
+        SetupInput.FixedRounds => Setup.Game.FixedRounds != 0,
+        _ => true
+    };
+
     private SetupChange UpdateProblems()
     {
-        var typed = drafts.Where(pair => pair.Key switch
-        {
-            SetupInput.Cut => Setup.Game.FixedRounds == 0,
-            SetupInput.FixedRounds => Setup.Game.FixedRounds != 0,
-            _ => true
-        }).OrderBy(pair => pair.Key).Select(pair => new SetupProblem(pair.Value.Issue, pair.Key)).ToArray();
+        var typed = drafts.Where(pair => IsActive(pair.Key)).OrderBy(pair => pair.Key)
+            .Select(pair => new SetupProblem(pair.Value.Issue, pair.Key)).ToArray();
         var problems = typed.Concat(resolution.Issues
             .Where(issue => !typed.Any(problem => issue.Severity == SetupSeverity.Error && issue.Field == problem.Issue.Field))
             .Select(issue => new SetupProblem(issue))).OrderByDescending(problem => problem.Issue.Severity).ToImmutableList();
@@ -354,7 +448,7 @@ public sealed class SetupViewModel : IAsyncDisposable
     }
 
     public SetupRunState Run { get; private set; } = new(SetupRunPhase.Idle);
-    /// <summary>Completes when no run is active and its last update has been applied.</summary>
+    /// <summary>Completes after the terminal update, and reports failures from run notifications.</summary>
     public Task RunFinished { get; private set; } = Task.CompletedTask;
 
     public void StartRun()
@@ -384,6 +478,7 @@ public sealed class SetupViewModel : IAsyncDisposable
 
     private async Task RelayRunAsync(SetupRun session, int playerIndex, TaskCompletionSource finished)
     {
+        var errors = new List<Exception>();
         try
         {
             await foreach (var update in session.ReadUpdatesAsync().ConfigureAwait(false))
@@ -394,7 +489,7 @@ public sealed class SetupViewModel : IAsyncDisposable
                     {
                         if (Run.Progress == update.Progress) return;
                         Run = Run with { Progress = update.Progress };
-                        Notify(SetupChange.Run);
+                        NotifyRun();
                         return;
                     }
 
@@ -408,11 +503,31 @@ public sealed class SetupViewModel : IAsyncDisposable
                     };
                     activeRun = null;
                     if (Run.Phase == SetupRunPhase.Saved) RefreshMatch(clear: false);
-                    Notify(SetupChange.Run);
+                    NotifyRun();
                 }).ConfigureAwait(false);
             }
+            await session.Completion.ConfigureAwait(false);
         }
-        finally { finished.TrySetResult(); }
+        catch (Exception error)
+        {
+            errors.Add(error);
+        }
+        finally
+        {
+            if (errors.Count == 0) finished.SetResult();
+            else
+            {
+                finished.SetException(errors);
+                // RunFinished still faults for awaiters. The UI may start a run without awaiting it.
+                _ = finished.Task.Exception;
+            }
+        }
+
+        void NotifyRun()
+        {
+            try { Notify(SetupChange.Run); }
+            catch (Exception error) { errors.Add(error); }
+        }
     }
 
     /// <summary>A file that could not be read or written, for display. Null when storage is fine.</summary>
@@ -460,7 +575,8 @@ public sealed class SetupViewModel : IAsyncDisposable
                 catch (OperationCanceledException) { }
             }
             // Even a superseded timer must keep the next write behind its predecessor.
-            await previous.ConfigureAwait(false);
+            try { await previous.ConfigureAwait(false); }
+            catch (Exception) { } // The previous save already reports its own failure.
             if (!immediate && token.IsCancellationRequested) return;
             var problem = WriteFiles(saved, library);
             await OnContextAsync(() =>
@@ -513,18 +629,25 @@ public sealed class SetupViewModel : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (disposed) return;
-        disposed = true;
+        lock (notificationGate)
+        {
+            if (disposed) return;
+            disposed = true;
+        }
+        var run = RunFinished.IsCompleted ? Task.CompletedTask : RunFinished;
         matchRequest?.Cancel();
         matchRequest?.Dispose();
-        try { await SaveNowAsync().ConfigureAwait(false); }
-        catch (Exception) { }
+        try { await Task.WhenAll(SaveNowAsync(), run).ConfigureAwait(false); }
         finally { saveDelay?.Dispose(); }
     }
 
     private void Notify(SetupChange flags)
     {
-        if (flags != SetupChange.None) Changed?.Invoke(flags);
+        if (flags == SetupChange.None) return;
+        lock (notificationGate)
+        {
+            if (!disposed) Changed?.Invoke(flags);
+        }
     }
 
     private Task OnContextAsync(Action action)
