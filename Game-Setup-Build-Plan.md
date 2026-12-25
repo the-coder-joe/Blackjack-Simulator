@@ -86,7 +86,7 @@ The first real use: choose rules, run the default player and see the result in O
 
 ## Stage 6 · Queue and remaining limits
 
-1. List, remove and run queued scenarios. **Decision:** they run in order, one at a time, and a failure does not stop the rest.
+1. List, remove and run queued scenarios. They run in order, one at a time, and a failure does not stop the rest. Show which one failed.
 2. Measure how many fixed rounds fit safely in a shoe, using the method in [Validation](Validation.md#cards-left-at-the-cut), then add the missing warning.
 3. Repeat the cut measurement for 1, 4 and 8 decks and for strategies that draw more cards.
 4. Check the largest runs. A billion rounds with several recorded players may be too large for Outlook. Either read results in parts or warn before the run.
@@ -144,10 +144,14 @@ OpenAI subagents do the delegated work, so that OpenAI usage runs out before Cla
 
 Confirmed on 2026-12-24: make the first Git commit, painting is a switch that starts off, setting counting to None clears count-based settings with an Undo, and the full mockup's layout.
 
-Still to confirm:
+Also confirmed on 2026-12-24:
 
-| Decision | Proposal | Needed by |
-|---|---|---|
-| Workspaces | One current setup, saved automatically | Stage 2 |
-| Closing during a run | Ask to save or discard | Stage 2 |
-| Queue | Run in order, continue after a failure | Stage 6 |
+| Decision | Choice |
+|---|---|
+| Workspaces | One current setup, saved automatically |
+| Closing during a run | Ask to save or discard |
+| Queue | Run in order, one at a time, and continue after a failure. Show which one failed |
+| Run size | 100 million rounds by default, always adjustable |
+| Backup | A GitHub repository at some point. Ask before creating or pushing it |
+
+The user knows basic Hi-Lo and wants to explore deviations and other counts. After stage 5, consider a sourced starter list of Hi-Lo deviations and a guided comparison of plain play, insurance, deviations and Knock-Out.
