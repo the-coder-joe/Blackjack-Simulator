@@ -41,14 +41,19 @@ public sealed record OptimizationResult
     public double? FixedBenchmarkScoreStandardError { get; init; }
     public bool? MeetsTarget { get; init; }
     public bool ExhaustiveChipSearch { get; init; }
+    /// <summary>
+    /// The largest fraction of the best possible mean profit this ramp can be missing, on the fitted sample.
+    /// Zero when proven best. Null when no limit was established.
+    /// </summary>
+    public double? MaximumShortfall { get; init; }
     public IReadOnlyList<string> Issues { get; init; } = [];
     public string Assumptions => Optimization.Assumptions;
 }
 
-public static class Optimization
+public static partial class Optimization
 {
-    public const int Version = 1;
-    public const string Assumptions = "Static money wagers for observed active spots in 41 whole-count cells per requested depth band. The DI benchmark uses the same bounds and exposure cap with shape and freezes omitted. Its continuous candidate is rounded to cents before repricing, so the displayed benchmark is an approximation. The practical search uses the target ruin at bankroll times the Kelly fraction as a constraint. Displayed ruin uses the actual bankroll and selected chip wagers. Bounded search identifies candidates. Exhaustive chip search additionally proves the chip objective for the represented cells.";
+    public const int Version = 2;
+    public const string Assumptions = "Static money wagers for observed active spots in 41 whole-count cells per requested depth band. Counts the sample never reached repeat the nearest fitted wager, and stay at zero beyond a count where the spot was not played. The DI benchmark uses the same bounds and exposure cap with shape and freezes omitted. Its continuous candidate is rounded to cents before repricing, so the displayed benchmark is an approximation. The practical search uses the target ruin at bankroll times the Kelly fraction as a constraint. Displayed ruin uses the actual bankroll and selected chip wagers. Exhaustive chip search proves the chip objective for the represented cells. Larger problems use a bounded search. When available, MaximumShortfall limits how much more mean profit any legal chip ramp within the risk limit could earn on the same sample.";
     private const int Cells = 41;
     private const int EnumerationLimit = 30_000;
 
@@ -91,7 +96,7 @@ public static class Optimization
             benchmarkValues[i] -= reduction;
             benchmarkValues[i + 1] -= excess - reduction;
         }
-        var benchmark = ToRamp(benchmarkValues, settings);
+        var benchmark = ToRamp(Fill(fit, benchmarkValues), settings);
         var benchmarkPrice = Pricing.Evaluate(run, playerId, benchmark, settings.HandsPerHour);
         var exactDomain = BuildDomain(fit, settings, shape: true, chips: false);
         var result = new OptimizationResult
@@ -107,18 +112,19 @@ public static class Optimization
         };
         if (exactDomain.Issue is { } exactIssue) return result with { Issues = [exactIssue] };
         var riskBudget = -2 * (settings.Bankroll * settings.KellyFraction) / Math.Log(settings.TargetRisk);
-        var exact = Search(fit, exactDomain, settings.Objective, riskBudget);
-        result = result with { ExactRamp = ToRamp(exact, settings) };
+        var exact = Solve(fit, exactDomain, settings.Objective, riskBudget).Wagers;
+        result = result with { ExactRamp = ToRamp(Fill(fit, exact), settings) };
         var chipDomain = BuildDomain(fit, settings, shape: true, chips: true);
         if (chipDomain.Issue is { } chipIssue) return result with { Issues = [chipIssue] };
 
         decimal[] wagers;
         var exhaustive = false;
+        double? ceiling = null;
         if (settings.Method == ChipMethod.ConstrainedRational)
         {
             exhaustive = CanEnumerate(chipDomain);
-            wagers = exhaustive ? Enumerate(fit, chipDomain, settings.Objective, riskBudget)
-                : Search(fit, chipDomain, settings.Objective, riskBudget);
+            (wagers, ceiling) = exhaustive ? (Enumerate(fit, chipDomain, settings.Objective, riskBudget), null)
+                : Solve(fit, chipDomain, settings.Objective, riskBudget);
         }
         else
         {
@@ -127,7 +133,7 @@ public static class Optimization
                 return result with { Issues = [$"{settings.Method} produced an invalid ramp. {roundingIssue}"] };
         }
 
-        var ramp = ToRamp(wagers, settings);
+        var ramp = ToRamp(Fill(fit, wagers), settings);
         var price = Pricing.Evaluate(run, playerId, ramp, settings.HandsPerHour);
         if (price.UnavailableReason is { } priceIssue) return result with { Issues = [priceIssue] };
         var ruin = Calculators.UnlimitedRuin(price.Mean, price.Variance, settings.Bankroll);
@@ -137,7 +143,8 @@ public static class Optimization
             ? ["No legal chip ramp met the requested modeled risk. Increase bankroll, adjust the minimum wagers, or change the risk ceiling."]
             : ["The selected chip ramp exceeds the requested modeled risk. Increase bankroll, adjust the minimum wagers, or change the risk ceiling."];
         return result with { Ramp = ramp, Price = price, Ruin = ruin, MeetsTarget = meets,
-            ExhaustiveChipSearch = exhaustive, Issues = issues };
+            ExhaustiveChipSearch = exhaustive, Issues = issues,
+            MaximumShortfall = !meets ? null : exhaustive ? 0 : ceiling is > 0 ? Math.Max(0, 1 - price.Mean / ceiling.Value) : null };
     }
 
     private sealed class Domain
@@ -285,6 +292,30 @@ public static class Optimization
             ? down + chip : down;
     }
 
+    // A zero at an unseen count would tell the player to bet nothing there. It does not change the fitted sample's price.
+    private static decimal[] Fill(MomentFit fit, decimal[] wagers)
+    {
+        var filled = (decimal[])wagers.Clone();
+        for (var band = 0; band < fit.Cells.Length; band += Cells)
+        for (var spot = 0; spot < 2; spot++)
+        {
+            Carry(Enumerable.Range(band, Cells));
+            Carry(Enumerable.Range(band, Cells).Reverse());
+
+            void Carry(IEnumerable<int> cells)
+            {
+                decimal last = 0;
+                foreach (var cell in cells)
+                {
+                    var i = 2 * cell + spot;
+                    if (fit.Cells[cell].Observed || filled[i] > 0) last = filled[i];
+                    else filled[i] = last;
+                }
+            }
+        }
+        return filled;
+    }
+
     private static BetRamp ToRamp(decimal[] wagers, OptimizationSettings settings)
     {
         decimal[] Spot(int depth, int spot) => Enumerable.Range(0, Cells)
@@ -367,9 +398,9 @@ public static class Optimization
         }
     }
 
-    private static decimal[] Search(MomentFit fit, Domain domain, RampObjective objective, double budget)
+    private static decimal[] Improve(MomentFit fit, Domain domain, RampObjective objective, double budget, decimal[] from)
     {
-        var wagers = (decimal[])domain.Low.Clone();
+        var wagers = (decimal[])from.Clone();
         var start = Moments(fit, wagers);
         var bestRank = Rank(start.Mean, start.Square, objective, budget);
         for (var pass = 0; pass < 16; pass++)
@@ -379,16 +410,42 @@ public static class Optimization
                 OptimizeLine([domain.Active[index]]);
             foreach (var i in domain.Active)
                 if (i % 2 == 0 && domain.Low[i + 1] > 0) OptimizeLine([i], i + 1);
+            // Equal wagers can only move apart together: the upper part up or the lower part down.
             foreach (var i in domain.Active)
             {
-                if (domain.Previous[i] >= 0 && wagers[domain.Previous[i]] == wagers[i]) continue;
-                var block = new List<int> { i };
-                for (var j = domain.Next[i]; j >= 0 && wagers[j] == wagers[i]; j = domain.Next[j]) block.Add(j);
-                if (block.Count > 1) OptimizeLine(block);
+                OptimizeLine(Run(i, domain.Next));
+                var lower = Run(i, domain.Previous);
+                lower.Reverse();
+                OptimizeLine(lower);
             }
+            if (domain.Chip > 0) Trade();
             if (bestRank == oldRank) break;
         }
         return wagers;
+
+        List<int> Run(int first, int[] link)
+        {
+            var run = new List<int> { first };
+            for (var j = link[first]; j >= 0 && wagers[j] == wagers[first]; j = link[j]) run.Add(j);
+            return run;
+        }
+
+        // At the risk limit, raising one wager can require lowering another.
+        void Trade()
+        {
+            foreach (var up in domain.Active)
+            foreach (var down in domain.Active)
+            {
+                if (up == down) continue;
+                var old = (decimal[])wagers.Clone();
+                foreach (var i in domain.Nondecreasing ? Run(up, domain.Next) : [up]) wagers[i] += domain.Chip;
+                foreach (var i in domain.Nondecreasing ? Run(down, domain.Previous) : [down]) wagers[i] -= domain.Chip;
+                var (mean, square) = Moments(fit, wagers);
+                var rank = Rank(mean, square, objective, budget);
+                if (rank.CompareTo(bestRank) > 0 && Check(domain, wagers) == null) bestRank = rank;
+                else wagers = old;
+            }
+        }
 
         void OptimizeLine(IReadOnlyList<int> block, int partner = -1)
         {
@@ -525,7 +582,7 @@ public static class Optimization
             if (a.Value < b.Value) lo = left;
             else hi = right;
         }
-        return best.Value > 0 ? best.Wagers : Search(fit, domain, RampObjective.DesirabilityIndex, double.PositiveInfinity);
+        return best.Value > 0 ? best.Wagers : Solve(fit, domain, RampObjective.DesirabilityIndex, double.PositiveInfinity).Wagers;
 
         (double Value, decimal[] Wagers) At(double scale)
         {

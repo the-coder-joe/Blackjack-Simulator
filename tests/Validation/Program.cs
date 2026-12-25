@@ -2,11 +2,11 @@ using Blackjack.Application;
 using System.Globalization;
 
 // Statistical checks against published figures. The exact round-by-round replay is in tests/Runner.
-// Usage: Validation <minimum rounds> [profiles|edges|counts]
+// Usage: Validation <minimum rounds> [profiles|edges|counts|optimizer|heldout|risk]
 ulong target = args.Length > 0 ? ulong.Parse(args[0], CultureInfo.InvariantCulture) : 1_000_000;
 if (target < 10000) throw new ArgumentOutOfRangeException(nameof(target), "Use at least 10000 rounds.");
 string section = args.Length > 1 ? args[1] : "all";
-if (section is not ("all" or "profiles" or "edges" or "counts")) throw new ArgumentException($"Unknown section {section}.");
+if (section is not ("all" or "profiles" or "edges" or "counts" or "optimizer" or "heldout" or "risk")) throw new ArgumentException($"Unknown section {section}.");
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 const ulong seed = 20261223;
 var baseline = new SimulationConfig { Insurance = Insurance.Disabled, LateUpcards = 0, MaxShoes = 64,
@@ -15,6 +15,9 @@ Console.WriteLine($"seed={seed}, minimum rounds={target}, 3:2, American peek, 1 
 if (section is "all" or "profiles") await Profiles();
 if (section is "all" or "edges") await Edges();
 if (section is "all" or "counts") await Counts();
+if (section is "all" or "optimizer") { BetChecks.Small(2000); await BetChecks.Large(target, seed); }
+if (section is "all" or "heldout") await BetChecks.HeldOut(target, seed);
+if (section is "all" or "risk") await BetChecks.Risk(2_000_000, 40_000, seed);
 
 // All 16 combinations with a cut card. These have no exact published counterpart.
 async Task Profiles()
