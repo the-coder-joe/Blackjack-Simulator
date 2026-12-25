@@ -95,12 +95,12 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | PLAY-15 | Supported | Frozen run specifications in ArchiveModel and WorkspaceChecks. |
 | SEAT-01 | Supported | Participation second gate and TablePlan; table_test. |
 | SEAT-02 | Supported | Participation modes and gates; table_test. |
-| SEAT-03 | Supported | DepthBand enter/leave/abandon; table_test. |
-| SEAT-04 | Supported | Participation return and wait policy; table_test. |
-| SEAT-05 | Supported | last_entry bounds entry; table_test. |
-| SEAT-06 | Supported | blocked_outcomes policy; table_test. |
-| SEAT-07 | Supported | shuffle_on_exit; table_test. |
-| SEAT-08 | Supported | search_rounds and residual activity; table_test. |
+| SEAT-03 | Supported | DepthBand enter/leave/abandon; table_test, and ParticipationChecks through C#. |
+| SEAT-04 | Supported | Participation return and wait policy; table_test, and ParticipationChecks through C#. |
+| SEAT-05 | Supported | last_entry bounds entry; table_test, and ParticipationChecks through C#. |
+| SEAT-06 | Supported | blocked_outcomes policy; table_test, and ParticipationChecks through C#. |
+| SEAT-07 | Supported | shuffle_on_exit; table_test, and ParticipationChecks through C#. |
+| SEAT-08 | Supported | search_rounds and residual activity; table_test, and ParticipationChecks through C#. |
 | SEAT-09 | Open | Separate estimated departure adjustment not established. |
 | SEAT-10 | Open | Labeled approximation and refusal workflow absent. |
 | SEAT-11 | Supported | Activity tracks played/watched/missed and hand counts; table_test. |

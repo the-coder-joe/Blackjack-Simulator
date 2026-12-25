@@ -429,7 +429,7 @@ bj::CountPredicate strategy_limit(const bj::Player& player, std::string_view lim
 
     if (limit.starts_with("<=")) predicate.comparison = bj::CountComparison::at_most;
     else if (!limit.starts_with(">=")) {
-        require(allow_bare && !prefixed, "strategy limit requires >= or <=");
+        require(allow_bare && !prefixed, "count limit requires >= or <=");
         predicate.threshold = {integer(limit)};
         return predicate;
     }
@@ -630,6 +630,91 @@ ProfileFeatures apply_profile(bj::Player& player, const bj_profile_v2& profile, 
     if (profile.strategy)
         features.has_insurance = apply_strategy(player, {profile.strategy, static_cast<std::size_t>(profile.strategy_length)}, pair_mode);
     return features;
+}
+
+bool yes_no(std::string_view value) {
+    require(value == "yes" || value == "no", "participation switch must be yes or no");
+    return value == "yes";
+}
+
+bj::Gate participation_gate(const bj::Player& player, std::string_view value) {
+    if (value == "always") return true;
+    if (value == "never") return false;
+    require(player.count.has_value(), "count-based participation requires a counting player");
+    return strategy_limit(player, value, false);
+}
+
+// Grammar documented beside bj_policy_v2. Run after the count definition is final.
+void apply_policy(bj::Player& player, const bj_player_v2& input, const bj_policy_v2& policy, int shoe_size) {
+    if (!policy.text) {
+        require(!policy.length, "invalid participation text");
+        return;
+    }
+    require(policy.length <= 4096, "invalid participation text");
+    require(input.initial_play == 1 && !input.second_enabled && input.enter_at == INT32_MIN &&
+            input.leave_at == INT32_MIN, "participation text conflicts with player entry settings");
+    constexpr int longest_delay = 1000000;
+    const auto delay = [](std::string_view value) {
+        const int rounds = integer(value);
+        require(rounds >= 0 && rounds <= longest_delay, "participation delay must be 0 to 1000000 rounds");
+        return rounds;
+    };
+
+    bj::Participation result;
+    std::istringstream lines(std::string(policy.text, static_cast<std::size_t>(policy.length)));
+    std::set<std::string> settings;
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream tokens(line);
+        std::string token;
+        if (!(tokens >> token)) continue;
+        const bool band = token == "band";
+        std::set<std::string> gates;
+        if (band) {
+            require(bool(tokens >> token), "participation band needs a starting depth");
+            const int begin = integer(token);
+            require(result.bands.empty() ? begin == 0 : begin > result.bands.back().begin,
+                    "participation bands must start at 0 and increase");
+            require(begin < shoe_size, "participation band starts beyond the shoe");
+            if (!result.bands.empty()) result.bands.back().end = begin;
+            result.bands.push_back({begin, shoe_size});
+            if (!(tokens >> token)) continue;
+        }
+        do {
+            const auto equals = token.find('=');
+            require(equals != token.npos, "participation setting requires key=value");
+            const auto key = token.substr(0, equals);
+            const auto value = std::string_view(token).substr(equals + 1);
+            require((band ? gates : settings).insert(key).second, "duplicate participation setting");
+            if (band) {
+                auto& current = result.bands.back();
+                if (key == "enter") current.enter = participation_gate(player, value);
+                else if (key == "leave") current.leave = participation_gate(player, value);
+                else if (key == "away") current.abandon = participation_gate(player, value);
+                else if (key == "second") current.second = participation_gate(player, value);
+                else throw std::invalid_argument("unknown participation band setting");
+            } else if (key == "start") {
+                require(value == "play" || value == "watch", "participation start must be play or watch");
+                result.initially_playing = value == "play";
+            } else if (key == "last") {
+                result.last_entry = integer(value);
+                require(result.last_entry >= 0 && result.last_entry < shoe_size, "last entry must be a depth within the shoe");
+            } else if (key == "return") {
+                result.allow_return = yes_no(value);
+            } else if (key == "wait") {
+                result.wait_rounds = delay(value);
+            } else if (key == "search") {
+                result.search_rounds = delay(value);
+            } else if (key == "shuffle") {
+                result.shuffle_on_exit = yes_no(value);
+            } else if (key == "stay") {
+                if (value == "push") result.blocked_outcomes = bj::push;
+                else if (value == "push,loss") result.blocked_outcomes = bj::push | bj::loss;
+                else if (value == "push,win") result.blocked_outcomes = bj::push | bj::win;
+                else throw std::invalid_argument("participation stay must be push, push,loss or push,win");
+            } else throw std::invalid_argument("unknown participation setting");
+        } while (tokens >> token);
+    }
+    player.participation = std::move(result);
 }
 
 } // namespace
@@ -855,6 +940,14 @@ int32_t bj_compile_profiles_v2(const bj_config_v2* config, const bj_profile_v2* 
 int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* profiles,
     uint64_t profile_count, const bj_options_v2* options, bj_plan_v2** out_plan,
     bj_info_v2* info, uint64_t info_capacity, char* error, uint64_t error_capacity) {
+    return bj_compile_policies_v2(config, profiles, profile_count, options, nullptr, 0, out_plan,
+                                  info, info_capacity, error, error_capacity);
+}
+
+int32_t bj_compile_policies_v2(const bj_config_v2* config, const bj_profile_v2* profiles,
+    uint64_t profile_count, const bj_options_v2* options, const bj_policy_v2* policies,
+    uint64_t policy_count, bj_plan_v2** out_plan, bj_info_v2* info, uint64_t info_capacity,
+    char* error, uint64_t error_capacity) {
     if (valid_array(out_plan, 1)) *out_plan = nullptr;
     return boundary(error, error_capacity, invalid_input, invalid_input, [&] {
         require(valid_array(out_plan, 1), "invalid plan output");
@@ -864,6 +957,8 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
         auto [table, collection] = lower_config(*config);
         require(profile_count == table.players.size() && valid_array(profiles, profile_count), "invalid profiles array");
         require(options->player_count == table.players.size() && valid_array(options->players, options->player_count), "invalid player options");
+        require(!policy_count || (policy_count == table.players.size() && valid_array(policies, policy_count)),
+                "invalid participation array");
         table.rules.double_hard = options->double_hard; table.rules.double_soft = options->double_soft;
         table.rules.early_upcards = options->early_upcards;
         table.rules.surrender_after_split = boolean(options->surrender_after_split, "invalid surrender_after_split");
@@ -914,6 +1009,8 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
                 entry.predicate = threshold(player, bj::CountComparison::at_least, option.insurance_threshold);
                 player.strategy.entries.push_back(std::move(entry));
             }
+            if (policy_count)
+                apply_policy(player, config->players[i], policies[i], table.decks * bj::Card::face_count);
         }
         if (info_capacity < collection.players.size()) {
             write_error(error, error_capacity, "compile info buffer requires one entry per coverage player"); return short_buffer;

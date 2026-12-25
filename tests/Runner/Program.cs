@@ -119,6 +119,7 @@ using (var delayed = new NativePlan(oneRound with { DealerSequence = DealerSeque
     Check(delayed.Scripted(request, hard16).DealerRounds == 1, "delayed dealer and liability rules");
 
 CountTextChecks.Run();
+ParticipationChecks.Run();
 SetupChecks.Run();
 SetupEditingChecks.Run();
 await SetupRunChecks.RunAsync();

@@ -56,6 +56,18 @@ typedef struct {
     const char* count_tags; uint64_t count_length;
     const char* strategy; uint64_t strategy_length;
 } bj_profile_v2;
+// Optional participation text, whitespace-separated key=value settings on any lines before, between
+// or after bands. Null text keeps the bj_player_v2 fields. Otherwise those fields must be play-all.
+//   start=play|watch    last=CARDS (latest depth, inclusive, at which to enter)
+//   return=yes|no       wait=ROUNDS (watched rounds before coming back)
+//   stay=push|push,loss|push,win   do not leave right after these results
+//   shuffle=yes|no      leaving forces a shuffle
+//   search=ROUNDS       time lost finding another table after going away
+//   "band CARDS [enter=GATE] [leave=GATE] [away=GATE] [second=GATE]"
+//       starts at that many cards dealt and lasts until the next band. The first starts at 0.
+//       GATE is always, never, or a LIMIT as in strategy text with >= or <=. Defaults are enter=always
+//       and never for the rest. away stops watching for the rest of the shoe.
+typedef struct { const char* text; uint64_t length; } bj_policy_v2;
 typedef struct { int32_t initial_running_count, insurance_enabled, insurance_threshold; } bj_player_options_v2;
 typedef struct {
     uint32_t size_bytes, version, double_hard, double_soft, early_upcards;
@@ -130,6 +142,9 @@ BLACKJACK_API int32_t bj_compile_profiles_v2(const bj_config_v2*, const bj_profi
     bj_plan_v2**, bj_info_v2*, uint64_t info_capacity, char* error, uint64_t error_capacity);
 BLACKJACK_API int32_t bj_compile_options_v2(const bj_config_v2*, const bj_profile_v2*, uint64_t,
     const bj_options_v2*, bj_plan_v2**, bj_info_v2*, uint64_t, char*, uint64_t);
+// As bj_compile_options_v2, with one policy per player, or none.
+BLACKJACK_API int32_t bj_compile_policies_v2(const bj_config_v2*, const bj_profile_v2*, uint64_t,
+    const bj_options_v2*, const bj_policy_v2*, uint64_t, bj_plan_v2**, bj_info_v2*, uint64_t, char*, uint64_t);
 // Built-in basic strategy for a rule set. Writes 1800 bytes: 36 rows (hard 4-20, soft 12-20,
 // pairs A-10) by dealer A-10 by up to five action codes in preference order, zero filled.
 // Codes: 1 hit, 2 stand, 4 double, 8 split, 16 surrender. An all-zero pair follows its total.

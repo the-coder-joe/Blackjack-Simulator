@@ -26,6 +26,15 @@ For each recorded player, dealer rounds = played + watched + missed while away. 
 
 ## Application → simulator
 
+**Production.** The optional `Participation` text on `PlayerConfig` reaches every policy setting through `bj_compile_policies_v2`. Its grammar is in [blackjack.h](src/Blackjack.Native/include/blackjack.h). For example, this player watches first, enters at +1, leaves at −1, and stops entering after 156 cards:
+
+```text
+start=watch last=156 wait=2
+band 0 enter=>=1 leave=<=-1
+```
+
+The original numeric fields still work. Text cannot be combined with them. Null text is left out of the saved JSON, so existing specification hashes do not change. The structs below are the earlier proposal.
+
 Compile one resolved policy per player binding. Pass shared read-only policy, band and predicate arrays in bj_config_v1. All indices are zero-based. Use the normal compile call, validation, copy and release lifecycle. Include effective policies and decision semantics version in sample matching and replay.
 
 ~~~c

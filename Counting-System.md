@@ -41,6 +41,21 @@ Reset observer state at shuffle. On each first exposure to an observer, add the 
 
 Compare compiled behavior with an independent exact reference at every depth, around each threshold, at negative ties, with hidden cards and with extreme legal tags. Verify that editing a saved system leaves earlier runs unchanged.
 
+## Side count adjustments (proposed, not implemented)
+
+This covers COUNT-05 and PLAY-13. A player may keep up to three counts from the same exposed cards: the primary count for playing decisions, an optional **betting count** and an optional **insurance count**. Each omitted count is the primary count.
+
+An ace side count needs no separate adjustment step. With A aces among N seen cards, the surplus is A − N/13. That equals a count tagging aces +12/13 and every other card −1/13. Adding w times the surplus to the primary running count is therefore the same as a single count whose tags are the primary tags plus w times those side tags. The exact fractional tags already supported can hold this without rounding.
+
+For example, Hi-Opt I ignores aces. With w = −1, seeing one ace too many lowers the betting count by one, while playing decisions still use the unadjusted count.
+
+- Entry, exit and second-spot tests, and saved pre-bet buckets, use the betting count. Repricing then maps wagers to the signal the player actually bet on.
+- Insurance entries use the insurance count. Other strategy entries always use the primary count.
+- All three share the depth basis, estimation and rounding settings. Each has its own tags and starting count.
+- Players without extra counts keep the current single-count path and identical seeded results. Measure throughput before and after.
+
+Check a missing and a surplus ace by hand. Then change only the insurance count on a scripted round and confirm that only the insurance decision changes.
+
 ## Card layout experiment
 
 [count_tags.cpp](benchmarks/count_tags.cpp) compares one-byte cards and a 256-entry signed tag table with two-byte tagged cards and packed 16-bit words. Run the command in the file header in an x64 MSVC developer prompt. Each timed trial processes 50,000 six-deck shoes with 234 exposures per shoe, fixed six-card groups and a delayed reveal. Rotate test order and compare checksums. The exposure-only trial reuses a shuffled shoe. The shuffle trial reshuffles every shoe.
