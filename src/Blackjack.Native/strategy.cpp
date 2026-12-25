@@ -274,6 +274,8 @@ CompiledCount CompiledCount::compile(const CountDefinition& definition, int deck
     result.true_count_ = definition.mode == CountMode::true_count;
     result.basis_ = definition.basis;
     result.rounding_ = definition.final_rounding;
+    result.shift_ = reduce(definition.shift);
+    if (!result.true_count_ && result.shift_.numerator != 0) throw std::invalid_argument("running-only count has a TC shift");
     result.primary_ = compile_grid(definition.tags, add(*definition.initial[decks - 1], definition.offset), decks);
     std::unordered_set<std::string> side_names;
     for (const auto& side : definition.side_counts) {
@@ -392,6 +394,7 @@ CountSnapshot CountObserver::snapshot(CountDepth depth) const {
         const auto index = Magnitude(running_) - Magnitude(count_->primary_.minimum);
         raw = count_->lookup_[conversion.lookup_index].at(index);
     }
+    if (count_->shift_.numerator != 0) raw = add(raw, count_->shift_);
     return {running, raw, round_count(raw, count_->rounding_), count_->rounding_};
 }
 

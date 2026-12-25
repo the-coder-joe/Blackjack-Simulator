@@ -120,6 +120,7 @@ using (var delayed = new NativePlan(oneRound with { DealerSequence = DealerSeque
 
 CountTextChecks.Run();
 ParticipationChecks.Run();
+await QuickEstimateChecks.RunAsync();
 SetupChecks.Run();
 SetupEditingChecks.Run();
 await SetupRunChecks.RunAsync();

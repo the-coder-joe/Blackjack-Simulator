@@ -99,6 +99,7 @@ internal static class PricingChecks
         var halfCounts = Sample(coverage with { Signal = CountKey.Raw, Steps = 2 }, count: 7);
         Near(Pricing.Evaluate(halfCounts, Player, b).Profit, repriced.Profit, "half-count coverage rolls to floor");
         CheckHalfCountWagers();
+        CheckQuickEstimates();
         var nearest = Sample(coverage with { Signal = CountKey.Raw, Steps = 2, Rounding = CountRounding.NearestUp },
             count: 7);
         Check(Pricing.Evaluate(nearest, Player, b).UnavailableReason != null, "raw nearest bin crosses floor cell");
@@ -111,6 +112,56 @@ internal static class PricingChecks
         CheckHandLedger();
         CheckArchiveGroups(run, b).GetAwaiter().GetResult();
         Console.WriteLine("Exact repricing, coverage, optional metrics and grouped comparisons passed.");
+    }
+
+    private static void CheckQuickEstimates()
+    {
+        var coverage = new Coverage(Flags: CollectionFlags.Signs);
+        // One round at each count, with returns -1, 1, -1, 1 and 2 units.
+        var rows = new[] { (-1, -1L), (0, 1L), (1, -1L), (2, 1L), (3, 2L) }
+            .Select(r => Played(new(1, r.Item1, 0), coverage, 0, [(r.Item2, 0)])).ToArray();
+        var run = Make(coverage, 1, false, ([rows], [[]]));
+        QuickEstimate Estimate(QuickEstimateRequest request, SavedRun? source = null) =>
+            QuickEstimates.Evaluate(source ?? run, Player, Ramp(10, 0), request);
+
+        // Enter at +2, leave at +1: only +2 and +3 are played, for +10 and +20. The three watched
+        // rounds use two hands of cards instead of three, so they stand for 4.5 opportunities.
+        var strict = Estimate(new(EnterAt: 2));
+        Near(strict.Mean!.Value, 30 / 6.5, "back-count mean");
+        Near(strict.Variance!.Value, 500 / 6.5 - Math.Pow(30 / 6.5, 2), "back-count variance");
+        Near(strict.PlayedFraction!.Value, 2 / 6.5, "back-count played share");
+        Near(strict.Edge!.Value, 30d / 20, "back-count edge");
+        Near(strict.Hourly!.Value, 3000 / 6.5, "back-count win rate per 100 opportunities");
+        Near(strict.ComparativeScore!.Value, 1e6 * 900 / (500 * 6.5 - 900), "back-count score");
+        // Leaving at -1 instead plays a third of the zeros and two thirds of the ones. Three
+        // rounds are played and two are watched, for six opportunities.
+        var looser = Estimate(new(EnterAt: 2, LeaveAt: -1));
+        Near(looser.Mean!.Value, (30 + 10d / 3 - 20d / 3) / 6, "exit point changes the mean");
+        Near(looser.PlayedFraction!.Value, .5, "exit point changes the played share");
+        Check(looser.ComparativeScore != strict.ComparativeScore, "exit point changes the score");
+        Check(looser.Label.Contains("Estimate") && looser.Assumptions.Count > 0 && looser.SourceRunId == run.Summary.Run.RunId,
+            "estimate names its source and assumptions");
+
+        // Flat $10 on two spots: total profit doubles. Each round has second moment 2q + 2(50 + m^2),
+        // where q = m^2 because every count holds one round.
+        var pair = Estimate(new(TwoSpots: true));
+        Near(pair.Mean!.Value, 8, "two-spot mean");
+        Near(pair.Variance!.Value, (4 * 800d + 5 * 100) / 5 - 64, "two-spot variance includes the shared dealer");
+
+        foreach (var request in new QuickEstimateRequest[] { new(EnterAt: 2, TwoSpots: true), new(TwoSpots: true, SecondSpotAt: 3),
+            new(SecondSpotAt: 3), new(), new(LeaveAt: 0), new(EnterAt: 2, LeaveAt: 2), new(EnterAt: 21),
+            new(EnterAt: 2, LeaveAt: -21), new(TwoSpots: true, SpotCovariance: double.NaN) })
+        {
+            var refused = Estimate(request);
+            Check(refused.UnavailableReason != null && refused.Mean == null, $"refuses {request}");
+        }
+        var both = Estimate(new(EnterAt: 2, TwoSpots: true));
+        Check(both.UnavailableReason!.Contains("direct simulation") && both.DirectSimulation is { } direct &&
+            direct.Players[0] is { InitiallyPlaying: false, EnterAt: 2, LeaveAt: 1, SecondAt: int.MinValue } &&
+            direct.Seats.Contains(new Seat(0, 2)) && direct.Players.Count == 2, "refusal offers a matching direct simulation");
+        var wonging = run with { Summary = run.Summary with { Run = run.Summary.Run with { Config = run.Summary.Run.Config with
+            { Players = [new(LeaveAt: -1)] } } } };
+        Check(Estimate(new(EnterAt: 2), wonging).UnavailableReason != null, "source must already play every round");
     }
 
     private static void CheckHalfCountWagers()

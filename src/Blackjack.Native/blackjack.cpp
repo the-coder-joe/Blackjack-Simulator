@@ -396,9 +396,42 @@ bj::CountTags alternative_tags(const bj::CountTags& primary, std::string_view te
     return tags;
 }
 
+bj::CountRounding count_rounding(std::string_view value) {
+    if (value == "floor") return bj::CountRounding::floor;
+    if (value == "truncate") return bj::CountRounding::truncate;
+    if (value == "up") return bj::CountRounding::nearest_up;
+    if (value == "even") return bj::CountRounding::nearest_even;
+    throw std::invalid_argument("invalid count rounding setting");
+}
+
+// FIRST-LAST, FIRST-LAST/NUMBER or FIRST-LAST*NUMBER, in cards remaining.
+std::vector<bj::CountSegment> count_segments(std::string_view text) {
+    std::vector<bj::CountSegment> result;
+    for (;;) {
+        const auto comma = text.find(',');
+        const auto field = text.substr(0, comma);
+        const auto method = field.find_first_of("/*");
+        const auto range = field.substr(0, method);
+        const auto dash = range.find('-');
+        require(dash != range.npos, "count segment requires FIRST-LAST cards remaining");
+        bj::CountSegment segment;
+        segment.first_remaining_card = integer(range.substr(0, dash));
+        segment.last_remaining_card = integer(range.substr(dash + 1));
+        if (method != field.npos) {
+            segment.conversion = field[method] == '/' ? bj::CountConversion::divide : bj::CountConversion::multiply;
+            segment.coefficient = number(field.substr(method + 1));
+        }
+        result.push_back(std::move(segment));
+        if (comma == text.npos) return result;
+        text.remove_prefix(comma + 1);
+    }
+}
+
 bool count_settings(bj::Player& player, bj::CountDefinition& count, std::string_view text) {
     std::set<std::string_view> seen;
     std::optional<std::string_view> bet, insurance;
+    std::optional<int> minimum;
+    std::optional<bj::CountRounding> depth;
     while (!text.empty()) {
         const auto end = text.find(';');
         const auto field = text.substr(0, end);
@@ -411,11 +444,7 @@ bool count_settings(bj::Player& player, bj::CountDefinition& count, std::string_
             require(value == "running" || value == "true", "invalid count mode");
             count.mode = value == "running" ? bj::CountMode::running : bj::CountMode::true_count;
         } else if (key == "round") {
-            if (value == "floor") count.final_rounding = bj::CountRounding::floor;
-            else if (value == "truncate") count.final_rounding = bj::CountRounding::truncate;
-            else if (value == "up") count.final_rounding = bj::CountRounding::nearest_up;
-            else if (value == "even") count.final_rounding = bj::CountRounding::nearest_even;
-            else throw std::invalid_argument("invalid count rounding setting");
+            count.final_rounding = count_rounding(value);
         } else if (key == "estimate") {
             const int cards = integer(value);
             require(cards >= 1 && cards <= bj::Card::face_count, "count estimate must be 1 to 52 cards");
@@ -425,12 +454,35 @@ bool count_settings(bj::Player& player, bj::CountDefinition& count, std::string_
             count.initial.fill(number(value));
         } else if (key == "cards") {
             override_tags(count.tags, value);
+        } else if (key == "depth") {
+            depth = count_rounding(value);
+        } else if (key == "min") {
+            minimum = integer(value);
+        } else if (key == "unit") {
+            count.divisor_unit_cards = integer(value);
+            require(count.divisor_unit_cards >= 1 && count.divisor_unit_cards <= bj::Card::face_count,
+                    "count unit must be 1 to 52 cards");
+        } else if (key == "basis") {
+            if (value == "seen") count.basis = bj::CountBasis::seen;
+            else if (value == "dealt") count.basis = bj::CountBasis::dealt;
+            else if (value == "discarded") count.basis = bj::CountBasis::discarded;
+            else throw std::invalid_argument("count basis must be seen, dealt or discarded");
+        } else if (key == "segments") {
+            count.segments = count_segments(value);
+        } else if (key == "shift") {
+            count.shift = number(value);
         } else if (key == "bet") {
             bet = value;
         } else if (key == "insurance") {
             insurance = value;
         } else throw std::invalid_argument("unknown count setting");
     }
+    if (count.mode == bj::CountMode::running)
+        for (std::string_view key : {"depth", "min", "unit", "basis", "segments", "shift"})
+            require(!seen.contains(key), "count conversion settings require a true-count system");
+    // These override the defaults set by estimate= in either order.
+    if (minimum) count.minimum_remaining_cards = *minimum;
+    if (depth) count.estimation_rounding = *depth;
     // After the loop, so a later cards= setting is part of the adjusted tags.
     if (bet) player.bet_tags = alternative_tags(count.tags, *bet);
     if (insurance) player.insurance_tags = alternative_tags(count.tags, *insurance);

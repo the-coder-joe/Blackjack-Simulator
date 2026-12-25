@@ -17,6 +17,7 @@ internal static class CountTextChecks
         CheckWholeCountReclassification();
         CheckRejections();
         CheckAlternativeCounts();
+        CheckConversions();
         CheckStrategyLimits();
         CheckStrategyComposition();
         CheckStrategyPrecedence();
@@ -155,6 +156,12 @@ internal static class CountTextChecks
             ($"{Zero};start=", "missing profile number"),
             ($"{Zero};start=1/2;start=0", "duplicate count setting"),
             ($"{Zero};cards=7R:1;cards=7B:2", "duplicate count setting"),
+            ($"{Zero};mode=running;shift=1", "true-count system"), ($"{Zero};min=26;mode=running", "true-count system"),
+            ($"{Zero};unit=0", "1 to 52"), ($"{Zero};unit=53", "1 to 52"), ($"{Zero};basis=tray", "seen, dealt"),
+            ($"{Zero};depth=near", "rounding"), ($"{Zero};min=0", "divisor"), ($"{Zero};min=313", "divisor"),
+            ($"{Zero};segments=312", "FIRST-LAST"), ($"{Zero};segments=1-300/2", "segments"),
+            ($"{Zero};segments=1-200/2,200-312/2", "segments"), ($"{Zero};segments=1-312/0", "positive"),
+            ($"{Zero};segments=1-312/", "missing profile number"),
             ($"{Zero};bet=", "ten tags"), ($"{Zero};bet=1,2", "ten tags"),
             ($"{Zero};bet=A", "ten tags"), ($"{Zero};insurance=Z:1", "rank"),
             ($"{Zero};insurance=A:", "missing profile number"),
@@ -219,6 +226,43 @@ internal static class CountTextChecks
         const string often = "+ I * 1 Y raw>=0";
         Check(Run(hiLo + ";insurance=A:-1", often) != Run(hiLo, often), "insurance weights change seeded decisions");
         Check(Run($"{Zero};bet=A:-1;cards=7R:1") == Run($"{Zero};cards=7R:1;bet=A:-1"), "setting order does not matter");
+    }
+
+    private static void CheckConversions()
+    {
+        // Two rounds of T,9 against T,8 start with a full shoe and then with four cards gone.
+        byte[] faces = [36, 37, 32, 28, 38, 39, 33, 29];
+        int[] Keys(string tags, int decks = 1, int steps = 0) => Script(new() { Decks = decks, Cut = 0, FixedRounds = 2,
+            Players = [new(CountTags: tags)], Coverage = [steps == 0 ? new() : new(Signal: CountKey.Raw, Steps: steps,
+                Minimum: -100, Maximum: 100)] }, faces).Rows.OrderBy(r => r.Key.Depth).Select(r => r.Key.Count!.Value).ToArray();
+        void Expect(string tags, int[] expected, string message, int decks = 1, int steps = 0) =>
+            Check(Keys(tags, decks, steps).SequenceEqual(expected), message);
+
+        foreach (var (unit, count) in new[] { (52, 4), (26, 2), (13, 1) })
+            Check(Keys($"{Zero};start=8;unit={unit}", 2)[0] == count, $"RC +8 with two decks left, {unit}-card unit");
+        Expect($"{Zero};start=6;segments=1-51/3,52-52/2", [3, 2], "segment boundary between 52 and 51 cards");
+        Expect($"{Zero};start=5;segments=1-52*1/2", [5, 5], "multiplying by one half", steps: 2);
+        Expect($"{Zero};start=5;segments=1-52/2", [5, 5], "dividing by two", steps: 2);
+        Check(Keys($"{Zero};start=7;segments=1-52", steps: 10).SequenceEqual(Keys($"{Zero};start=7", steps: 10)),
+            "a segment without an operator divides by decks");
+        // 48 cards are 1.85 half decks: two when rounded to the nearest, one when rounded down.
+        Expect($"{Zero};start=2;estimate=26", [2, 2], "nearest half-deck estimate");
+        Expect($"{Zero};start=2;depth=floor;estimate=26", [2, 4], "rounded-down half-deck estimate");
+        Expect($"{Zero};start=2;min=52;depth=floor;estimate=26", [2, 2], "minimum remaining cards");
+
+        // KO tags gain four per deck. RC -26 with 308 cards left is -4.39, or -0.39 once shifted.
+        const string ko = "-1,1,1,1,1,1,1,0,0,-1;start=-24";
+        Expect(ko, [-4, -5], "unbalanced count measured from its pivot", 6);
+        Expect(ko + ";shift=4", [0, -1], "unbalanced count with its drift removed", 6);
+        Expect($"{Zero};shift=-5/2;round=truncate", [-2, -2], "shift applies before final rounding");
+
+        // At the first decision four cards are dealt, three are seen and none are in the tray.
+        // RC 12 converts to 13, 12.73 and 12.
+        ulong Stands(string basis, string limit) => Script(new() { Decks = 1, Cut = 0, FixedRounds = 1,
+            Coverage = [HalfRunning], Players = [new(CountTags: $"{Zero};start=12;basis={basis}",
+                Strategy: $"+ H 16 10 S raw>={limit}")] }, [36, 37, 20, 32]).Rows.Single().Extras!.Value.Stand;
+        Check(Stands("dealt", "13") == 1 && Stands("seen", "13") == 0 && Stands("seen", "12.5") == 1 &&
+            Stands("discarded", "12.5") == 0 && Stands("discarded", "12") == 1, "dealt, seen and discarded estimates");
     }
 
     private static void CheckStrategyLimits()

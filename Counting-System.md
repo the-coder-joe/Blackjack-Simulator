@@ -41,6 +41,19 @@ Reset observer state at shuffle. On each first exposure to an observer, add the 
 
 Compare compiled behavior with an independent exact reference at every depth, around each threshold, at negative ties, with hidden cards and with extreme legal tags. Verify that editing a saved system leaves earlier runs unchanged.
 
+## Conversion settings
+
+The `CountTags` text also sets the depth basis, estimate rounding, minimum remaining cards, divisor unit and segments that divide or multiply the running count. Lookup tables remain available only inside the engine. The grammar is in [blackjack.h](src/Blackjack.Native/include/blackjack.h).
+
+An unbalanced count gains S per deck, so its running count drifts upward as cards come out. With D decks there are two ways to true-count it. Both start the running count at −S × D and divide by decks remaining.
+
+| Method | Setting | Meaning of zero |
+|---|---|---|
+| From the pivot | `start=-S*D` | The pivot, where the remaining cards are richer by S per deck |
+| Drift removed | add `shift=S` | A neutral remaining shoe, as with a balanced count |
+
+The second method equals starting at zero and subtracting S for each deck gone before dividing. The two always differ by S, so strategy thresholds must match the method. The saved specification keeps the start, shift and depth settings. TKO is the usual name for a true-counted Knock-Out system. No reliable source was found for its published start and thresholds, so no TKO preset is shipped.
+
 ## Side count adjustments
 
 This covers COUNT-05 and PLAY-13. A player keeps up to three counts of the same exposed cards: the primary count for playing decisions, an optional **betting count** and an optional **insurance count**. An omitted count is the primary count. Set them with `bet=` and `insurance=` in the `CountTags` text, using the grammar in [blackjack.h](src/Blackjack.Native/include/blackjack.h).

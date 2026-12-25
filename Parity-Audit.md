@@ -66,9 +66,9 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | COUNT-03 | Supported | CountDefinition initial and offset; strategy_test. |
 | COUNT-04 | Supported | CountObserver and observer history; count_oracle_test. |
 | COUNT-05 | Supported | An ace surplus adjusts the betting count and leaves the primary count unchanged; CountTextChecks. Weights for named systems are user input. |
-| COUNT-06 | Partial | Segment conversions available; TKO conventions need fixtures. |
+| COUNT-06 | Partial | CountTextChecks verifies pivot-based and drift-removed true counts for Knock-Out tags, saved with their start and depth settings. Published TKO values are unverified. |
 | COUNT-07 | Supported | CountObserver supports RC and TC; strategy_test. |
-| COUNT-08 | Supported | CountSegment supports factors and lookup; strategy_test. |
+| COUNT-08 | Supported | CountSegment supports factors and lookup; strategy_test. Factors are checked through C#. Lookup tables are native-only. |
 | COUNT-09 | Supported | divisor_unit_cards supports units; count oracle. |
 | COUNT-10 | Supported | CountBasis discarded; count oracle. |
 | COUNT-11 | Supported | estimation_cards and minimum_remaining_cards; count oracle. |
@@ -101,8 +101,8 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | SEAT-06 | Supported | blocked_outcomes policy; table_test, and ParticipationChecks through C#. |
 | SEAT-07 | Supported | shuffle_on_exit; table_test, and ParticipationChecks through C#. |
 | SEAT-08 | Supported | search_rounds and residual activity; table_test, and ParticipationChecks through C#. |
-| SEAT-09 | Open | Separate estimated departure adjustment not established. |
-| SEAT-10 | Open | Labeled approximation and refusal workflow absent. |
+| SEAT-09 | Supported | QuickEstimates takes separate entry and exit counts and refreshes win rate and comparative score; PricingChecks. It overstates time in play for wide gaps; see Participation.md. |
+| SEAT-10 | Supported | QuickEstimates labels back-counting and two-spot estimates, refuses to combine them or switch mid-shoe, and offers a direct configuration; PricingChecks and QuickEstimateChecks. No UI. |
 | SEAT-11 | Supported | Activity tracks played/watched/missed and hand counts; table_test. |
 | SIM-01 | Partial | RunGroupAsync submits independent scenarios; no simulation submission UI is planned. |
 | SIM-02 | Partial | The streaming runner completed 10 billion rounds without saving. [Phase 17](Validation.md#storage-and-recovery) published and repriced a real run above 256 MiB decoded. Whole-result desktop reads, V2 manifest size and replay staging still limit sample size. |

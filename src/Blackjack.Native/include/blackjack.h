@@ -30,6 +30,14 @@ typedef struct {
 // optional ";key=value" settings. NUMBER is a signed integer, decimal (up to six places)
 // or fraction with an integer denominator from 1 to 1000000.
 //   mode=true|running  round=floor|truncate|up|even  estimate=1..52 (cards per estimation step)
+//   True-count systems only:
+//   basis=seen|dealt|discarded  cards treated as gone when estimating what remains (default dealt)
+//   depth=floor|truncate|up|even  rounding of that estimate   min=CARDS smallest remaining estimate
+//   unit=1..52 cards in one divisor unit, e.g. 26 to divide by half decks
+//   segments=FIRST-LAST[/NUMBER|*NUMBER],... divides or multiplies the RC while that many cards
+//   remain. Without an operator it divides by units remaining. Segments must cover min to the shoe.
+//   shift=NUMBER is added to the true count before final rounding. For a count that gains S per deck,
+//   start=-S*decks makes TC 0 the pivot. Adding shift=S gives the drift-corrected true count instead.
 //   start=NUMBER sets the initial RC and conflicts with nonzero initial_running_count.
 //   cards=SPEC:NUMBER,... overrides individual face tags. SPEC is A,2..9,T,J,Q,K or X
 //   (all ten-value ranks), optionally followed by c,d,h,s, R (red) or B (black).
