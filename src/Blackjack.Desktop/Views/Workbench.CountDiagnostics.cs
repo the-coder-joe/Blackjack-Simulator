@@ -122,6 +122,8 @@ public partial class Workbench
             await Click("Players");
             await driver.ClickOn(this.GetVisualDescendants().OfType<Button>()
                 .First(b => AutomationProperties.GetName(b)?.StartsWith("Seat 3:") == true));
+            await Settle();
+            driver.Shoot(this, "player-panel");
             await Click("Edit counting system");
             UpdateLayout();
             Check(Says("My Hi-Lo") && Says("Counting system · 2 players here, 1 saved") && !Says("Unsaved changes · ") &&
