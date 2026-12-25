@@ -75,6 +75,10 @@ jobs:
           ctest --test-dir build/native -C Release --output-on-failure
           dotnet run --project tests/Runner -c Release
           dotnet run --project tests/Analysis -c Release
+      - name: Enlarge the screen
+        # The walkthrough needs a 1210 by 830 window, and Windows keeps windows within the screen.
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Install it and walk through the app
         shell: pwsh
         timeout-minutes: 15
