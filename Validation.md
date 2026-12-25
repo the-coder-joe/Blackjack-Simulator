@@ -336,3 +336,18 @@ Each failed whole open raised `ArchiveReadLimitException` for the materializatio
 These are observed brackets, not general round limits: three-player Standard opened at 750 million and failed at one billion; one-player all-flags opened at 100 million and failed at 500 million; four-player all-flags opened at 75 million and failed at 100 million. Data density, flags and automatic group sizes affect the boundary. A pre-run warning could estimate the materialized bytes from a pilot batch's row and histogram counts, recorded-player flags and the expected group count, and compare a conservative estimate with the reader's actual materialization budget. The compressed archive size alone is not that budget. This estimate and its margin were not validated here; streaming groups or selecting a player is preferable where available.
 
 Reproduce with `benchmarks/SetupLimits`, built using `-p:NativeDir=<native release directory>`; modes are `fixed [shoes]`, `cut [shoes]`, `custom [shoes]`, and `large <players> <true-for-all-flags> <rounds>`. The harness now reports both archive bytes and total repository bytes.
+
+
+### Large selected-player Outlook loads (2026-12-24/25)
+
+Repeated the two previously failing cases and a larger case sequentially on the same 20-logical-processor machine, with `GameSetup.Default`, automatic `BatchShoes`, seed 20261224, 18 workers, and a fresh repository under `build/large-open-validation` for each case. A temporary adaptation of `benchmarks/SetupLimits` retrieved player IDs from the saved catalog and called `Pricing.CompactSample.LoadAsync` for every player, the streaming path used by Outlook. Publish time includes simulation and archive publication; each open time covers the compact load, not UI rendering or pricing. Peak working sets are process working sets sampled every 100 ms; open peaks include the baseline process and may miss short spikes. Disk peaks include temporary repository files and may also miss brief spikes. The harness stopped at 40,000,000,000 repository bytes or 31,916,759,040 bytes of process working set (75% of 42,555,678,720 bytes installed); neither limit was reached. Archives and temporary repositories were deleted after measurement.
+
+| Recorded players and flags | Target rounds | Publish seconds | Archive bytes | Publish peak working set bytes | Peak repository bytes | Player open seconds | Player open peak working set bytes |
+|---|---:|---:|---:|---:|---:|---|---|
+| 3 Standard | 1,000,000 | 4.48 | 10,031,446 | 242,311,168 | 180,563,722 | 0.46 / 0.44 / 0.34 | 92,106,752 / 97,259,520 / 99,749,888 |
+| 1 all four flags | 1,000,000 | 6.17 | 12,913,426 | 240,676,864 | 169,032,846 | 0.91 | 105,336,832 |
+| 3 Standard | 1,000,000,000 | 266.79 | 35,286,648 | 341,037,056 | 497,602,458 | 0.91 / 0.58 / 0.50 | 101,695,488 / 101,756,928 / 102,166,528 |
+| 1 all four flags | 500,000,000 | 120.60 | 32,104,868 | 408,297,472 | 444,307,848 | 3.20 | 155,402,240 |
+| 3 all four flags | 1,000,000,000 | 557.36 | 180,379,319 | 1,064,243,200 | 2,674,327,128 | 4.21 / 4.12 / 4.12 | 132,218,880 / 111,058,944 / 109,404,160 |
+
+All selected players opened successfully through the current Outlook loader. The two million-round cases first verified the procedure. These results do not demonstrate that whole-run or selected-player `OpenAsync` materialization now fits its separate budget, nor do they guarantee other configurations will fit.
