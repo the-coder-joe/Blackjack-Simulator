@@ -22,6 +22,8 @@ Show a rank row by default. Allow filling all suits, overriding red and black, t
 
 Provide a preview with deck count, scripted cards, visibility and depth controls. For Hi-Lo starting at zero, exposing 2, 6, 7, K, A must show 1, 2, 2, 1, 0. Hiding K leaves the count at 2 until reveal. Use the native conversion path for the preview. Show which value the betting, insurance and play decisions use. Save strategy thresholds separately and validate their convention against the selected system.
 
+The `CountTags` text accepts exact decimals or fractions in the ten base tags and in `start=`. Use `cards=` for face overrides. For example, `-1,1,1,1,1,1,0,0,0,-1;cards=7R:1` gives red sevens a tag of 1. Running and raw coverage can store half-count buckets with `Steps=2`.
+
 ## Compile once before starting workers
 
 1. Freeze the definition, strategy and game configuration. Resolve offsets exactly once. Reject missing deck settings, invalid divisors, overlapping or missing segments and incomplete lookup coverage. Store the versioned inputs with the result.

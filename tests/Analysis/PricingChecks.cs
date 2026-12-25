@@ -98,6 +98,7 @@ internal static class PricingChecks
             "depth cut inside a stored bin");
         var halfCounts = Sample(coverage with { Signal = CountKey.Raw, Steps = 2 }, count: 7);
         Near(Pricing.Evaluate(halfCounts, Player, b).Profit, repriced.Profit, "half-count coverage rolls to floor");
+        CheckHalfCountWagers();
         var nearest = Sample(coverage with { Signal = CountKey.Raw, Steps = 2, Rounding = CountRounding.NearestUp },
             count: 7);
         Check(Pricing.Evaluate(nearest, Player, b).UnavailableReason != null, "raw nearest bin crosses floor cell");
@@ -110,6 +111,31 @@ internal static class PricingChecks
         CheckHandLedger();
         CheckArchiveGroups(run, b).GetAwaiter().GetResult();
         Console.WriteLine("Exact repricing, coverage, optional metrics and grouped comparisons passed.");
+    }
+
+    private static void CheckHalfCountWagers()
+    {
+        foreach (var rounding in new[] { CountRounding.Floor, CountRounding.Truncate })
+        {
+            var coverage = new Coverage(Flags: CollectionFlags.Signs, Signal: CountKey.Raw, Steps: 2,
+                Rounding: rounding);
+            var rows = new[] { Played(new(1, -3, 0), coverage, 0, [(-4, 0)]),
+                Played(new(1, -1, 0), coverage, 0, [(2, 0)]),
+                Played(new(1, 0, 0), coverage, 0, [(0, 0)]),
+                Played(new(1, 1, 0), coverage, 0, [(-2, 0)]),
+                Played(new(1, 3, 0), coverage, 0, [(2, 0)]) };
+            var run = Make(coverage, 2, false, ([rows], [[]]));
+            var ramp = Ramp(30, 0) with { Rounding = rounding };
+            ramp.X[18] = 10; // -2
+            ramp.X[19] = 20; // -1
+            ramp.X[21] = 40; // +1
+            var price = Pricing.Evaluate(run, Player, ramp);
+            // Whole keys are (-2,-1,0,0,1) with floor or (-1,0,0,0,1)
+            // with truncate. Returns in original stakes are (-2,1,0,-1,1).
+            Check(price.UnavailableReason == null, price.UnavailableReason ?? "half-count pricing");
+            Near(price.Profit, rounding == CountRounding.Floor ? 10 : 0, $"{rounding} half-count profit");
+            Near(price.AverageBet, rounding == CountRounding.Floor ? 26 : 30, $"{rounding} half-count wager");
+        }
     }
 
     private static async Task CheckPaceChanges(SavedRun run, BetRamp ramp)

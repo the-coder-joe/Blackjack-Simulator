@@ -26,8 +26,14 @@ typedef struct {
 } bj_player_v2;
 // Count thresholds here and in options are RC in running mode, otherwise the rounded TC.
 //
-// count_tags: ten integers, A,2..9,ten, then optional ";key=value" settings:
-//   mode=true|running  round=floor|truncate|up|even  estimate=1..52 (cards per deck-estimation step)
+// count_tags (up to 4096 bytes): ten comma-separated NUMBERs for A,2..9,all tens, then
+// optional ";key=value" settings. NUMBER is a signed integer, decimal (up to six places)
+// or fraction with an integer denominator from 1 to 1000000.
+//   mode=true|running  round=floor|truncate|up|even  estimate=1..52 (cards per estimation step)
+//   start=NUMBER sets the initial RC and conflicts with nonzero initial_running_count.
+//   cards=SPEC:NUMBER,... overrides individual face tags. SPEC is A,2..9,T,J,Q,K or X
+//   (all ten-value ranks), optionally followed by c,d,h,s, R (red) or B (black).
+//   A rank without a suffix covers all suits. No face can be overridden twice.
 // strategy: one cell per line. GRID is H, S or P. ROW is the total, or the pair value with ace 1.
 //   "= GRID ROW UP ACTIONS"      replaces the basic cell. ACTIONS is a preference list such as DH,
 //                                or - on a pair to continue to the hard or soft total.

@@ -62,7 +62,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | ID | Status | Evidence and remaining work |
 |---|---|---|
 | COUNT-01 | Supported | Custom integer tags, net per deck and initial RC. Runner checks an unbalanced system. |
-| COUNT-02 | Partial | Rational face tags; validate named fractional and color presets. |
+| COUNT-02 | Supported | Runner checks Halves exposure totals, an unbalanced half-point count with a fractional start, and Red 7 with a hidden hole card. |
 | COUNT-03 | Supported | CountDefinition initial and offset; strategy_test. |
 | COUNT-04 | Supported | CountObserver and observer history; count_oracle_test. |
 | COUNT-05 | Partial | Side counts tracked; betting adjustment not established. |
@@ -76,7 +76,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | COUNT-13 | Supported | floor and truncate quantization; strategy_test. |
 | COUNT-14 | Supported | nearest_up and nearest_even; strategy_test. |
 | COUNT-15 | Supported | Decision and prebet snapshots in table.cpp. |
-| COUNT-16 | Partial | Raw and rounded counts retained; aggregate equivalence needs fixture. |
+| COUNT-16 | Supported | Runner matches half-count raw buckets to direct whole-count runs under floor and truncate, including negative counts near zero. PricingChecks verifies whole-count wagers on half-count data. |
 | COUNT-17 | Supported | Pricing count buckets retain outside ranges; PricingChecks. |
 | PLAY-01 | Partial | Backend strategy definitions exist; named preset management and game setup UI remain unplanned. |
 | PLAY-02 | Open | No strategy configuration UI is currently planned. |

@@ -3,11 +3,13 @@
 #include "aggregation.hpp"
 
 #include <algorithm>
+#include <bitset>
 #include <charconv>
 #include <cstddef>
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <numeric>
 #include <set>
 #include <sstream>
 #include <string_view>
@@ -58,7 +60,7 @@ void write_error(char* error, std::uint64_t capacity, const char* message) noexc
 
 template<class Operation>
 std::int32_t boundary(char* error, std::uint64_t capacity, Status range_error,
-                      Status length_error, const Operation& operation) noexcept {
+                      Status length_error, const Operation& operation, Status overflow_error = overflow) noexcept {
     if (!valid_array(error, capacity)) return invalid_input;
     write_error(error, capacity, "");
     try {
@@ -77,7 +79,7 @@ std::int32_t boundary(char* error, std::uint64_t capacity, Status range_error,
         return length_error;
     } catch (const std::overflow_error& e) {
         write_error(error, capacity, e.what());
-        return overflow;
+        return overflow_error;
     } catch (const std::exception& e) {
         write_error(error, capacity, e.what());
         return internal_failure;
@@ -255,16 +257,107 @@ std::pair<bj::TableConfig, bj::CollectionPlan> lower_config(const bj_config_v2& 
     return {std::move(table), std::move(collection)};
 }
 
-int integer(std::string_view value) {
+std::string_view trim_integer_space(std::string_view value) {
     while (!value.empty() && (value.front() == ' ' || value.front() == '\t' || value.front() == '\r')) value.remove_prefix(1);
     while (!value.empty() && (value.back() == ' ' || value.back() == '\t' || value.back() == '\r')) value.remove_suffix(1);
+    return value;
+}
+
+int integer(std::string_view value) {
+    value = trim_integer_space(value);
+    require(!value.empty(), "invalid profile integer");
     int result{};
     const auto parsed = std::from_chars(value.data(), value.data() + value.size(), result);
-    require(!value.empty() && parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size(), "invalid profile integer");
+    require(parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size(), "invalid profile integer");
     return result;
 }
 
-void count_settings(bj::CountDefinition& count, std::string_view text) {
+bool digits(std::string_view value) {
+    return !value.empty() && value.find_first_not_of("0123456789") == value.npos;
+}
+
+std::int64_t number_integer(std::string_view value) {
+    require(!value.empty(), "missing profile number");
+    std::int64_t result{};
+    const auto parsed = std::from_chars(value.data(), value.data() + value.size(), result);
+    require(parsed.ec != std::errc::result_out_of_range, "profile number exceeds signed 64-bit precision");
+    require(parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size(), "invalid profile number");
+    return result;
+}
+
+bj::Rational number(std::string_view value) {
+    value = trim_integer_space(value);
+    require(!value.empty(), "missing profile number");
+    if (value.front() == '+') {
+        value.remove_prefix(1);
+        require(!value.empty() && value.front() != '-', "invalid profile number sign");
+    }
+    if (const auto slash = value.find('/'); slash != value.npos) {
+        const auto denominator = value.substr(slash + 1);
+        require(digits(denominator), "profile fraction denominator must be a positive integer");
+        const auto divisor = number_integer(denominator);
+        require(divisor >= 1 && divisor <= 1000000, "profile fraction denominator must be 1 to 1000000");
+        return {number_integer(value.substr(0, slash)), divisor};
+    }
+    if (const auto point = value.find('.'); point != value.npos) {
+        auto whole = value.substr(0, point);
+        const auto fraction = value.substr(point + 1);
+        const bool negative = !whole.empty() && whole.front() == '-';
+        if (negative) whole.remove_prefix(1);
+        require((whole.empty() || digits(whole)) && digits(fraction), "invalid profile decimal");
+        require(fraction.size() <= 6, "profile decimal may have at most six decimal places");
+        std::int64_t divisor = 1;
+        for (std::size_t i = 0; i < fraction.size(); ++i) divisor *= 10;
+        const auto fractional = number_integer(fraction);
+        const auto common = std::gcd(fractional, divisor);
+        divisor /= common;
+        const auto remainder = (negative ? -fractional : fractional) / common;
+        const auto units = whole.empty() ? 0 : number_integer(value.substr(0, point));
+        using Bounds = std::numeric_limits<std::int64_t>;
+        require(negative ? units >= (Bounds::min() - remainder) / divisor
+                         : units <= (Bounds::max() - remainder) / divisor,
+                "profile number exceeds signed 64-bit precision");
+        return {units * divisor + remainder, divisor};
+    }
+    return {number_integer(value)};
+}
+
+constexpr std::string_view rank_symbols = "A23456789TJQK";
+constexpr std::string_view suit_symbols = "cdhs";
+
+void override_tags(bj::CountTags& tags, std::string_view text) {
+    std::bitset<bj::Card::face_count> seen;
+    for (;;) {
+        const auto comma = text.find(',');
+        const auto field = text.substr(0, comma);
+        const auto colon = field.find(':');
+        require(colon == 1 || colon == 2, "count card override requires SPEC:NUMBER");
+        const auto symbol = field.front();
+        const auto rank = rank_symbols.find(symbol);
+        require(rank != rank_symbols.npos || symbol == 'X', "invalid count card rank");
+        const char suffix = colon == 2 ? field[1] : '\0';
+        require(colon == 1 || suit_symbols.find(suffix) != suit_symbols.npos || suffix == 'R' || suffix == 'B',
+                "invalid count card suit or color");
+        const auto tag = number(field.substr(colon + 1));
+        const int first = symbol == 'X' ? 9 : static_cast<int>(rank);
+        const int last = symbol == 'X' ? 12 : first;
+        for (int r = first; r <= last; ++r) {
+            for (int s = 0; s < 4; ++s) {
+                if (colon == 2 && suffix != suit_symbols[s] &&
+                    !(suffix == 'R' && (s == 1 || s == 2)) &&
+                    !(suffix == 'B' && (s == 0 || s == 3))) continue;
+                const int face = 4 * r + s;
+                require(!seen.test(face), "count card overrides set the same face twice");
+                seen.set(face);
+                tags[face] = tag;
+            }
+        }
+        if (comma == text.npos) break;
+        text.remove_prefix(comma + 1);
+    }
+}
+
+bool count_settings(bj::CountDefinition& count, std::string_view text) {
     std::set<std::string_view> seen;
     while (!text.empty()) {
         const auto end = text.find(';');
@@ -288,8 +381,13 @@ void count_settings(bj::CountDefinition& count, std::string_view text) {
             require(cards >= 1 && cards <= bj::Card::face_count, "count estimate must be 1 to 52 cards");
             count.estimation_cards = count.minimum_remaining_cards = cards;
             if (cards > 1) count.estimation_rounding = bj::CountRounding::nearest_up;
+        } else if (key == "start") {
+            count.initial.fill(number(value));
+        } else if (key == "cards") {
+            override_tags(count.tags, value);
         } else throw std::invalid_argument("unknown count setting");
     }
+    return seen.contains("start");
 }
 
 bj::StrategyGrid strategy_grid(const std::string& grid) {
@@ -322,9 +420,10 @@ bj::CountPredicate strategy_limit(const bj::Player& player, std::string limit) {
 }
 
 // Grammar documented beside bj_profile_v2.
-void apply_profile(bj::Player& player, const bj_profile_v2& profile) {
+bool apply_profile(bj::Player& player, const bj_profile_v2& profile) {
     require(profile.count_length <= 4096 && valid_array(profile.count_tags, profile.count_length) &&
             profile.strategy_length <= 65536 && valid_array(profile.strategy, profile.strategy_length), "invalid profile text");
+    bool has_start = false;
     if (profile.count_tags) {
         require(player.count.has_value(), "custom count requires a counting player");
         std::string_view text(profile.count_tags, static_cast<std::size_t>(profile.count_length));
@@ -334,18 +433,18 @@ void apply_profile(bj::Player& player, const bj_profile_v2& profile) {
             text = text.substr(0, split);
             require(!settings.empty(), "invalid count setting");
         }
-        int tags[10]{};
+        std::array<bj::Rational, 10> tags;
         for (int i = 0; i < 10; ++i) {
             const auto comma = text.find(',');
             require((i == 9) == (comma == text.npos), "count must contain ten tags");
-            tags[i] = integer(text.substr(0, comma));
+            tags[i] = number(text.substr(0, comma));
             if (comma != text.npos) text.remove_prefix(comma + 1);
         }
         auto count = bj::CountDefinition::hi_lo();
         count.name = "Custom count";
         for (int face = 0; face < bj::Card::face_count; ++face)
-            count.tags[face] = {tags[std::min(face / 4, 9)]};
-        count_settings(count, settings);
+            count.tags[face] = tags[std::min(face / 4, 9)];
+        has_start = count_settings(count, settings);
         player.count = std::move(count);
         // Participation was lowered before the count scale was known.
         for (auto& band : player.participation.bands)
@@ -353,7 +452,7 @@ void apply_profile(bj::Player& player, const bj_profile_v2& profile) {
                 if (auto* test = std::get_if<bj::CountPredicate>(gate))
                     *test = threshold(player, test->comparison, static_cast<std::int32_t>(test->threshold.numerator));
     }
-    if (!profile.strategy) return;
+    if (!profile.strategy) return has_start;
     player.strategy.basic_only = false;
     std::istringstream lines(std::string(profile.strategy, static_cast<std::size_t>(profile.strategy_length)));
     std::set<std::tuple<char, int, int>> overlays, bases;
@@ -391,6 +490,7 @@ void apply_profile(bj::Player& player, const bj_profile_v2& profile) {
         player.strategy.entries.push_back(std::move(entry));
     }
     if (!edited.cells.empty()) player.strategy.variants.push_back(std::move(edited));
+    return has_start;
 }
 
 } // namespace
@@ -609,7 +709,7 @@ int32_t bj_compile_profiles_v2(const bj_config_v2* config, const bj_profile_v2* 
         for (std::size_t i = 0; i < metadata.size(); ++i) info[i] = describe(metadata[i]);
         *out_plan = plan.release();
         return ok;
-    });
+    }, invalid_input);
 }
 
 int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* profiles,
@@ -635,7 +735,7 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
         table.rules.liability = static_cast<bj::Liability>(options->liability);
         for (std::size_t i = 0; i < table.players.size(); ++i) {
             auto& player = table.players[i];
-            apply_profile(player, profiles[i]);
+            const bool has_start = apply_profile(player, profiles[i]);
             // Early surrender uses the shoe chart's surrender choices as a
             // conservative policy; other offers are declined.
             unsigned early_id = 3000000;
@@ -660,7 +760,10 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
             const auto& option = options->players[i];
             const bool insure = boolean(option.insurance_enabled, "invalid insurance threshold flag");
             require(player.count || (!option.initial_running_count && !insure), "count settings require a counting player");
-            if (player.count) player.count->initial[table.decks - 1] = bj::Rational{option.initial_running_count};
+            require(!has_start || !option.initial_running_count,
+                    "count start conflicts with nonzero initial_running_count");
+            if (player.count && !has_start)
+                player.count->initial[table.decks - 1] = bj::Rational{option.initial_running_count};
             if (insure) {
                 player.strategy.basic_only = false;
                 bj::StrategyEntry entry;
@@ -678,7 +781,7 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
         const auto& metadata = plan->first.collector.info();
         for (std::size_t i = 0; i < metadata.size(); ++i) info[i] = describe(metadata[i]);
         *out_plan = plan.release(); return ok;
-    });
+    }, invalid_input);
 }
 
 int32_t bj_builtin_chart_v2(int32_t decks, int32_t h17, int32_t das, uint8_t* actions,
