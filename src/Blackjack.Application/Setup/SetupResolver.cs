@@ -8,7 +8,7 @@ public enum SetupSeverity { Note, Warning, Error }
 public enum SetupSection { Table, Players, Strategy, Counting, Entry, Run }
 public enum SetupField { Decks, Burns, Cut, FixedRounds, MaxHands, Payout, SurrenderUpcards, SurrenderOptions, Liability,
     DealerSequence, Seats, AnalyzePlayer, SavedPlayer, Strategy, CountingSystem, EntryRules, LeaveAt, CardTags,
-    CountMode, CountRounding, DeckEstimate, StrategySquare, Deviations, Target }
+    CountMode, CountRounding, DeckEstimate, StrategySquare, Deviations, Target, Seed, Workers }
 public sealed record SetupIssue(SetupSeverity Severity, SetupSection Section, string Message, Guid? PlayerId = null,
     StrategySquare? Square = null, Guid? ItemId = null, SetupField? Field = null);
 

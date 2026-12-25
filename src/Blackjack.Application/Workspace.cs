@@ -66,6 +66,7 @@ public sealed record WorkspaceSnapshot
     public double HandsPerHour { get; init; } = 100;
     public double TargetRisk { get; init; } = 0.05;
     public int? Workers { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LowPriority { get; init; }
     public ulong? BatchSize { get; init; }
     public ulong Shoes { get; init; } = 100;
     public ulong Seed { get; init; } = 42;
