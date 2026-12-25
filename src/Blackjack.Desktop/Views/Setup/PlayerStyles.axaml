@@ -1,7 +1,7 @@
-<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="using:Blackjack.Desktop.Views">
  <!-- Buttons and boxes shared by the tray, panel and menus. -->
  <Style Selector=".setup Button.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
- <Style Selector=".setup Button.quiet:pointerover"><Setter Property="Background" Value="#E9F5ED"/></Style>
+ <Style Selector=".setup Button.quiet:pointerover"><Setter Property="Background" Value="{x:Static t:Palette.Hover}"/></Style>
  <Style Selector=".setup Button.icon">
   <Setter Property="MinWidth" Value="31"/><Setter Property="Padding" Value="0"/><Setter Property="FontSize" Value="16"/>
  </Style>
@@ -9,119 +9,114 @@
   <Setter Property="MinWidth" Value="27"/><Setter Property="MinHeight" Value="24"/><Setter Property="Padding" Value="0"/>
   <Setter Property="FontSize" Value="15"/>
  </Style>
- <Style Selector=".setup Button.danger"><Setter Property="Foreground" Value="#A74234"/></Style>
+ <Style Selector=".setup Button.danger"><Setter Property="Foreground" Value="{x:Static t:Palette.Loss}"/></Style>
  <Style Selector=".setup Border.panel Button:disabled, .setup Button.menuitem:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
 
  <!-- Saved players -->
  <Style Selector=".setup Border.trayitem">
-  <Setter Property="BorderBrush" Value="#DCE7E0"/><Setter Property="BorderThickness" Value="1"/>
-  <Setter Property="CornerRadius" Value="9"/><Setter Property="Background" Value="White"/>
+  <Setter Property="BorderBrush" Value="{x:Static t:Palette.Line}"/><Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="CornerRadius" Value="9"/><Setter Property="Background" Value="{x:Static t:Palette.Raised}"/>
   <Setter Property="Cursor" Value="Hand"/>
  </Style>
- <Style Selector=".setup Grid.trayitem:pointerover Border.trayitem"><Setter Property="BorderBrush" Value="#88AB98"/></Style>
+ <Style Selector=".setup Grid.trayitem:pointerover Border.trayitem"><Setter Property="BorderBrush" Value="{x:Static t:Palette.EdgeHover}"/></Style>
  <Style Selector=".setup Border.trayitem.default">
-  <Setter Property="Background" Value="#F4F8F5"/><Setter Property="BorderBrush" Value="Transparent"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Side}"/><Setter Property="BorderBrush" Value="Transparent"/>
  </Style>
 
  <!-- Seats -->
  <Style Selector=".setup Button.seat">
   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
   <Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/>
-  <Setter Property="CornerRadius" Value="12"/><Setter Property="Foreground" Value="#F2F7F4"/>
+  <Setter Property="CornerRadius" Value="12"/><Setter Property="Foreground" Value="{x:Static t:Palette.FeltText}"/>
   <!-- The rings and glow around a token reach past the button. -->
   <Setter Property="ClipToBounds" Value="False"/>
  </Style>
- <Style Selector=".setup Button.seat /template/ ContentPresenter#PART_ContentPresenter">
+ <Style Selector=".setup Button.seat /template/ ContentPresenter#ButtonContent">
   <Setter Property="VerticalContentAlignment" Value="Top"/><Setter Property="ClipToBounds" Value="False"/>
  </Style>
  <Style Selector=".setup Button.seat:pointerover"><Setter Property="Background" Value="Transparent"/></Style>
- <Style Selector=".setup Button.seat:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="0 0 0 0 Transparent"/></Style>
+ <Style Selector=".setup Button.seat.selected /template/ Border, .setup Button.seat:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="0 0 0 0 Transparent"/></Style>
  <Style Selector=".setup Button.seat TextBlock.who">
   <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="LineHeight" Value="18"/>
-  <Setter Property="Foreground" Value="#F2F7F4"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.FeltText}"/>
  </Style>
  <Style Selector=".setup Button.seat.empty TextBlock.who">
-  <Setter Property="Foreground" Value="#CFE2DA"/><Setter Property="FontWeight" Value="Medium"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.FeltSoft}"/><Setter Property="FontWeight" Value="Medium"/>
  </Style>
  <Style Selector=".setup Button.seat TextBlock.detail">
   <Setter Property="FontSize" Value="11.5"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="LineHeight" Value="15"/>
-  <Setter Property="Foreground" Value="#B9D3C8"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.FeltDim}"/>
  </Style>
  <Style Selector=".setup Button.seat Border.token">
   <Setter Property="Width" Value="44"/><Setter Property="Height" Value="44"/><Setter Property="CornerRadius" Value="22"/>
-  <Setter Property="Background" Value="#06271F"/><Setter Property="BorderBrush" Value="#DCC68C"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Token}"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.TokenLine}"/>
   <Setter Property="BorderThickness" Value="1.5"/>
  </Style>
  <Style Selector=".setup Button.seat Border.token TextBlock">
-  <Setter Property="Foreground" Value="#F3E6C1"/><Setter Property="FontSize" Value="16"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.FeltTitle}"/><Setter Property="FontSize" Value="16"/>
   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
  </Style>
- <Style Selector=".setup Button.seat:pointerover Border.token"><Setter Property="Background" Value="#0E4436"/></Style>
+ <Style Selector=".setup Button.seat:pointerover Border.token"><Setter Property="Background" Value="{x:Static t:Palette.TokenHover}"/></Style>
  <Style Selector=".setup Button.seat.empty Border.token">
-  <Setter Property="Background" Value="#0AFFFFFF"/><Setter Property="BorderBrush" Value="#66FFFFFF"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.EmptyToken}"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.EmptyTokenLine}"/>
  </Style>
- <Style Selector=".setup Button.seat.empty:pointerover Border.token"><Setter Property="Background" Value="#0E4436"/></Style>
+ <Style Selector=".setup Button.seat.empty:pointerover Border.token"><Setter Property="Background" Value="{x:Static t:Palette.TokenHover}"/></Style>
  <Style Selector=".setup Button.seat.empty Border.token TextBlock">
-  <Setter Property="Foreground" Value="#DCEBE4"/><Setter Property="FontSize" Value="21"/><Setter Property="FontWeight" Value="Light"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.FeltText}"/><Setter Property="FontSize" Value="21"/><Setter Property="FontWeight" Value="Light"/>
  </Style>
  <Style Selector=".setup Button.seat.analyzed Border.token">
-  <Setter Property="Background">
-   <LinearGradientBrush StartPoint="25%,7%" EndPoint="75%,93%">
-    <GradientStop Color="#F3DFA9" Offset="0"/><GradientStop Color="#C9A657" Offset="1"/>
-   </LinearGradientBrush>
-  </Setter>
-  <Setter Property="BorderBrush" Value="#F7E9BF"/><Setter Property="BoxShadow" Value="0 0 30 0 #66E6C97A"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.AnalyzedToken}"/>
+  <Setter Property="BorderBrush" Value="{x:Static t:Palette.AnalyzedTokenLine}"/><Setter Property="BoxShadow" Value="{DynamicResource TokenGlow}"/>
  </Style>
- <Style Selector=".setup Button.seat.analyzed Border.token TextBlock"><Setter Property="Foreground" Value="#1F1A08"/></Style>
- <!-- Unlike CSS, the last shadow is drawn on top. -->
- <Style Selector=".setup Button.seat.selected Border.token"><Setter Property="BoxShadow" Value="0 0 0 5 #F3DFA9, 0 0 0 3 #0B3A2F"/></Style>
- <Style Selector=".setup Button.seat:focus-visible Border.token"><Setter Property="BoxShadow" Value="0 0 0 6 #F3DFA9, 0 0 0 4 #0B3A2F"/></Style>
- <Style Selector=".setup Button.seat.over Border.token"><Setter Property="BoxShadow" Value="0 0 0 7 #8FE0BF, 0 0 0 4 #0B3A2F"/></Style>
+ <Style Selector=".setup Button.seat.analyzed Border.token TextBlock"><Setter Property="Foreground" Value="{x:Static t:Palette.OnGold}"/></Style>
+ <Style Selector=".setup Button.seat.selected Border.token"><Setter Property="BoxShadow" Value="{DynamicResource TokenRing}"/></Style>
+ <Style Selector=".setup Button.seat:focus-visible Border.token"><Setter Property="BoxShadow" Value="{DynamicResource TokenFocusRing}"/></Style>
+ <Style Selector=".setup Button.seat.over Border.token"><Setter Property="BoxShadow" Value="{DynamicResource TokenDropRing}"/></Style>
  <Style Selector=".setup Button.seat Border.chip">
-  <Setter Property="CornerRadius" Value="99"/><Setter Property="Padding" Value="7,0"/><Setter Property="Background" Value="#1FFFFFFF"/>
+  <Setter Property="CornerRadius" Value="99"/><Setter Property="Padding" Value="7,0"/><Setter Property="Background" Value="{x:Static t:Palette.FeltHover}"/>
  </Style>
  <Style Selector=".setup Button.seat Border.chip TextBlock">
   <Setter Property="FontSize" Value="10.5"/><Setter Property="FontWeight" Value="SemiBold"/>
-  <Setter Property="LineHeight" Value="15"/><Setter Property="Foreground" Value="#E9F3EE"/>
+  <Setter Property="LineHeight" Value="15"/><Setter Property="Foreground" Value="{x:Static t:Palette.FeltText}"/>
  </Style>
- <Style Selector=".setup Button.seat Border.chip.mod"><Setter Property="Background" Value="#3DE9B954"/></Style>
- <Style Selector=".setup Button.seat Border.chip.mod TextBlock"><Setter Property="Foreground" Value="#FFDF9C"/></Style>
- <Style Selector=".setup Button.seat Border.chip.ana"><Setter Property="Background" Value="#F0D999"/></Style>
- <Style Selector=".setup Button.seat Border.chip.ana TextBlock"><Setter Property="Foreground" Value="#2A2208"/></Style>
+ <Style Selector=".setup Button.seat Border.chip.mod"><Setter Property="Background" Value="{x:Static t:Palette.ModifiedChip}"/></Style>
+ <Style Selector=".setup Button.seat Border.chip.mod TextBlock"><Setter Property="Foreground" Value="{x:Static t:Palette.FeltWarning}"/></Style>
+ <Style Selector=".setup Button.seat Border.chip.ana"><Setter Property="Background" Value="{x:Static t:Palette.Gold}"/></Style>
+ <Style Selector=".setup Button.seat Border.chip.ana TextBlock"><Setter Property="Foreground" Value="{x:Static t:Palette.OnGold}"/></Style>
  <!-- The menu button on a seat sits on the felt. -->
  <Style Selector=".setup Button.more.onfelt">
   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
-  <Setter Property="Foreground" Value="#CFE2DA"/>
+  <Setter Property="Foreground" Value="{x:Static t:Palette.FeltSoft}"/>
  </Style>
  <Style Selector=".setup Button.more.onfelt:pointerover">
-  <Setter Property="Background" Value="#26FFFFFF"/><Setter Property="Foreground" Value="White"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.FeltHover}"/><Setter Property="Foreground" Value="White"/>
  </Style>
- <Style Selector=".setup Button.more.onfelt:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="0 0 0 2 #F3DFA9"/></Style>
+ <Style Selector=".setup Button.more.onfelt:focus-visible /template/ Border"><Setter Property="BoxShadow" Value="{DynamicResource FeltFocusRing}"/></Style>
 
  <!-- Player panel -->
  <Style Selector=".setup Border.panel">
-  <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#CBDED2"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Panel}"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.Edge}"/>
   <Setter Property="BorderThickness" Value="1,0,0,0"/>
  </Style>
- <Style Selector=".setup Border.panel.over"><Setter Property="BoxShadow" Value="-14 0 30 -18 #88173730"/></Style>
+ <Style Selector=".setup Border.panel.over"><Setter Property="BoxShadow" Value="{DynamicResource PanelShadow}"/></Style>
  <Style Selector=".setup Border.section">
-  <Setter Property="Padding" Value="14,9,14,10"/><Setter Property="BorderBrush" Value="#DCE7E0"/>
+  <Setter Property="Padding" Value="14,9,14,10"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.Line}"/>
   <Setter Property="BorderThickness" Value="0,1,0,0"/>
  </Style>
  <Style Selector=".setup Border.section.first"><Setter Property="BorderThickness" Value="0"/></Style>
  <Style Selector=".setup Border.note">
   <Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="9,6"/><Setter Property="BorderThickness" Value="1"/>
  </Style>
- <Style Selector=".setup Border.note.warn"><Setter Property="Background" Value="#FDF3DA"/><Setter Property="BorderBrush" Value="#EAD49A"/></Style>
- <Style Selector=".setup Border.note.warn TextBlock"><Setter Property="Foreground" Value="#7A5200"/></Style>
- <Style Selector=".setup Border.note.error"><Setter Property="Background" Value="#FBEAE7"/><Setter Property="BorderBrush" Value="#E9C1BA"/></Style>
- <Style Selector=".setup Border.note.error TextBlock"><Setter Property="Foreground" Value="#7D2B20"/></Style>
- <Style Selector=".setup Border.note Button TextBlock"><Setter Property="Foreground" Value="#15322B"/></Style>
+ <Style Selector=".setup Border.note.warn"><Setter Property="Background" Value="{x:Static t:Palette.WarningFill}"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.WarningLine}"/></Style>
+ <Style Selector=".setup Border.note.warn TextBlock"><Setter Property="Foreground" Value="{x:Static t:Palette.Warning}"/></Style>
+ <Style Selector=".setup Border.note.error"><Setter Property="Background" Value="{x:Static t:Palette.ErrorFill}"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.ErrorLine}"/></Style>
+ <Style Selector=".setup Border.note.error TextBlock"><Setter Property="Foreground" Value="{x:Static t:Palette.Error}"/></Style>
+ <Style Selector=".setup Border.note Button TextBlock"><Setter Property="Foreground" Value="{x:Static t:Palette.Ink}"/></Style>
  <!-- Small enough for the three saved-player actions to share a line. -->
  <Style Selector=".setup Border.note Button"><Setter Property="FontSize" Value="11.5"/><Setter Property="Padding" Value="7,3"/></Style>
- <Style Selector=".setup TextBlock.error"><Setter Property="Foreground" Value="#A74234"/></Style>
+ <Style Selector=".setup TextBlock.error"><Setter Property="Foreground" Value="{x:Static t:Palette.Loss}"/></Style>
  <Style Selector=".setup Border.panel Border.segments">
-  <Setter Property="Background" Value="#EDF3EF"/><Setter Property="BorderBrush" Value="#DCE7E0"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Track}"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.Line}"/>
   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="2"/>
  </Style>
  <Style Selector=".setup TextBox.name">
@@ -135,7 +130,7 @@
   <Setter Property="Template">
    <ControlTemplate>
     <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
-     <Border Name="Mark" Width="30" Height="17" CornerRadius="9" Background="#8FA69B" VerticalAlignment="Center">
+     <Border Name="Mark" Width="30" Height="17" CornerRadius="9" Background="{x:Static t:Palette.SwitchOff}" VerticalAlignment="Center">
       <Border Name="Knob" Width="13" Height="13" CornerRadius="7" Background="White" HorizontalAlignment="Left" Margin="2,0"/>
      </Border>
      <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
@@ -143,30 +138,31 @@
    </ControlTemplate>
   </Setter>
  </Style>
- <Style Selector=".setup Border.panel CheckBox.switch:checked /template/ Border#Mark"><Setter Property="Background" Value="#006B53"/></Style>
+ <Style Selector=".setup Border.panel CheckBox.switch:checked /template/ Border#Mark"><Setter Property="Background" Value="{x:Static t:Palette.AccentFill}"/></Style>
  <Style Selector=".setup Border.panel CheckBox.switch:checked /template/ Border#Knob"><Setter Property="HorizontalAlignment" Value="Right"/></Style>
 
  <!-- Menus and the dragged name -->
  <Style Selector=".setup Border.menu">
-  <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#B9D0C3"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Popup}"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.PopupLine}"/>
   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="4"/>
-  <Setter Property="MinWidth" Value="190"/><Setter Property="BoxShadow" Value="0 12 34 -10 #66173730"/>
+  <Setter Property="MinWidth" Value="190"/><Setter Property="BoxShadow" Value="{DynamicResource PopupShadow}"/>
  </Style>
  <Style Selector=".setup Button.menuitem">
   <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
   <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="Normal"/>
   <Setter Property="MinHeight" Value="27"/><Setter Property="Padding" Value="10,3"/>
  </Style>
- <Style Selector=".setup Button.menuitem:focus"><Setter Property="Background" Value="#E9F5ED"/></Style>
+ <Style Selector=".setup Button.menuitem"><Setter Property="Background" Value="{x:Static t:Palette.Popup}"/></Style>
+ <Style Selector=".setup Button.menuitem:pointerover, .setup Button.menuitem:focus"><Setter Property="Background" Value="{x:Static t:Palette.Hover}"/></Style>
  <!-- The menu scrolls, which would cut a ring drawn outside the item. -->
  <Style Selector=".setup Button.menuitem:focus-visible /template/ Border">
-  <Setter Property="BoxShadow" Value="inset 0 0 0 2 #006B53"/>
+  <Setter Property="BoxShadow" Value="{DynamicResource InnerFocusRing}"/>
  </Style>
  <Style Selector=".setup TextBlock.menuhead">
   <Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Margin" Value="10,5,10,2"/>
  </Style>
  <Style Selector=".setup Border.ghost">
-  <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#88AB98"/>
+  <Setter Property="Background" Value="{x:Static t:Palette.Popup}"/><Setter Property="BorderBrush" Value="{x:Static t:Palette.EdgeHover}"/>
   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="9,4"/>
   <Setter Property="BoxShadow" Value="0 6 18 -6 #88000000"/>
  </Style>

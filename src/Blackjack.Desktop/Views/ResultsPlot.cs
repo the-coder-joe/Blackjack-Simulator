@@ -5,14 +5,23 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Blackjack.Application;
+using Blackjack.Desktop.Views;
 
 namespace Blackjack.Desktop;
 
+internal static class ResultsMoney
+{
+    internal static string Format(double? value, int digits = 2, bool positiveSign = false) =>
+        value is double v && double.IsFinite(v)
+            ? (v < 0 ? "−" : v > 0 && positiveSign ? "+" : "") + Math.Abs(v).ToString($"C{digits}")
+            : "—";
+}
+
 /// <summary>Draws an already calculated series. Layout and resizing only redraw it.</summary>
-public sealed class OutlookPlot : Control
+public sealed class ResultsPlot : Control
 {
     public static readonly StyledProperty<ProjectionSeries?> SeriesProperty =
-        AvaloniaProperty.Register<OutlookPlot, ProjectionSeries?>(nameof(Series));
+        AvaloniaProperty.Register<ResultsPlot, ProjectionSeries?>(nameof(Series));
 
     public ProjectionSeries? Series
     {
@@ -20,15 +29,12 @@ public sealed class OutlookPlot : Control
         set => SetValue(SeriesProperty, value);
     }
 
-    private static readonly IBrush Ink = Brush.Parse("#526860");
-    private static readonly IBrush Band = Brush.Parse("#DCEFE4");
-    private static readonly IBrush Green = Brush.Parse("#006B53");
-    private static readonly Pen GridPen = new(Brush.Parse("#E0EBE4"));
-    private static readonly Pen ZeroPen = new(Brush.Parse("#8DAC9C"));
-    private static readonly Pen MeanPen = new(Green, 2);
+    private static readonly Pen GridPen = new(Palette.Line);
+    private static readonly Pen ZeroPen = new(Palette.PlotZero);
+    private static readonly Pen MeanPen = new(Palette.Accent, 2);
     private readonly Dictionary<string, TextLayout> _labels = new();
 
-    static OutlookPlot() => AffectsRender<OutlookPlot>(SeriesProperty);
+    static ResultsPlot() => AffectsRender<ResultsPlot>(SeriesProperty);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -38,14 +44,14 @@ public sealed class OutlookPlot : Control
         _labels.Clear();
         var endpoint = Series?.Endpoint;
         AutomationProperties.SetName(this, endpoint is { } p
-            ? $"Profit over {p.Hours:0.##} hours. Expected {p.Expected:C0}. Central 90 percent outcome range {p.Lower:C0} to {p.Upper:C0}."
+            ? $"Profit over {p.Hours:0.##} hours. Expected {ResultsMoney.Format(p.Expected, 0)}. 90 percent of outcomes land between {ResultsMoney.Format(p.Lower, 0)} and {ResultsMoney.Format(p.Upper, 0)}."
             : "Profit projection unavailable");
     }
 
     private TextLayout Label(string text)
     {
         if (!_labels.TryGetValue(text, out var label))
-            _labels.Add(text, label = new TextLayout(text, Typeface.Default, 11, Ink));
+            _labels.Add(text, label = new TextLayout(text, Typeface.Default, 11, Palette.Muted));
         return label;
     }
 
@@ -105,7 +111,7 @@ public sealed class OutlookPlot : Control
                 path.LineTo(new Point(X(points[i].Hours), Y(points[i].Lower)), true);
             path.EndFigure(true);
         }
-        context.DrawGeometry(Band, null, band);
+        context.DrawGeometry(Palette.PlotBand, null, band);
         context.DrawLine(ZeroPen, new Point(left, Y(0)), new Point(right, Y(0)));
         var mean = new StreamGeometry();
         using (var path = mean.Open())
@@ -116,7 +122,7 @@ public sealed class OutlookPlot : Control
             path.EndFigure(false);
         }
         context.DrawGeometry(null, MeanPen, mean);
-        context.DrawEllipse(Green, null, new Point(X(series.Hours), Y(series.Endpoint.Expected)), 3, 3);
+        context.DrawEllipse(Palette.Accent, null, new Point(X(series.Hours), Y(series.Endpoint.Expected)), 3, 3);
         foreach (var time in new[] { 0, series.Hours / 2, series.Hours })
         {
             var label = Label($"{time:0.##} h");
@@ -127,12 +133,12 @@ public sealed class OutlookPlot : Control
 }
 
 /// <summary>Keyboard-accessible equivalent of the plotted points, built when opened.</summary>
-public sealed class OutlookProjectionTable : Expander
+public sealed class ResultsProjectionTable : Expander
 {
     protected override Type StyleKeyOverride => typeof(Expander);
 
     public static readonly StyledProperty<ProjectionSeries?> SeriesProperty =
-        AvaloniaProperty.Register<OutlookProjectionTable, ProjectionSeries?>(nameof(Series));
+        AvaloniaProperty.Register<ResultsProjectionTable, ProjectionSeries?>(nameof(Series));
 
     public ProjectionSeries? Series
     {
@@ -140,9 +146,10 @@ public sealed class OutlookProjectionTable : Expander
         set => SetValue(SeriesProperty, value);
     }
 
-    public OutlookProjectionTable()
+    public ResultsProjectionTable()
     {
-        Header = "Projection data table";
+        Classes.Add("projection-table");
+        Header = "Show as table";
         HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
     }
 
@@ -163,7 +170,7 @@ public sealed class OutlookProjectionTable : Expander
         var rows = new StackPanel { Spacing = 2 };
         AddRow(rows, ["Hours", "5th percentile", "Expected", "95th percentile"], true);
         foreach (var p in Series.Points)
-            AddRow(rows, [$"{p.Hours:0.##}", p.Lower.ToString("C2"), p.Expected.ToString("C2"), p.Upper.ToString("C2")], false);
+            AddRow(rows, [$"{p.Hours:0.##}", ResultsMoney.Format(p.Lower), ResultsMoney.Format(p.Expected), ResultsMoney.Format(p.Upper)], false);
         Content = new ScrollViewer { MaxHeight = 260, Content = rows, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
     }
 

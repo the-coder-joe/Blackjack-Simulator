@@ -1,14 +1,14 @@
-# Outlook implementation plan
+# Results implementation plan
 
-[Selected design A](mockups/hierarchy.html#outlook) · [UI scope](UI-Plan.md) · [Requirements](Blackjack-Requirements.md)
+[Selected design A](mockups/hierarchy.html#results) · [UI scope](UI-Plan.md) · [Requirements](Blackjack-Requirements.md)
 
-Outlook is the planned, graphics-first view of a saved result. Game setup has [its own plan](Game-Setup-Plan.md). The implementation and its supported cases require verification against this plan. Save and workspace controls are part of the plan but are not currently available.
+Results is the planned, graphics-first view of a saved result. Game setup has [its own plan](Game-Setup-Plan.md). The implementation and its supported cases require verification against this plan. Save and workspace controls are part of the plan but are not currently available.
 
 ## What goes on the page
 
 | Area | First working version | After the first demonstration |
 |---|---|---|
-| Header | Workspace name, Outlook and Game setup, Open result, Save, game and player identity, actual sample size and source. | Expanded provenance. |
+| Header | Workspace name, Results and Game setup, Open result, Save, game and player identity, actual sample size and source. | Expanded provenance. |
 | Hourly summary | Large expected win, hourly SD, modeled ruin, edge and comparative score. Edit bankroll and original hands/hour. | Spread, metric choices, definitions, uncertainty, detailed statistics and separately labeled fitted results. |
 | Profit over time | Expected cumulative profit, zero line, shaded central 90% range, legend and 5th, expected and 95th endpoint values. Select 10, 50, 100 or 500 hours. | Remember horizon per study, inspect a point by keyboard or pointer and open the corresponding calculator. |
 | Wagers | Proportional bars, signed pre-bet counts, editable money and signed hourly contributions. Keep +3 easy to reach. | X/Y wagers and exposure, depth bands, locks, fill, detailed table and betting settings. |
@@ -18,15 +18,15 @@ Follow A's proportions, type hierarchy and jade palette. Remove the design choos
 
 ## Work that can begin in parallel
 
-These are Outlook implementation and verification tasks.
+These are Results implementation and verification tasks.
 
 | Work | Starting point and output | Acceptance |
 |---|---|---|
-| **O1 · Display state and saved data** | Adapt [SavedRunAnalysis](src/Blackjack.Application/Analysis/SavedRunAnalysis.cs) into one immutable Outlook display. Add a desktop view model with commands, draft text, last accepted display and revision. Use a recording test implementation plus the current materialized saved-run path. | Load an existing supported archive. Reversed replies, cleared fields and a player switch cannot mix old and new values. No run starts. |
-| **O2 · Layout and summary** | Build an Outlook user control and styles inside Blackjack.Desktop. Bind to a fixture matching O1. Include empty, loading, ready, updating and error presentations. | A first-time viewer can identify the game, player, sample, hourly win, variability and ruin risk without opening anything. Keyboard focus and units remain visible. |
+| **O1 · Display state and saved data** | Adapt [SavedRunAnalysis](src/Blackjack.Application/Analysis/SavedRunAnalysis.cs) into one immutable Results display. Add a desktop view model with commands, draft text, last accepted display and revision. Use a recording test implementation plus the current materialized saved-run path. | Load an existing supported archive. Reversed replies, cleared fields and a player switch cannot mix old and new values. No run starts. |
+| **O2 · Layout and summary** | Build a Results user control and styles inside Blackjack.Desktop. Bind to a fixture matching O1. Include empty, loading, ready, updating and error presentations. | A first-time viewer can identify the game, player, sample, hourly win, variability and ruin risk without opening anything. Keyboard focus and units remain visible. |
 | **O3 · Projection** | Add a small projection operation beside [Calculators](src/Blackjack.Application/Analysis/Calculators.cs) and a dedicated Avalonia plot control. Reuse the terminal interval calculation. Keep data generation independent of pixel size. | For each horizon the final point matches the calculator at 90% coverage. Include an equivalent accessible table. Resize requests no new data. |
 | **O4 · Editable ramp** | Implement editing against application state. Start with one active spot at one depth. Bind the bars, fields and contributions to the same keyed cells. | Edit +3, commit, undo and restore with Escape. Repricing keeps the selected run, focus and scroll. The contribution total reconciles with the summary. |
-| **O5 · Tests and measurement** | Extend [analysis checks](tests/Analysis/PricingChecks.cs) and prepare a dedicated Outlook walkthrough. Record evaluation, archive-read and submission counts. | Repeat the same actions against fixture and real saved data. Verify startup without a result, stale responses, missing coverage and zero work on resize. |
+| **O5 · Tests and measurement** | Extend [analysis checks](tests/Analysis/PricingChecks.cs) and prepare a dedicated Results walkthrough. Record evaluation, archive-read and submission counts. | Repeat the same actions against fixture and real saved data. Verify startup without a result, stale responses, missing coverage and zero work on resize. |
 
 Use a small saved-run example with known expected figures. Use the synthetic HTML only for visual comparison; never ship its numbers as a fallback.
 
@@ -53,8 +53,10 @@ Use a small saved-run example with known expected figures. Use the synthetic HTM
 
 ## Boundary with Game setup
 
-See the [Game setup plan](Game-Setup-Plan.md). Outlook must use application data and must not depend on controls owned by another page. Changing a wager reprices the selected compatible sample; it does not submit a simulation.
+See the [Game setup plan](Game-Setup-Plan.md). Results must use application data and must not depend on controls owned by another page. Changing a wager reprices the selected compatible sample; it does not submit a simulation.
+
+Results uses the limits saved with the run in the local workspace, or the current setup's limits when a matching result is opened from Game setup. It adjusts example bets to those bounds and validates each edited initial bet per spot. Table limits are outside the simulation configuration, so they don't affect which samples match. A standalone archive opened in another workspace has no table limit metadata.
 
 ## Verification
 
-Verify the Outlook behavior against the chosen design, known reference values and the latency targets in [UI scope](UI-Plan.md#responsiveness-and-live-resizing). Record which functionality has actually been tested.
+Verify the Results behavior against the chosen design, known reference values and the latency targets in [UI scope](UI-Plan.md#responsiveness-and-live-resizing). Record which functionality has actually been tested.

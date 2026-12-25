@@ -18,7 +18,7 @@ if (args.Length > 0 && args[0] == "large") {
             try {
                 var saved = await repository.OpenAsync(id);
                 var player = saved.Summary.Run.Players[0].PlayerId;
-                var priced = Pricing.Evaluate(saved, player, SetupRun.DefaultOutlookRamp(saved.Summary.Run, player));
+                var priced = Pricing.Evaluate(saved, player, SetupRun.DefaultResultsRamp(saved.Summary.Run, player));
                 Console.WriteLine($"open=true groups={saved.Summary.Replay.Length} stored={saved.Data.Length} mean={priced.Mean} unavailable={priced.UnavailableReason} seconds={watch.Elapsed.TotalSeconds:F1}");
             } catch (Exception ex) {
                 Console.WriteLine($"open/pricing failed {ex.GetType().Name}: {ex.Message} seconds={watch.Elapsed.TotalSeconds:F1}");
@@ -27,7 +27,7 @@ if (args.Length > 0 && args[0] == "large") {
                     Console.WriteLine($"groups={info.Groups}");
                     var player = info.Run.Players[0].PlayerId;
                     var one = await repository.OpenAsync(id, player);
-                    var price = Pricing.Evaluate(one, player, SetupRun.DefaultOutlookRamp(info.Run, player));
+                    var price = Pricing.Evaluate(one, player, SetupRun.DefaultResultsRamp(info.Run, player));
                     Console.WriteLine($"player-open=true mean={price.Mean} unavailable={price.UnavailableReason}");
                 } catch (Exception nested) { Console.WriteLine($"player-open failed {nested.GetType().Name}: {nested.Message}"); }
             }

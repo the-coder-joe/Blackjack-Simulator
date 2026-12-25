@@ -28,7 +28,7 @@ public sealed partial class SetupView
             var label = $"{RulesLabel(setup.Game)} · {Count((ulong)setup.Players.Count, "player")} · {AmountLabel(setup.Target)}";
             try
             {
-                if (await model.AddToQueueAsync(label)) Toast("Added to queue with the current inputs.");
+                if (await model.AddToQueueAsync(label)) Toast("Added to queue with the current settings.");
             }
             catch (Exception error) { Toast($"Could not add to queue. {error.GetBaseException().Message}"); }
         };

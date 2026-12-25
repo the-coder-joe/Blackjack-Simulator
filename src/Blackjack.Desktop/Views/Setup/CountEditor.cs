@@ -102,7 +102,7 @@ public sealed partial class CountEditor : ItemEditor<CountingSystem>
         }
         HeaderActions.Children.Insert(0, new Border
         {
-            Child = row, Background = Brush.Parse("#edf3ef"), BorderBrush = Brush.Parse("#dce7e0"),
+            Child = row, Background = Palette.Track, BorderBrush = Palette.Line,
             BorderThickness = new(1), CornerRadius = new(8), Padding = new(2)
         });
     }

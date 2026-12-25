@@ -15,16 +15,11 @@ namespace Blackjack.Desktop.Views.Setup;
 /// <summary>The Players page: what can be done to seats and saved players, by menu, keyboard or dragging.</summary>
 public sealed partial class SetupView
 {
-    const double TrayWidth = 172, PanelWidth = 364, PanelBesideFrom = 1180;
+    const double TrayWidth = 172, PanelWidth = 364;
 
     // SetupView shows one control per section. Players fills the page, so this stands in and shows its parts.
     readonly Panel playersShown = new();
     readonly Grid stage = new() { ColumnDefinitions = new("*,Auto") };
-    readonly ScrollViewer tableScroll = new()
-    {
-        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-    };
-    readonly Border panelSpace = new() { Height = 1 };
     SeatTable seatTable = null!;
     SavedPlayers savedPlayers = null!;
     PlayerPanel playerPanel = null!;
@@ -36,25 +31,12 @@ public sealed partial class SetupView
     Control BuildPlayers()
     {
         seatTable = new(this);
+        AutomationProperties.SetName(seatTable, "Blackjack table");
         savedPlayers = new(this);
         playerPanel = new(this) { Width = PanelWidth, HorizontalAlignment = HorizontalAlignment.Right };
-        tableScroll.Content = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Children = { seatTable, panelSpace }
-        };
-        tableScroll.SizeChanged += (_, e) =>
-        {
-            seatTable.Width = Math.Max(540, e.NewSize.Width);
-            seatTable.Height = Math.Max(478, e.NewSize.Height);
-            RevealSoon();
-        };
-        stage.Background = new RadialGradientBrush
-        {
-            Center = new(.5, .1, RelativeUnit.Relative), GradientOrigin = new(.5, .1, RelativeUnit.Relative),
-            RadiusX = new(.8, RelativeUnit.Relative), RadiusY = new(.9, RelativeUnit.Relative),
-            GradientStops = [new(Color.Parse("#163a32"), 0), new(Color.Parse("#081815"), 1)]
-        };
-        stage.Children.Add(tableScroll);
+        stage.Background = Palette.TableSurround;
+        stage.Children.Add(seatTable);
+        Grid.SetColumn(playerPanel, 1);
         stage.Children.Add(playerPanel);
         BuildToast();
         refresh.Add(RefreshPlayers);
@@ -81,13 +63,13 @@ public sealed partial class SetupView
                 var settings = player == null ? null : library.Settings(player);
                 var count = settings?.CountId is Guid id ? library.Count(id)?.Name : "No count";
                 var strategy = settings == null ? null : library.Strategy(settings.StrategyId)?.Name;
-                var row = new Grid { ColumnDefinitions = new("Auto,*,*"), ColumnSpacing = 4 };
+                var row = new Grid { ColumnDefinitions = new("Auto,*,1.6*"), ColumnSpacing = 4 };
                 Add(row, Small($"Seat {string.Join(" + ", group.Select(s => s.Position))} ·"));
                 var name = Small(player?.Name ?? "Unknown");
                 name.FontWeight = FontWeight.Bold;
                 name.Foreground = Foreground;
                 Add(row, name, 1);
-                var detail = Small($"{count ?? "Missing count"} · {strategy ?? "Missing strategy"}{(group.Key == setup.FocalPlayerId ? " · analyzed" : "")}");
+                var detail = Small($"{count ?? "Missing count"} · {strategy ?? "Missing strategy"}{(group.Key == setup.FocalPlayerId ? " · results shown" : "")}");
                 detail.TextAlignment = TextAlignment.Right;
                 Add(row, detail, 2);
                 list.Children.Add(new Border { Child = row, BorderBrush = Line, BorderThickness = new Thickness(0,0,0,1), Padding = new Thickness(0,3) });
@@ -117,12 +99,7 @@ public sealed partial class SetupView
         playersShown.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) ShowPlayers(playersShown.IsVisible); };
         ShowPlayers(true);
 
-        SizeChanged += (_, _) =>
-        {
-            menuPopup.IsOpen = false;
-            LayoutStage();
-            RevealSoon();
-        };
+        SizeChanged += (_, _) => menuPopup.IsOpen = false;
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key != Key.Escape || !stage.IsVisible || openPlayer == null) return;
@@ -156,43 +133,8 @@ public sealed partial class SetupView
         }
         seatTable.Show(openPlayer);
         savedPlayers.Show();
-        LayoutStage();
-        if (openPlayer is Guid shown) playerPanel.Show(shown);
-    }
-
-    bool PanelOverTable => Bounds.Width < PanelBesideFrom;
-
-    void LayoutStage()
-    {
-        var over = PanelOverTable;
         playerPanel.IsVisible = openPlayer != null;
-        Grid.SetColumn(playerPanel, over ? 0 : 1);
-        playerPanel.Classes.Set("over", over);
-        // Room to scroll the selected seat out from under the panel.
-        var covered = over && openPlayer != null ? PanelWidth : 0;
-        panelSpace.Width = covered;
-        toast.Margin = new(10, 10, 10 + covered, 10);
-    }
-
-    void RevealSoon() => Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Loaded);
-
-    void Reveal()
-    {
-        if (openPlayer == null)
-        {
-            tableScroll.Offset = default;
-            return;
-        }
-        UpdateLayout();
-        var seat = seatTable.View(openSeat).Bounds;
-        var width = tableScroll.Viewport.Width - (PanelOverTable ? PanelWidth : 0);
-        var (x, y) = (tableScroll.Offset.X, tableScroll.Offset.Y);
-        if (PanelOverTable || seat.Left < x || seat.Right > x + width) x = seat.Center.X - width / 2;
-        if (seat.Top < y) y = seat.Top - 6;
-        else if (seat.Bottom > y + tableScroll.Viewport.Height) y = seat.Bottom - tableScroll.Viewport.Height + 6;
-        tableScroll.Offset = new(
-            Math.Clamp(x, 0, Math.Max(0, tableScroll.Extent.Width - tableScroll.Viewport.Width)),
-            Math.Clamp(y, 0, Math.Max(0, tableScroll.Extent.Height - tableScroll.Viewport.Height)));
+        if (openPlayer is Guid shown) playerPanel.Show(shown);
     }
 
     /// <summary>Focuses after layout, showing the focus ring only to keyboard users.</summary>
@@ -210,7 +152,6 @@ public sealed partial class SetupView
         openPlayer = seat.PlayerId;
         openSeat = position;
         RefreshPlayers();
-        RevealSoon();
         FocusSoon(playerPanel.CloseButton);
     }
 
@@ -219,7 +160,6 @@ public sealed partial class SetupView
         var position = openSeat;
         openPlayer = null;
         RefreshPlayers();
-        tableScroll.Offset = default;
         FocusSoon(seatTable.Button(position));
     }
 
@@ -240,7 +180,6 @@ public sealed partial class SetupView
         if (openSeat == from) openSeat = to;
         else if (swapped && openSeat == to) openSeat = from;
         model.Update(setup => SetupEditing.MoveSeat(setup, from, to));
-        RevealSoon();
         Toast(swapped ? $"Swapped seats {from} and {to}." : $"Moved to seat {to}.");
         FocusSoon(seatTable.Button(to));
     }
@@ -271,7 +210,7 @@ public sealed partial class SetupView
     void Analyze(Guid id)
     {
         model.Update(setup => SetupEditing.Analyze(setup, id));
-        Toast($"Analyzing {Seated(id)!.Name}.");
+        Toast($"Showing results for {Seated(id)!.Name}.");
     }
 
     void SetSpots(Guid id, bool two, int? secondAt = null)
@@ -291,7 +230,7 @@ public sealed partial class SetupView
         var items = new List<MenuEntry>
         {
             new("Open player", () => OpenPanel(position)),
-            new("Analyze this player", model.Setup.FocalPlayerId == id ? null : () => Analyze(id)),
+            new("Show this player's results", model.Setup.FocalPlayerId == id ? null : () => Analyze(id)),
             new("Duplicate", free.Length == 0 ? null : () => DuplicatePlayer(id)),
             new($"Move from seat {position}", Head: true)
         };
@@ -498,7 +437,7 @@ public sealed partial class SetupView
     }
 
     // Short confirmations, read out by screen readers.
-    readonly TextBlock toastText = new() { FontSize = 12.5, Foreground = Brush.Parse("#f2faf4"), TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock toastText = new() { FontSize = 12.5, Foreground = Palette.ToastText, TextWrapping = TextWrapping.Wrap };
     readonly DispatcherTimer toastTimer = new() { Interval = TimeSpan.FromSeconds(3.5) };
     Border toast = null!;
 
@@ -506,7 +445,7 @@ public sealed partial class SetupView
     {
         toast = new Border
         {
-            Child = toastText, Background = Brush.Parse("#173730"), CornerRadius = new(8), Padding = new(14, 7),
+            Child = toastText, Background = Palette.Toast, CornerRadius = new(8), Padding = new(14, 7),
             Margin = new(10), MaxWidth = 340, IsVisible = false, IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom
         };
@@ -604,7 +543,7 @@ public sealed partial class SetupView
     int? DropTarget(PointerEventArgs e)
     {
         bool Over(Control control) => new Rect(control.Bounds.Size).Contains(e.GetPosition(control));
-        if (pressed == null || !Over(tableScroll) || (playerPanel.IsVisible && Over(playerPanel))) return null;
+        if (pressed == null || !Over(seatTable)) return null;
         foreach (var position in Enumerable.Range(1, 7))
         {
             if (!Over(seatTable.View(position))) continue;

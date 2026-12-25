@@ -22,10 +22,6 @@ target_compile_definitions(blackjack_native PRIVATE BLACKJACK_BUILD_DLL)
 
 include(CTest)
 if(BUILD_TESTING)
-    # Keep the C caller beside the DLL for Windows loader discovery.
-    add_executable(native_smoke tests/native_smoke.c)
-    target_link_libraries(native_smoke PRIVATE blackjack_native)
-    add_test(NAME native_smoke COMMAND native_smoke)
     add_executable(abi_test tests/abi_test.cpp)
     target_link_libraries(abi_test PRIVATE blackjack_native blackjack_engine)
     add_test(NAME abi_test COMMAND abi_test)

@@ -417,9 +417,9 @@ public sealed class ChartGrid : UserControl
 /// <summary>One square. It draws itself, so changing it costs a single redraw.</summary>
 public sealed class ChartSquare : TemplatedControl
 {
-    static readonly IBrush Hover = new SolidColorBrush(Colors.White, .08);
-    static readonly Pen Halo = new(Brush.Parse("#0b3a2f"), 2), Ring = new(Brush.Parse("#f3dfa9"), 2);
-    static readonly Pen MarkEdge = new(Brush.Parse("#12302a"), 1);
+    static readonly IBrush Hover = Palette.FeltHover;
+    static readonly Pen Halo = new(Palette.FeltRingGap, 2), Ring = new(Palette.FeltRing, 2);
+    static readonly Pen MarkEdge = new(Palette.MarkEdge, 1);
     readonly ChartGrid grid;
     bool selected;
 
@@ -477,7 +477,12 @@ public sealed class ChartSquare : TemplatedControl
         }
         // Tells the keyboard cursor apart inside a larger selection.
         if (Classes.Contains(":focus-visible")) context.DrawRectangle(null, Ring, bounds.Deflate(2), 4, 4);
-        if (Cell.Outlined) context.DrawRectangle(null, new Pen(Foreground, 1.5), bounds.Deflate(2.75), 4, 4);
+        if (Cell.Outlined)
+        {
+            // At full strength the outline glares on a dark page.
+            using var soften = context.PushOpacity(Palette.Dark ? .55 : 1);
+            context.DrawRectangle(null, new Pen(Foreground, 1.5), bounds.Deflate(2.75), 4, 4);
+        }
         var text = new FormattedText(Cell.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             new Typeface(FontFamily, weight: Cell.Colour == "a-F" ? FontWeight.SemiBold : FontWeight.Bold),
             Cell.Outlined ? 11 : 12, Foreground);

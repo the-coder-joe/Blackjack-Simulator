@@ -67,18 +67,22 @@ public sealed class SetupRun
         var config = Resolve(setup, library);
         var streams = await SetupStreams.ReserveAsync(repository, workspace.Queue, enqueue: true).ConfigureAwait(false);
         return workspace with { Queue = workspace.Queue.Add(new(Guid.NewGuid(), name.Trim(), config,
-            seed, streams.First, setup.Target)) };
+            seed, streams.First, setup.Target) { BetLimits = new(setup.TableMinimum, setup.TableMaximum) }) };
     }
 
     public static WorkspaceSnapshot RemoveFromQueue(WorkspaceSnapshot workspace, int index)
         => workspace with { Queue = workspace.Queue.RemoveAt(index) };
 
-    public static BetRamp DefaultOutlookRamp(RunHeader run, Guid playerId)
+    public static BetRamp DefaultResultsRamp(RunHeader run, Guid playerId, TableBetLimits limits = default)
     {
         var coverage = run.Players.Single(player => player.PlayerId == playerId).Coverage;
-        var wagers = Enumerable.Range(-20, 41).Select(count => (decimal)(coverage.Signal == CountKey.None ? 10 :
-            count switch { <= 0 => 10, 1 => 20, 2 => 30, 3 => 50, 4 => 80, _ => 120 })).ToArray();
-        return new(wagers, wagers.ToArray()) { Signal = coverage.Signal, Rounding = coverage.Rounding };
+        var bets = Enumerable.Range(-20, 41).Select(count =>
+        {
+            decimal bet = coverage.Signal == CountKey.None ? 10 :
+                count switch { <= 0 => 10, 1 => 20, 2 => 30, 3 => 50, 4 => 80, _ => 120 };
+            return Math.Clamp(bet, limits.TableMinimum ?? 0, limits.TableMaximum ?? decimal.MaxValue);
+        }).ToArray();
+        return new(bets, bets.ToArray()) { Signal = coverage.Signal, Rounding = coverage.Rounding };
     }
 
     private async Task<SetupRunResult> ExecuteAsync(RunRepository repository, Func<SimulationConfig> resolve,

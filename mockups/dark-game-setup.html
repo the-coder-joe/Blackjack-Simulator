@@ -1,0 +1,2236 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dark Game setup mockup · Blackjack Simulator</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #fff; --ink: #15322b; --muted: #526860; --line: #dce7e0;
+  --soft: #f4f8f5; --jade: #006b53; --pale: #e9f5ed; --loss: #a74234;
+  --warn: #7a5200; --warn-bg: #fdf3da; --warn-line: #ead49a;
+  --err-bg: #fbeae7; --err-line: #e9c1ba;
+  --edge: #cededa; --panel: 364px;
+  font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: #eef3ef; color: var(--ink); display: flex; flex-direction: column; overflow: hidden; }
+h1, h2, h3, h4, p, ul, ol, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1 { font-size: 22px; line-height: 1.15; letter-spacing: -.03em; font-weight: 690; }
+h2 { font-size: 17px; letter-spacing: -.02em; }
+h3 { font-size: 13px; font-weight: 700; letter-spacing: -.005em; }
+legend { padding: 0; font-size: 13px; font-weight: 700; }
+.small { color: var(--muted); font-size: 12px; }
+button, input, select { font: inherit; color: inherit; }
+button, select, summary, input[type=checkbox], input[type=radio] { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--jade); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.btn { min-height: 31px; background: var(--paper); border: 1px solid var(--edge); border-radius: 6px; padding: 3px 10px; font-size: 12px; font-weight: 640; white-space: nowrap; }
+.btn:hover { background: var(--pale); }
+.btn.primary { background: var(--jade); border-color: var(--jade); color: #fff; }
+.btn.primary:hover { background: #00553f; }
+.btn.danger { color: var(--loss); }
+.btn:disabled, .btn[aria-disabled=true] { opacity: .5; cursor: default; }
+.btn[aria-pressed=true] { background: var(--jade); border-color: var(--jade); color: #fff; }
+.btn.quiet { border-color: transparent; background: transparent; }
+.btn.quiet:hover { background: var(--pale); }
+.icon { min-width: 31px; padding: 0; font-size: 15px; }
+input[type=number], input[type=text], select { min-height: 31px; background: #fff; border: 1px solid var(--edge); border-radius: 6px; padding: 3px 7px; font-size: 13px; }
+input:hover, select:hover { border-color: #88ab98; }
+input[type=number] { width: 74px; text-align: right; font-variant-numeric: tabular-nums; appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+input[type=checkbox], input[type=radio] { accent-color: var(--jade); margin: 0; width: 15px; height: 15px; }
+.check { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: #edf3ef; border: 1px solid var(--line); border-radius: 8px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; width: 100%; height: 100%; }
+.seg span, .seg button { display: block; padding: 3px 11px; border: 0; border-radius: 6px; background: transparent; font-size: 12px; font-weight: 640; color: var(--muted); min-height: 25px; line-height: 19px; }
+.seg input:checked + span, .seg button[aria-selected=true], .seg button[aria-pressed=true] { background: #fff; color: var(--jade); box-shadow: 0 1px 3px #17373026; }
+.seg input:focus-visible + span { outline: 2px solid var(--jade); }
+.chip { display: inline-block; font-size: 10.5px; font-weight: 650; line-height: 15px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--line); background: #fff; color: var(--muted); white-space: nowrap; }
+.chip.mod { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
+.chip.ana { background: var(--jade); border-color: var(--jade); color: #fff; }
+.chip.rec { background: var(--pale); border-color: #bcd9c8; color: var(--jade); }
+.note { border: 1px solid var(--line); background: var(--soft); border-radius: 7px; padding: 6px 9px; font-size: 12px; color: var(--muted); }
+.note.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
+.note.error { background: var(--err-bg); border-color: var(--err-line); color: #7d2b20; }
+
+/* Frame */
+.mast { background: #173730; color: #f2faf4; flex: none; height: 46px; display: flex; align-items: center; gap: 26px; padding: 0 18px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; white-space: nowrap; }
+.mark { color: #a2d9be; font: 23px/1 Georgia, serif; }
+.mast nav { display: flex; gap: 4px; }
+.mast nav button { background: transparent; border: 0; border-radius: 6px; color: #c9ded2; font-size: 13px; font-weight: 640; padding: 5px 12px; }
+.mast nav button:hover { background: #24483f; color: #fff; }
+.mast nav button[aria-current=page] { background: #f2faf4; color: #173730; }
+.mast :focus-visible { outline-color: #a2d9be; }
+.mast .tag { margin-left: auto; font-size: 12px; color: #c9ded2; }
+#main { flex: 1; min-height: 0; display: flex; position: relative; }
+.bar { flex: none; height: 52px; background: var(--paper); border-top: 1px solid #d6e3da; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 18px; }
+.bar .summary { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--muted); }
+.bar .summary b { color: var(--ink); font-weight: 650; }
+.bar .btn { min-height: 33px; }
+.bar .run { min-width: 96px; font-size: 13px; }
+.count-btn.error { background: var(--err-bg); border-color: var(--err-line); color: #7d2b20; }
+.count-btn.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
+
+.sections { flex: none; width: 118px; padding: 12px 8px; border-right: 1px solid var(--line); background: var(--soft); display: flex; flex-direction: column; gap: 3px; }
+.sections button { display: flex; justify-content: space-between; align-items: center; text-align: left; border: 0; background: transparent; border-radius: 7px; padding: 8px 10px; font-weight: 640; color: var(--muted); }
+.sections button:hover { background: var(--pale); }
+.sections button[aria-current=page] { background: #fff; color: var(--jade); box-shadow: 0 1px 4px #17373022; }
+.badge { min-width: 18px; border-radius: 9px; font-size: 11px; line-height: 18px; text-align: center; background: #e4ece7; color: var(--muted); }
+.badge.error { background: var(--loss); color: #fff; }
+.badge.warn { background: #f3dc9d; color: var(--warn); }
+.content { flex: 1; min-width: 0; min-height: 0; background: var(--paper); display: flex; flex-direction: column; }
+.page-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; padding: 9px 16px 7px; flex: none; }
+.page-head p { font-size: 12px; color: var(--muted); }
+
+/* Players */
+.players { flex: 1; min-height: 0; display: flex; }
+.tray { flex: none; width: 172px; border-right: 1px solid var(--line); overflow-y: auto; padding: 9px 9px 14px; display: flex; flex-direction: column; gap: 6px; }
+.tray h2 { font-size: 13px; letter-spacing: 0; padding: 0 2px; }
+.tray .small { padding: 0 2px; line-height: 1.3; }
+.tray-item { display: flex; align-items: flex-start; border: 1px solid var(--line); border-radius: 9px; background: #fff; cursor: grab; }
+.tray-item:hover { border-color: #88ab98; }
+.tray-item.default { border-style: dashed; background: var(--soft); }
+.tray-item .info { flex: 1; min-width: 0; padding: 6px 2px 6px 8px; }
+.tray-item b, .tray-item span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tray-item b { font-size: 12.5px; }
+.tray-item span { font-size: 11px; color: var(--muted); }
+.tray-item .btn { min-width: 27px; margin: 3px 2px 0 0; }
+.players-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.stage-wrap { flex: 1; min-height: 0; display: flex; position: relative; background: radial-gradient(80% 90% at 50% 10%, #163a32, #081815); }
+.scroller { flex: 1; min-width: 0; overflow: auto; display: flex; align-items: flex-start; }
+.stage { flex: 0 0 100%; min-width: 540px; position: relative; height: 100%; min-height: 478px; }
+.spacer { flex: 0 0 0; height: 1px; }
+.felt { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.felt path { vector-effect: non-scaling-stroke; }
+.dealer { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); width: 200px; text-align: center; color: #f2f7f4; }
+.dealer b { display: block; font-size: 13px; margin-top: 6px; }
+.dealer span { font-size: 11.5px; color: #c3dbd0; }
+.dealer .cards { display: flex; gap: 0; justify-content: center; }
+.dealer i { width: 28px; height: 39px; border-radius: 4px; background: #fff; color: #1b2f2a; font: 700 13px/1 Georgia, serif; padding: 5px; text-align: left; transform: rotate(-5deg); box-shadow: 0 5px 12px -3px #0008; }
+.dealer i + i { margin-left: -13px; transform: rotate(7deg) translateY(1px); background: repeating-linear-gradient(45deg, #0b7a60 0 3px, #086a53 3px 6px); box-shadow: 0 5px 12px -3px #0008, inset 0 0 0 2px #fff; }
+.print { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); width: 270px; height: 104px; pointer-events: none; }
+.print text { font: 600 15px "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: 3px; fill: #e8d7a6; text-anchor: middle; }
+.print .minor { font-size: 10px; letter-spacing: 2.5px; fill: #b4d0c5; }
+.links { position: absolute; left: 0; top: -40px; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.links path { fill: none; stroke: #f3dfa9; stroke-opacity: .5; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.seat { position: absolute; width: 130px; height: 124px; transform: translate(-50%, -50%); }
+.seat-main { width: 100%; height: 100%; border: 0; border-radius: 12px; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; text-align: center; color: #f2f7f4; }
+.stage :focus-visible { outline-color: #f3dfa9; outline-offset: 3px; } .seat-main:focus-visible { outline: none; } .seat-main:focus-visible .token { outline: 2px solid #f3dfa9; outline-offset: 4px; }
+.seat .token { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #06271f; border: 1.5px solid #dcc68c; color: #f3e6c1; font: 650 16px "Segoe UI Variable Display", "Segoe UI", sans-serif; margin-bottom: 5px; transition: background .15s; }
+.seat-main:hover .token { background: #0e4436; }
+.seat .who, .seat .detail { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat .who { font-size: 13px; font-weight: 700; line-height: 18px; }
+.seat .detail { font-size: 11.5px; color: #b9d3c8; line-height: 15px; }
+.seat .chips { display: flex; gap: 3px; margin-top: 4px; }
+.seat .chip { border: 0; border-radius: 99px; padding: 0 7px; background: #ffffff1f; color: #e9f3ee; }
+.seat .chip.mod { background: #e9b9543d; color: #ffdf9c; }
+.seat .chip.ana { background: #f0d999; color: #2a2208; }
+.seat.analyzed .token, .seat.analyzed .seat-main:hover .token { background: linear-gradient(150deg, #f3dfa9, #c9a657); border-color: #f7e9bf; color: #1f1a08; box-shadow: 0 0 30px #e6c97a66; }
+.seat.empty { width: 92px; height: 72px; }
+.seat.empty .token { background: #ffffff0a; border-color: #ffffff66; color: #dcebe4; font-size: 21px; font-weight: 300; }
+.seat.empty .who { color: #cfe2da; font-weight: 550; }
+.seat.selected .token { box-shadow: 0 0 0 3px #0b3a2f, 0 0 0 5px #f3dfa9; }
+.seat.over .token { box-shadow: 0 0 0 4px #0b3a2f, 0 0 0 7px #8fe0bf; }
+.seat .menu-btn { position: absolute; right: 6px; top: 0; min-height: 24px; min-width: 26px; line-height: 14px; color: #cfe2da; }
+.seat .menu-btn:hover { background: #ffffff26; color: #fff; }
+
+.panel { flex: none; width: var(--panel); background: #fff; border-left: 1px solid #cbded2; overflow-y: auto; display: flex; flex-direction: column; }
+.panel > section { padding: 9px 14px 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 7px; }
+.panel .top { padding: 9px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
+.panel .name { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; }
+.panel .field { display: flex; align-items: center; gap: 8px; }
+.panel .field select { flex: 1; min-width: 0; }
+.panel .inline { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 13px; }
+.panel .inline input[type=number] { width: 62px; }
+.modbar { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 6px 8px; }
+.modbar p { font-size: 12px; color: var(--warn); font-weight: 650; margin-bottom: 4px; }
+.modbar .row { gap: 5px; }
+.modbar .btn { padding-inline: 8px; }
+.panel .analyze { flex: 1 0 100%; }
+input[type=checkbox][role=switch] { appearance: none; width: 30px; height: 17px; border-radius: 9px; background: #a9bbb2; position: relative; flex: none; }
+input[type=checkbox][role=switch]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: left .12s; }
+input[type=checkbox][role=switch]:checked { background: var(--jade); }
+input[type=checkbox][role=switch]:checked::after { left: 15px; }
+.indent { padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+
+/* Table and Run */
+.scroll { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); padding: 12px 16px 18px; }
+.cards { columns: 2 380px; column-gap: 12px; max-width: 980px; margin-bottom: 12px; }
+.card { border: 1px solid var(--line); border-radius: 11px; padding: 11px 13px; margin-bottom: 12px; break-inside: avoid; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 14px; }
+.line { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 31px; }
+.line > .lab { color: var(--muted); font-size: 12px; }
+details.card summary { font-weight: 700; font-size: 14px; }
+details.card[open] summary { margin-bottom: 3px; }
+details.wide { max-width: 980px; }
+.adv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px 26px; }
+.upcards { border-collapse: collapse; font-size: 12px; }
+.upcards th { font-weight: 640; padding: 1px 4px; color: var(--muted); }
+.upcards th[scope=row] { text-align: left; padding-right: 8px; }
+.upcards td { text-align: center; padding: 2px 3px; }
+.run-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; max-width: 980px; align-items: start; }
+.run-grid .card { margin: 0; }
+.run-grid > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+progress { width: 100%; height: 12px; accent-color: var(--jade); }
+.frozen { font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+.frozen li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding: 3px 0; }
+.sim-label { display: inline-block; font-size: 11px; font-weight: 700; color: var(--warn); background: var(--warn-bg); border: 1px dashed #c89d3c; border-radius: 4px; padding: 1px 7px; align-self: flex-start; }
+
+.outlook { flex: 1; overflow: auto; padding: 22px; }
+.welcome { max-width: 680px; background: #ecf7ee; border: 1px solid #b7d5c2; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.welcome h1 { font-size: 26px; }
+
+/* Editors: Felt */
+.editor { flex: 1; min-width: 0; min-height: 0; background: var(--paper); display: flex; flex-direction: column; }
+.ed-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.ed-head .titles { flex: 1; min-width: 0; }
+.ed-head h1 { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-head .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-body { --gold: #f3dfa9; flex: 1; min-height: 0; display: flex; color: #f2f7f4; background: radial-gradient(80% 90% at 40% 0, #17604d, #0a3328 55%, #071f19); }
+.ed-body .small { color: #c0d8ce; }
+.ed-body input[type=number], .ed-body select { color: var(--ink); }
+.ed-body :focus-visible, .ed-body .seg input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+.ed-body .btn { background: transparent; border-color: #ffffff55; color: #eef7f2; }
+.ed-body .btn:hover:not(:disabled) { background: #ffffff1c; }
+.ed-body .btn:disabled { opacity: .45; }
+.ed-body .seg { background: #00000038; border-color: #ffffff26; }
+.ed-body .seg span, .ed-body .seg button { color: #cfe2da; }
+.ed-body .seg input:checked + span, .ed-body .seg button[aria-selected=true], .ed-body .seg button[aria-pressed=true] { background: #f0d999; color: #2a2208; }
+.ed-main { flex: 1; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 9px; }
+.ed-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.ed-bar .end { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.paint-switch { gap: 7px; font-weight: 700; font-size: 13px; padding: 0 6px; }
+.ed-body input[type=checkbox][role=switch] { background: #5d7d72; }
+.ed-body input[type=checkbox][role=switch]:checked { background: #e2c46f; }
+.ed-body input[type=checkbox][role=switch]:checked::after { background: #241c04; }
+.ed-side { flex: none; width: 320px; overflow-y: auto; background: #06211acc; border-left: 1px solid #dcc68c55; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.ed-side > * { flex: none; }
+.ed-side h2 { font-size: 13px; letter-spacing: 0; color: #c0d8ce; font-weight: 600; }
+.ed-side h3 { font-size: 12px; font-weight: 600; color: #c0d8ce; margin-bottom: 5px; }
+.big { font-size: 20px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; color: #f6eac4; }
+.hand { display: flex; align-items: center; gap: 16px; }
+.hand .vs { font-size: 12px; color: #c0d8ce; }
+.pcs { display: flex; }
+.pc { width: 40px; height: 55px; border-radius: 6px; background: #fff; color: #18302a; font: 700 18px/1 Georgia, serif; font-variant-numeric: lining-nums; padding: 6px; box-shadow: 0 6px 14px -5px #0009; }
+.pc.red { color: #a52f22; }
+.pc + .pc { margin-left: -13px; transform: rotate(6deg) translateY(1px); }
+.painting { background: #f0d999; color: #2a2208; border-radius: 8px; padding: 6px 10px; font-weight: 750; font-size: 13px; }
+.painting span { display: block; font-weight: 500; font-size: 11.5px; }
+
+/* Action colours, used by squares, buttons and the count strip */
+.a-H { --c: #8a4833; --t: #ffe9df; }
+.a-S { --c: #24594a; --t: #e0f1ea; }
+.a-D { --c: #d0a845; --t: #231a02; }
+.a-P { --c: #12735a; --t: #f4fffb; }
+.a-R { --c: #66529f; --t: #f4efff; }
+.a-T { --c: #173f34; --t: #c3dad1; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; }
+.pill { background: var(--c, #ffffff14); color: var(--t, #eef7f2); border: 1px solid #ffffff30; border-radius: 9px; padding: 4px 11px; font-weight: 650; font-size: 12.5px; }
+.pill:hover { border-color: #fff; }
+.pill[aria-pressed=true] { box-shadow: 0 0 0 2px #0b3a2f, 0 0 0 4px var(--gold); }
+.pill[aria-pressed=true]::before { content: "✓ "; }
+
+.grid-wrap { flex: 1; min-height: 0; container-type: size; }
+.chart { border-collapse: separate; border-spacing: 3px; table-layout: fixed; width: 100%; max-width: 760px; margin: 0 auto; user-select: none; --row: clamp(17px, calc((100cqh - 20px - (var(--n) + 2) * 3px) / var(--n)), 40px); }
+.chart th { font-size: 12px; font-weight: 700; color: #cfe2da; padding: 0; }
+.chart thead th { height: 17px; line-height: 17px; }
+.chart tbody th { text-align: right; padding-right: 5px; white-space: nowrap; line-height: 14px; }
+.chart thead th.corner { width: 70px; font-size: 10.5px; font-weight: 600; text-align: right; padding-right: 5px; }
+.chart td { padding: 0; }
+.cell { display: block; position: relative; width: 100%; height: var(--row); border: 0; border-radius: 6px; padding: 0; font-size: 12px; font-weight: 750; line-height: 1; white-space: nowrap; overflow: hidden; background: var(--c); color: var(--t); }
+.cell:hover { filter: brightness(1.08); }
+.cell[aria-selected=true] { box-shadow: 0 0 0 2px #0b3a2f, 0 0 0 4px var(--gold); z-index: 1; }
+.cell.changed::after { content: ""; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: #fff; border: 1px solid #12302a; }
+.chart.faded .cell:not(.dev) { --c: #123b30; --t: #a9c5ba; font-weight: 600; }
+.chart.faded .cell.dev { font-size: 11px; outline-offset: -2px; }
+.chart.faded .cell.dev:not(:focus-visible) { outline: 1.5px solid var(--t); }
+.chart.faded .cell.clash { --c: #fbeae7; --t: #7d2b20; }
+.chart.brush .cell { cursor: crosshair; touch-action: none; }
+.ed-main.brushing { box-shadow: inset 0 0 0 3px #e2c46f; }
+.legend { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 13px; font-size: 11.5px; color: #cfe2da; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { font-style: normal; font-weight: 750; min-width: 17px; height: 15px; padding: 0 2px; border-radius: 4px; display: inline-grid; place-items: center; font-size: 10.5px; background: var(--c); color: var(--t); border: 1px solid #ffffff30; }
+.legend i.corner-key { min-width: 9px; width: 9px; height: 9px; padding: 0; border-radius: 50%; background: #fff; }
+
+.strip { display: flex; flex-wrap: wrap; align-items: stretch; gap: 3px; }
+.strip button { width: calc((100% - 33px) / 12); min-width: 0; height: 38px; border: 0; border-radius: 5px; padding: 0; background: var(--c); color: var(--t); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; line-height: 1; }
+.strip b { font-size: 12.5px; }
+.strip small { font-size: 9.5px; font-weight: 600; }
+.strip button:hover { filter: brightness(1.12); }
+.strip button[aria-current=true] { box-shadow: inset 0 0 0 2px var(--gold); }
+.strip .gap { align-self: center; color: #c0d8ce; font-size: 11px; width: 12px; text-align: center; }
+.devs li { border-top: 1px solid #ffffff22; padding: 6px 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 650; }
+.devs li > i { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--c); border: 1px solid #ffffff55; }
+.devs li div { flex: 1; }
+.devs li .small { display: block; font-weight: 400; font-size: 11.5px; }
+.devs em { display: block; font-style: normal; font-size: 11.5px; color: #ffd98a; font-weight: 650; }
+
+.count-page { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 1000px; margin: 0 auto; }
+.count-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.count-head h3 { font-size: 15px; }
+.balance { font-weight: 700; font-size: 13px; }
+.balance.off { color: #ffd98a; }
+.ctags { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.ctag { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.ctag .pc { width: 62px; height: 86px; font-size: 24px; padding: 9px; position: relative; }
+.ctag .pc::after { content: "♠"; position: absolute; right: 9px; bottom: 7px; font-size: 20px; }
+.ctag .pc.red::after { content: "♥"; }
+.stepper { display: flex; align-items: center; gap: 2px; }
+.ed-body .stepper .btn { min-width: 24px; min-height: 28px; padding: 0; font-size: 15px; }
+.stepper input[type=number] { width: 36px; min-height: 28px; padding: 2px; text-align: center; font-weight: 700; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.opt { background: #06211a99; border: 1px solid #ffffff22; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; }
+.opt h3 { font-size: 14px; }
+.opt label.stack { align-self: stretch; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #c0d8ce; }
+.opt label.stack select { color: var(--ink); }
+.starts { align-self: stretch; display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.starts label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #c0d8ce; }
+.starts input[type=number] { width: 100%; }
+
+/* Popups */
+.pop { position: fixed; z-index: 30; background: #fff; border: 1px solid #b9d0c3; border-radius: 10px; box-shadow: 0 12px 34px -10px #17373066; }
+.menu { padding: 4px; min-width: 190px; max-height: 70vh; overflow-y: auto; }
+.menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 6px; padding: 5px 10px; font-size: 12.5px; }
+.menu button:hover, .menu button:focus-visible { background: var(--pale); outline-offset: -2px; }
+.menu button:disabled { opacity: .45; }
+.menu .head { font-size: 11px; font-weight: 700; color: var(--muted); padding: 6px 10px 2px; border-top: 1px solid var(--line); margin-top: 3px; }
+.menu .head:first-child { border: 0; margin: 0; }
+.problems { right: 12px; bottom: 58px; width: min(460px, calc(100vw - 24px)); max-height: min(380px, 65vh); overflow-y: auto; padding: 8px; }
+.problems h2 { font-size: 13px; padding: 2px 6px 6px; letter-spacing: 0; }
+.problems button { display: grid; grid-template-columns: 62px 1fr; gap: 8px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: transparent; padding: 7px 6px; font-size: 12.5px; }
+.problems button:hover { background: var(--soft); }
+.sev { font-weight: 750; font-size: 11.5px; }
+.sev.error { color: var(--loss); }
+.sev.warn { color: var(--warn); }
+.sev.note { color: var(--muted); }
+dialog { border: 1px solid #b9d0c3; border-radius: 12px; padding: 18px; width: min(430px, 92vw); color: var(--ink); box-shadow: 0 20px 50px -12px #17373080; }
+dialog::backdrop { background: #10251f66; }
+dialog h2 { margin-bottom: 8px; }
+dialog .body { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+dialog .body ul { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; max-height: 140px; overflow: auto; }
+dialog .body label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+dialog .body label > * { color: var(--ink); }
+dialog .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#toast { position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); z-index: 40; background: #173730; color: #f2faf4; border-radius: 8px; padding: 7px 14px; font-size: 12.5px; max-width: 90vw; pointer-events: none; }
+#toast:empty { display: none; }
+
+@media (max-width: 1179px) {
+  .panel { position: absolute; right: 0; top: 0; bottom: 0; z-index: 5; box-shadow: -14px 0 30px -18px #17373088; }
+  .panel-open .spacer { flex-basis: var(--panel); }
+  .ed-side { width: 292px; padding-inline: 13px; }
+  .ed-head { gap: 7px; }
+  .ctag .pc { width: 54px; height: 76px; }
+}
+@media (max-width: 1100px) {
+  .run-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .mast .tag { font-size: 11px; }
+}
+@media (max-height: 720px) {
+  .page-head { padding-block: 7px 5px; }
+  .ed-head { padding-block: 6px; }
+  .ed-main { gap: 6px; padding-block: 8px 6px; }
+  .ed-side { gap: 8px; padding-block: 9px; }
+}
+</style>
+<link rel="stylesheet" href="dark-theme.css">
+</head>
+<body>
+<header class="mast">
+  <div class="brand"><span class="mark" aria-hidden="true">♠</span> Blackjack Simulator</div>
+  <nav aria-label="Application" id="appnav"></nav>
+  <span class="tag">Mockup · sample data</span>
+  <button type="button" class="theme-btn" id="theme">Theme: Dark</button>
+</header>
+<div id="main"></div>
+<div class="bar" id="bar" role="region" aria-label="Setup summary"></div>
+<div id="problems"></div>
+<div id="toast" role="status"></div>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+
+<script>
+document.querySelector("#theme").onclick = event => {
+  const dark = document.documentElement.dataset.theme !== "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  event.currentTarget.textContent = "Theme: " + (dark ? "Dark" : "Light");
+  dispatchEvent(new Event("themechange"));
+};
+</script>
+<script>
+"use strict";
+(() => {
+/* ---------- Built-in items and chart (mirrors the simulator's built-in chart) ---------- */
+const BASIC = "basic", HILO = "hilo", KO = "ko";
+const HILO_TAGS = [-1, 1, 1, 1, 1, 1, 0, 0, 0, -1];
+const BUILTIN_STRATEGY = { id: BASIC, name: "Basic strategy", edits: [] };
+const BUILTIN_COUNTS = [
+  { id: HILO, name: "Hi-Lo", tags: HILO_TAGS, mode: "true", rounding: "floor", estimate: 1, starts: {}, deviations: [], insuranceAt: 3 },
+  { id: KO, name: "Knock-Out", tags: [-1, 1, 1, 1, 1, 1, 1, 0, 0, -1], mode: "running", rounding: "floor", estimate: 1,
+    starts: { 1: 0, 2: -4, 4: -12, 6: -20, 8: -28 }, deviations: [], insuranceAt: 3 },
+];
+const DECKS = [1, 2, 4, 6, 8];
+const UPCARDS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 1];
+const HANDS = { hard: "Hard", soft: "Soft", pair: "Pairs" };
+const ROWS = { hard: range(4, 20), soft: range(12, 20), pair: [2, 3, 4, 5, 6, 7, 8, 9, 10, 1] };
+const ACTION = { H: "Hit", S: "Stand", D: "Double", P: "Split", R: "Surrender" };
+
+function range(a, b) { return Array.from({ length: b - a + 1 }, (_, i) => a + i); }
+const between = (v, a, b) => v >= a && v <= b;
+const key = (hand, row, up) => `${hand}:${row}:${up}`;
+const chartCache = new Map();
+
+function builtIn(decks, h17, das) {
+  const id = `${decks}${h17}${das}`;
+  if (chartCache.has(id)) return chartCache.get(id);
+  const chart = {};
+  const set = (hand, row, up, actions) => { chart[key(hand, row, up)] = actions; };
+  for (let up = 1; up <= 10; up++) {
+    for (let t = 4; t <= 20; t++) {
+      const stand = t >= 17 || (t === 12 && between(up, 4, 6)) || (between(t, 13, 16) && between(up, 2, 6));
+      const dbl = (t === 9 && between(up, 3, 6)) || (t === 10 && between(up, 2, 9)) || (t === 11 && up !== 1);
+      const sur = (t === 15 && up === 10) || (t === 16 && (up === 1 || up >= 9));
+      set("hard", t, up, (sur ? "R" : "") + (dbl ? "D" : "") + (stand ? "S" : "H"));
+    }
+    for (let t = 12; t <= 20; t++) {
+      const stand = t >= 19 || (t === 18 && between(up, 2, 8));
+      const dbl = (between(t, 13, 14) && between(up, 5, 6)) || (between(t, 15, 16) && between(up, 4, 6)) || (between(t, 17, 18) && between(up, 3, 6));
+      set("soft", t, up, (dbl ? "D" : "") + (stand ? "S" : "H"));
+    }
+    for (let p = 1; p <= 10; p++) {
+      const split = p === 1 || p === 8 || (between(p, 2, 3) && between(up, 2, 7)) || (p === 4 && between(up, 5, 6)) ||
+        (p === 6 && between(up, 2, 6)) || (p === 7 && between(up, 2, 7)) || (p === 9 && (between(up, 2, 6) || between(up, 8, 9)));
+      set("pair", p, up, split ? (p === 1 && up === 6 ? "PDH" : "P") : "");
+    }
+  }
+  if (h17) {
+    set("hard", 11, 1, "DH"); set("hard", 15, 1, "RH"); set("hard", 17, 1, "RS");
+    set("pair", 8, 1, "RP"); set("soft", 18, 2, "DS"); set("soft", 19, 6, "DS");
+  }
+  if (!das) for (const [p, u] of [[2, 2], [2, 3], [3, 2], [3, 3], [4, 5], [4, 6], [6, 2]]) set("pair", p, u, "");
+  if (decks <= 2) {
+    set("hard", 9, 2, "DH"); set("hard", 11, 1, "DH"); set("hard", 16, 9, "H");
+    if (das) { set("pair", 7, 8, "P"); if (decks === 2 || !h17) set("pair", 6, 7, "P"); } else set("pair", 6, 2, "P");
+    if (decks === 1) {
+      set("hard", 8, 5, "DH"); set("hard", 8, 6, "DH"); set("hard", 15, 10, "H");
+      set("soft", 13, 4, "DH"); set("soft", 14, 4, "DH"); set("soft", 17, 2, "DH"); set("soft", 18, 2, "S");
+      set("soft", 18, 1, "S"); set("soft", 19, 6, "DS"); set("pair", 7, 10, "RS");
+      if (das) { set("pair", 3, 8, "P"); set("pair", 4, 4, "P"); } else { set("pair", 2, 3, "P"); set("pair", 3, 3, "P"); }
+    } else if (h17) set("soft", 14, 4, "DH");
+  }
+  chartCache.set(id, chart);
+  return chart;
+}
+
+const applies = (when, h17) => when === "any" || (when === "h17") === h17;
+function squareActions(strategy, square, decks, h17, das) {
+  const edits = strategy.edits.filter(e => e.sq === square && applies(e.when, h17));
+  const edit = edits.find(e => e.when !== "any") || edits[0];
+  return edit ? edit.actions : builtIn(decks, h17, das)[square];
+}
+
+/* ---------- Sample state ---------- */
+// Starts above the sample data's own IDs.
+let nextId = 100;
+const newId = prefix => prefix + nextId++;
+const settings = (over = {}) => ({ strategyId: BASIC, countId: HILO, useDeviations: true, secondSpotAt: null, startsPlaying: true, enterAt: null, leaveAt: null, ...over });
+const recordOn = () => ({ signs: false, actions: false, dist: false });
+const clone = value => JSON.parse(JSON.stringify(value));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function sample() {
+  const lib = {
+    strategies: [{ id: "s-mine", name: "My basic strategy", edits: [{ sq: key("hard", 16, 10), actions: "S", when: "any" }] }],
+    counts: [{ ...clone(BUILTIN_COUNTS[0]), id: "c-mine", name: "My Hi-Lo", stale: false, deviations: [
+      { sq: key("hard", 16, 10), action: "S", at: 0, atMost: false, when: "any" },
+      { sq: key("hard", 15, 10), action: "S", at: 4, atMost: false, when: "any" },
+      { sq: key("hard", 12, 3), action: "S", at: 2, atMost: false, when: "any" },
+    ] }],
+    players: [
+      { id: "sp-basic", name: "Basic player", settings: settings({ strategyId: "s-mine", countId: null }) },
+      { id: "sp-hilo", name: "Hi-Lo counter", settings: settings() },
+      { id: "sp-back", name: "Back-counter", settings: settings({ startsPlaying: false, enterAt: 1, leaveAt: -1 }) },
+      { id: "sp-two", name: "Two-spot counter", settings: settings({ strategyId: "s-mine", countId: "c-mine", secondSpotAt: 2 }) },
+    ],
+  };
+  const setup = {
+    game: {
+      decks: 6, shuffle: "cut", cut: 78, rounds: 5, burns: 0, h17: false, payout: "3:2", num: 3, den: 2,
+      double: "any", doubleTotals: [9, 10, 11], doubleSoft: true, das: true, maxHands: 4, rsa: false,
+      late: range(1, 10), early: [], splitSurrender: false, multiSurrender: false, insurance: "offered",
+      hitSplitAces: false, unlikeTens: false, delayed: false, liability: "all",
+    },
+    players: [
+      { id: "p1", name: "Player 1", savedId: null, overrides: settings(), record: recordOn() },
+      { id: "p2", name: "Basic player", savedId: "sp-basic", overrides: null, record: null },
+      { id: "p3", name: "Two-spot counter", savedId: "sp-two", overrides: settings({ strategyId: "s-mine", countId: "c-mine", secondSpotAt: 3 }), record: null },
+    ],
+    seats: [{ pos: 1, id: "p1", slot: 1 }, { pos: 3, id: "p2", slot: 1 }, { pos: 4, id: "p3", slot: 1 }, { pos: 6, id: "p3", slot: 2 }],
+    focalId: "p1",
+    target: { amount: "100000000", custom: null, unit: "rounds", seed: 1, workers: null, lowPriority: false },
+  };
+  return { lib, setup };
+}
+
+// game-setup.html#problems opens a setup that has most of the problem cases.
+function problemSample(data) {
+  const { lib, setup } = data;
+  setup.game.cut = 30;
+  setup.game.early = [10];
+  lib.counts[0].deviations.push({ sq: key("hard", 16, 10), action: "H", at: 1, atMost: true, when: "any" });
+  lib.strategies.push({ id: "s-old", name: "Old import", edits: [{ sq: key("hard", 9, 2), actions: "D", when: "any" }] });
+  setup.players[1].overrides = settings({ strategyId: "s-old", countId: null, enterAt: 2 });
+  setup.players.push({ id: "p4", name: "Imported player", savedId: null, overrides: settings({ strategyId: "gone" }), record: null });
+  setup.players.push({ id: "p5", name: "Back-counter", savedId: null, overrides: settings({ startsPlaying: false, enterAt: 1, leaveAt: 2 }), record: null });
+  setup.seats.push({ pos: 2, id: "p4", slot: 1 }, { pos: 5, id: "p5", slot: 1 });
+}
+
+const data = sample();
+if (location.hash === "#problems") problemSample(data);
+const state = {
+  ...data,
+  view: "setup", section: "players",
+  panel: null, editor: null, problemsOpen: false,
+  run: null, results: [], queue: [], outlook: null,
+};
+const mock = window.__mock = { state, runMs: 12000 };
+
+/* ---------- Lookups ---------- */
+const strategies = () => [BUILTIN_STRATEGY, ...state.lib.strategies];
+const counts = () => [...BUILTIN_COUNTS, ...state.lib.counts];
+const isBuiltIn = id => id === BASIC || id === HILO || id === KO;
+// An open editor's draft stands in for the saved item, so problems follow edits as they are made.
+const draftFor = id => state.editor && state.editor.draft.id === id ? state.editor.draft : null;
+const strategyById = id => draftFor(id) || strategies().find(s => s.id === id) || null;
+const countById = id => draftFor(id) || counts().find(c => c.id === id) || null;
+const savedById = id => state.lib.players.find(p => p.id === id) || null;
+const playerById = id => state.setup.players.find(p => p.id === id) || null;
+const settingsOf = p => p.overrides || savedById(p.savedId)?.settings || null;
+const isModified = p => !!(p.savedId && p.overrides);
+const seatAt = pos => state.setup.seats.find(s => s.pos === pos) || null;
+const seatOf = (id, slot = 1) => state.setup.seats.find(s => s.id === id && s.slot === slot) || null;
+const order = () => state.setup.seats.filter(s => s.slot === 1).sort((a, b) => a.pos - b.pos).map(s => playerById(s.id)).filter(Boolean);
+const emptyPositions = () => range(1, 7).filter(pos => !seatAt(pos));
+const countName = s => !s || !s.countId ? "No count" : countById(s.countId)?.name ?? "Missing count";
+const strategyName = s => !s ? "Missing item" : strategyById(s.strategyId)?.name ?? "Missing strategy";
+
+/* ---------- Text ---------- */
+const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const signed = n => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
+const cardName = v => v === 1 ? "A" : String(v);
+const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+function handName(hand, row) {
+  if (hand === "hard") return `Hard ${row}`;
+  if (hand === "soft") return `Soft ${row}`;
+  return `Pair of ${row === 1 ? "aces" : row + "s"}`;
+}
+function rowLabel(hand, row) {
+  if (hand === "hard") return String(row);
+  if (hand === "soft") return row === 12 ? "A,A 12" : `A,${row - 11} ${row}`;
+  return `${cardName(row)},${cardName(row)}`;
+}
+function parseSquare(sq) { const [hand, row, up] = sq.split(":"); return { hand, row: +row, up: +up }; }
+const squareName = sq => { const s = parseSquare(sq); return `${handName(s.hand, s.row)} against ${cardName(s.up)}`; };
+function actionText(actions) {
+  if (!actions) return "Play as its total";
+  return [...actions].map((a, i) => i ? ACTION[a].toLowerCase() : ACTION[a]).join(", otherwise ");
+}
+function amountCount() {
+  const t = state.setup.target;
+  return t.amount === "custom" ? t.custom : +t.amount;
+}
+const amountUnit = () => state.setup.target.amount === "custom" ? state.setup.target.unit : "rounds";
+function amountText(count = amountCount(), unit = amountUnit()) {
+  if (!count) return "no amount";
+  if (count % 1e9 === 0) return `${count / 1e9} billion ${unit}`;
+  if (count % 1e6 === 0) return `${count / 1e6} million ${unit}`;
+  return plural(count, unit.slice(0, -1));
+}
+
+/* ---------- Problems ---------- */
+function resolve() {
+  const issues = [];
+  const add = (sev, msg, target) => issues.push({ sev, msg, target });
+  const { game: g, players, seats, focalId } = state.setup;
+  const table = field => ({ kind: "table", field });
+  const dealer = g.delayed ? 1 : 2;
+  const available = g.decks * 52 - g.burns;
+  if (g.burns < 0 || available <= 2 + dealer) add("error", "Too many burn cards.", table("burns"));
+  else if (g.shuffle === "cut" && (g.cut == null || g.cut < 0 || g.cut >= available)) add("error", "The cut must leave at least one card to deal.", table("cut"));
+  else if (g.shuffle === "rounds" && (!g.rounds || g.rounds < 0 || g.rounds > Math.floor(available / (2 + dealer)))) add("error", "That many rounds cannot fit in the shoe.", table("rounds"));
+  if (!g.maxHands || g.maxHands < 1) add("error", "Allow at least one hand per spot.", table("maxHands"));
+  if (g.payout === "custom" && !(g.num > 0 && g.den > 0)) add("error", "Enter a blackjack payout.", table("num"));
+  const clash = g.early.find(u => g.late.includes(u));
+  if (clash !== undefined) add("error", "Early and late surrender cannot cover the same dealer card.", table("early-" + clash));
+  if ((g.splitSurrender || g.multiSurrender) && !g.late.length) add("error", "Turn on late surrender to surrender after a split or extra card.", table("surrender"));
+  if (g.delayed) add("warn", "The built-in chart assumes the dealer checks for blackjack first.", table("delayed"));
+  if (g.shuffle === "cut" && g.cut >= 0 && seats.length && g.cut < 20 + 5 * seats.length)
+    add("warn", "At this cut, a round may run out of cards, which stops the run. Leave more cards undealt.", table("cut"));
+
+  if (!players.length) add("error", "Add at least one player.", { kind: "seat", pos: 1 });
+  const focal = playerById(focalId);
+  if (!focal?.record) {
+    const first = focal || order()[0];
+    add("error", "Choose a player to analyze and record their results.",
+      first ? { kind: "player", id: first.id, field: focal ? "record" : "analyze" } : { kind: "seat", pos: 1 });
+  }
+  if (!amountCount() || amountCount() < 1) add("error", "Enter how much to simulate.", { kind: "run", field: "custom" });
+
+  let opens = false, seated = 0;
+  const seenItems = new Set();
+  for (const p of order()) {
+    const s = settingsOf(p);
+    const strategy = s && strategyById(s.strategyId);
+    const count = s?.countId ? countById(s.countId) : null;
+    if (!s || !strategy || (s.countId && !count)) {
+      add("error", `${p.name} uses a saved item that no longer exists.`, { kind: "player", id: p.id, field: !s || !strategy ? "strategy" : "count" });
+      continue;
+    }
+    seated++;
+    const twoSeats = !!seatOf(p.id, 2);
+    if (!count && (s.enterAt != null || s.leaveAt != null || (twoSeats && s.secondSpotAt != null)))
+      add("error", `${p.name} needs a counting system to enter, leave or add a spot by count.`, { kind: "player", id: p.id, field: "count" });
+    if (s.leaveAt != null && (s.enterAt ?? -Infinity) <= s.leaveAt)
+      add("warn", `${p.name} can leave and re-enter at the same count.`, { kind: "player", id: p.id, field: "leave" });
+    opens = opens || s.startsPlaying || s.enterAt == null || ((count?.starts[g.decks] ?? 0) === 0 && s.enterAt <= 0);
+
+    for (const edit of strategy.edits) {
+      const { hand } = parseSquare(edit.sq);
+      const playable = hand === "pair" || (!edit.actions.includes("P") && /[HS]/.test(edit.actions));
+      const once = `play${strategy.id}${edit.sq}`;
+      if (!playable && !seenItems.has(once)) {
+        seenItems.add(once);
+        add("error", `${strategy.name} has a square without a playable action.`, { kind: "chart", id: p.id, sq: edit.sq });
+      }
+    }
+    if (!count) continue;
+    if (count.tags.length !== 10 || count.tags.some(t => !Number.isInteger(t)))
+      add("error", `${count.name} needs ten card tags.`, { kind: "count", id: p.id, tab: "count" });
+    if (count.stale && count.deviations.length && !seenItems.has("stale" + count.id)) {
+      seenItems.add("stale" + count.id);
+      add("warn", `${count.name} changed after its deviations were set. Check the deviation numbers.`, { kind: "count", id: p.id, tab: "dev" });
+    }
+    if (!s.useDeviations) continue;
+    for (const sq of new Set(count.deviations.filter(d => applies(d.when, g.h17)).map(d => d.sq))) {
+      const group = count.deviations.filter(d => d.sq === sq && applies(d.when, g.h17));
+      if (overlaps(group)) {
+        const once = `overlap${count.id}${sq}`;
+        if (!seenItems.has(once)) {
+          seenItems.add(once);
+          add("error", `${count.name} has deviations that overlap on one square.`, { kind: "count", id: p.id, tab: "dev", sq });
+        }
+      }
+      const basic = squareActions(strategy, sq, g.decks, g.h17, g.das);
+      const once = `effect${count.id}${strategy.id}${sq}`;
+      if (basic && group.every(d => d.action === basic[0]) && !seenItems.has(once)) {
+        seenItems.add(once);
+        add("note", "This deviation has no effect with this strategy.", { kind: "count", id: p.id, tab: "dev", sq });
+      }
+    }
+  }
+  if (seated > 0 && !opens) add("error", "Someone must play the first round. Add a player who plays every round.",
+    { kind: "player", id: order()[0].id, field: "entry" });
+  const rank = { error: 0, warn: 1, note: 2 };
+  return issues.sort((a, b) => rank[a.sev] - rank[b.sev]);
+}
+
+function overlaps(group) {
+  const high = group.filter(d => !d.atMost).map(d => d.at);
+  const low = group.filter(d => d.atMost).map(d => d.at);
+  return new Set(high).size !== high.length || new Set(low).size !== low.length ||
+    (high.length > 0 && low.length > 0 && Math.min(...high) <= Math.max(...low));
+}
+
+// Identifies play, not names, so renaming an item still matches an earlier result.
+function inputKey() {
+  const g = state.setup.game;
+  const players = order().map(p => {
+    const s = settingsOf(p) || {};
+    const strategy = strategyById(s.strategyId), count = s.countId ? countById(s.countId) : null;
+    const edits = (strategy?.edits || []).map(e => [e.sq, e.actions, e.when]).sort();
+    const c = count && [count.tags, count.mode, count.mode === "true" ? [count.rounding, count.estimate] : 0, count.starts[g.decks] ?? 0,
+      s.useDeviations ? [count.deviations.map(d => [d.sq, d.action, d.at, d.atMost, d.when]).sort(), count.insuranceAt] : 0];
+    return [edits, c, s.secondSpotAt, s.startsPlaying, s.enterAt, s.leaveAt, p.record, p.id === state.setup.focalId];
+  });
+  const seats = state.setup.seats.map(s => [s.pos, order().findIndex(p => p.id === s.id), s.slot]).sort();
+  return JSON.stringify([g, players, seats]);
+}
+
+/* ---------- Rendering ---------- */
+const $ = (q, root = document) => root.querySelector(q);
+const $$ = (q, root = document) => [...root.querySelectorAll(q)];
+
+// Updates the live DOM in place so focus, scroll and the element under the pointer survive.
+function patch(parent, html) {
+  const next = document.createElement("div");
+  next.innerHTML = html;
+  morphChildren(parent, next);
+}
+function morphChildren(from, to) {
+  const wanted = [...to.childNodes];
+  wanted.forEach((b, i) => {
+    let a = from.childNodes[i];
+    const k = b.dataset?.key;
+    if (k && a?.dataset?.key !== k) {
+      const later = [...from.childNodes].slice(i + 1).find(n => n.dataset?.key === k);
+      if (later) { from.insertBefore(later, a); a = later; }
+    }
+    if (!a) from.appendChild(b);
+    else if (a.nodeName !== b.nodeName || (a.dataset?.key ?? "") !== (k ?? "")) from.replaceChild(b, a);
+    else morph(a, b);
+  });
+  while (from.childNodes.length > wanted.length) from.lastChild.remove();
+}
+function morph(a, b) {
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  const valueChanged = a.getAttribute("value") !== b.getAttribute("value");
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(a.nodeName === "DETAILS" && name === "open")) a.removeAttribute(name);
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  morphChildren(a, b);
+  if (a.nodeName === "INPUT") {
+    if (a.type === "checkbox" || a.type === "radio") a.checked = a.hasAttribute("checked");
+    else if (valueChanged || document.activeElement !== a) a.value = a.getAttribute("value") ?? "";
+  }
+}
+function syncSelects() { $$("select[data-value]").forEach(s => { s.value = s.dataset.value; }); }
+
+let issues = [];
+function render() {
+  const focused = document.activeElement;
+  const focusKey = focused?.dataset?.focus;
+  issues = resolve();
+  patch($("#appnav"), [["outlook", "Results"], ["setup", "Game setup"]].map(([view, label]) =>
+    `<button type="button" data-act="view" data-arg="${view}" data-focus="nav-${view}" ${state.view === view ? 'aria-current="page"' : ""}>${label}</button>`).join(""));
+  patch($("#main"), state.view === "outlook" ? outlookHTML() : state.editor ? editorHTML() : setupHTML());
+  patch($("#bar"), barHTML());
+  patch($("#problems"), state.problemsOpen ? problemsHTML() : "");
+  syncSelects();
+  if (focusKey && (!focused.isConnected || document.activeElement === document.body)) $(`[data-focus="${focusKey}"]`)?.focus({ preventScroll: true });
+}
+
+function barHTML() {
+  const g = state.setup.game;
+  const n = order().length;
+  const focal = playerById(state.setup.focalId);
+  const summary = [plural(g.decks, "deck"), g.h17 ? "H17" : "S17", payoutText(), `${plural(n, "player")}, ${plural(state.setup.seats.length, "spot")}`, amountText()];
+  const errors = issues.filter(i => i.sev === "error").length;
+  const sev = errors ? "error" : issues.some(i => i.sev === "warn") ? "warn" : "";
+  const match = matching();
+  const running = state.run?.status === "running";
+  const blocked = errors || running || (state.editor && dirty());
+  return `<div class="summary" title="${esc(summary.join(" · "))}"><b>${summary.join(" · ")}</b>${focal ? ` · Analyzing ${esc(focal.name)}` : ""}</div>
+    ${running ? `<button type="button" class="btn quiet" data-act="section" data-arg="run" data-focus="bar-progress">Simulated run <span data-progress-pct>${Math.floor(state.run.frac * 100)}%</span></button>` : ""}
+    ${state.run?.status === "done" ? `<button type="button" class="btn" data-act="open-result" data-arg="${state.run.result}" data-focus="bar-outlook">Run finished · Open in Results</button>` : ""}
+    <button type="button" class="btn count-btn ${sev}" data-act="problems" data-focus="problems-btn" aria-expanded="${state.problemsOpen}" aria-haspopup="true">${issueCount()}</button>
+    ${match && !errors && state.run?.status !== "done" ? `<button type="button" class="btn" data-act="open-result" data-arg="${match.id}" data-focus="bar-existing">Open existing result</button>` : ""}
+    <button type="button" class="btn primary run" data-act="run" data-focus="bar-run" aria-disabled="${!!blocked}" title="${errors ? "Fix the errors first" : running ? "A run is in progress" : blocked ? "Save or cancel your changes first" : "Run this setup"}">Run</button>`;
+}
+const payoutText = () => { const g = state.setup.game; return g.payout === "custom" ? `${g.num ?? "?"}:${g.den ?? "?"}` : g.payout; };
+const matching = () => { const k = inputKey(); return state.results.find(r => r.key === k); };
+
+// Notes never block or distort a run, so they are not called problems.
+const issueCount = () => {
+  const notes = issues.filter(i => i.sev === "note").length, rest = issues.length - notes;
+  return [rest && plural(rest, "problem"), notes && plural(notes, "note")].filter(Boolean).join(", ") || "No problems";
+};
+const SEV = { error: "Error", warn: "Warning", note: "Note" };
+function problemsHTML() {
+  return `<div class="pop problems" role="dialog" aria-label="Problems">
+    <h2>${issues.length ? `${issueCount()}${issues.some(i => i.sev === "error") ? " · errors block Run" : ""}` : "No problems"}</h2>
+    ${issues.map((issue, i) => `<button type="button" data-act="goto" data-arg="${i}" data-focus="problem-${i}">
+      <span class="sev ${issue.sev}">${SEV[issue.sev]}</span><span>${esc(issue.msg)}${issue.target.sq ? ` <span class="small">${esc(squareName(issue.target.sq))}</span>` : ""}</span></button>`).join("")}
+  </div>`;
+}
+
+function setupHTML() {
+  const badge = section => {
+    const own = issues.filter(i => sectionOf(i.target) === section);
+    if (!own.length) return "";
+    return `<span class="badge ${own[0].sev === "note" ? "" : own[0].sev}">${own.length}<span class="sr-only"> problems</span></span>`;
+  };
+  return `<nav class="sections" aria-label="Game setup sections">
+      ${[["table", "Table"], ["players", "Players"], ["run", "Run"]].map(([id, label]) =>
+        `<button type="button" data-act="section" data-arg="${id}" data-focus="section-${id}" ${state.section === id ? 'aria-current="page"' : ""}>${label}${badge(id)}</button>`).join("")}
+    </nav>
+    <main class="content" data-key="content-${state.section}">${state.section === "table" ? tableHTML() : state.section === "run" ? runHTML() : playersHTML()}</main>`;
+}
+const sectionOf = t => t.kind === "table" ? "table" : t.kind === "run" ? "run" : "players";
+
+/* ---------- Players ---------- */
+const SEATS = { 1: [85, 19], 2: [83, 48], 3: [74.5, 77], 4: [50, 83], 5: [25.5, 77], 6: [17, 48], 7: [15, 19] };
+const itemLine = s => `${countName(s)} · ${strategyName(s)}`;
+
+function playersHTML() {
+  const g = state.setup.game;
+  const open = state.panel && playerById(state.panel.id);
+  const links = state.setup.players.map(p => {
+    const a = seatOf(p.id, 1), b = seatOf(p.id, 2);
+    if (!a || !b) return "";
+    const [x1, y1] = SEATS[a.pos], [x2, y2] = SEATS[b.pos];
+    return `<path d="M${x1},${y1}Q${(x1 + x2) / 4 + 25},${(y1 + y2) / 4 + 25} ${x2},${y2}"/>`;
+  }).join("");
+  return `<div class="players">
+    <aside class="tray" aria-label="Saved players">
+      <h2>Saved players</h2>
+      <p class="small">Drag to a seat, or use ⋯</p>
+      <div class="tray-item default" draggable="true" data-drag="tray:default">
+        <div class="info"><b>Default player</b><span>Hi-Lo · Basic strategy</span></div>
+        <button type="button" class="btn quiet icon" data-act="tray-menu" data-arg="default" data-focus="tray-default" aria-label="Add default player" aria-haspopup="menu">⋯</button>
+      </div>
+      ${state.lib.players.map(p => `<div class="tray-item" draggable="true" data-drag="tray:${p.id}" data-key="${p.id}" title="${esc(p.name)} — ${esc(itemLine(p.settings))}">
+        <div class="info"><b>${esc(p.name)}</b><span>${esc(countName(p.settings))}</span><span>${esc(strategyName(p.settings))}</span></div>
+        <button type="button" class="btn quiet icon" data-act="tray-menu" data-arg="${p.id}" data-focus="tray-${p.id}" aria-label="Actions for saved player ${esc(p.name)}" aria-haspopup="menu">⋯</button>
+      </div>`).join("")}
+    </aside>
+    <div class="players-main">
+      <div class="page-head"><h1>Players</h1><p>Seat 1 acts first, seat 7 last. Empty seats are skipped.</p></div>
+      <div class="stage-wrap ${open ? "panel-open" : ""}">
+        <div class="scroller" id="scroller">
+          <div class="stage">
+            <svg class="felt" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs><radialGradient id="felt" cx=".5" cy=".12" r=".95"><stop stop-color="#17715a"/><stop offset=".55" stop-color="#0c4a3b"/><stop offset="1" stop-color="#072c23"/></radialGradient></defs>
+              <path d="M7,2H93Q98,2 98,9C98,82 88,98 50,98S2,82 2,9Q2,2 7,2Z" fill="url(#felt)"/>
+              <path d="M7.5,3.3H92.5Q97,3.3 97,10C97,81 87,96.7 50,96.7S3,81 3,10Q3,3.3 7.5,3.3Z" fill="none" stroke="#dcc68c" stroke-opacity=".55"/>
+            </svg>
+            <div class="dealer"><div class="cards" aria-hidden="true"><i>A</i><i></i></div><b>Dealer</b><span>${g.h17 ? "Hits" : "Stands on"} soft 17 · ${payoutText()} · ${plural(g.decks, "deck")}</span></div>
+            <svg class="print" viewBox="0 0 270 104" aria-hidden="true">
+              <path id="arc-a" d="M5,24Q135,92 265,24" fill="none"/><path id="arc-b" d="M45,14Q135,62 225,14" fill="none"/>
+              <text><textPath href="#arc-a" startOffset="50%">${state.setup.seats.length ? `BLACKJACK PAYS ${payoutText().replace(":", " TO ")}` : "CLICK A SEAT TO BEGIN"}</textPath></text>
+              <text class="minor"><textPath href="#arc-b" startOffset="50%">DEALER ${g.h17 ? "HITS" : "STANDS ON"} SOFT 17</textPath></text>
+            </svg>
+            <svg class="links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${links}</svg>
+            ${range(1, 7).map(seatHTML).join("")}
+          </div>
+          <div class="spacer" aria-hidden="true"></div>
+        </div>
+        ${open ? panelHTML(open) : ""}
+      </div>
+    </div>
+  </div>`;
+}
+
+function seatHTML(pos) {
+  const seat = seatAt(pos);
+  const at = `style="left:${SEATS[pos][0]}%;top:${SEATS[pos][1]}%"`;
+  if (!seat) return `<div class="seat empty" ${at} data-key="seat${pos}" data-pos="${pos}">
+    <button type="button" class="seat-main" data-act="add-seat" data-arg="${pos}" data-focus="seat-${pos}" aria-haspopup="menu" aria-label="Seat ${pos}, empty. Add a player"><span class="token">+</span><span class="who">Seat ${pos}</span></button></div>`;
+  const p = playerById(seat.id);
+  const s = settingsOf(p);
+  const two = !!seatOf(p.id, 2);
+  const analyzed = state.setup.focalId === p.id;
+  const marks = [isModified(p) && "modified", p.record && "recorded", analyzed && "analyzed"].filter(Boolean);
+  const label = `Seat ${pos}: ${p.name}${two ? `, spot ${seat.slot} of 2` : ""}, ${countName(s)}, ${strategyName(s)}${marks.length ? ", " + marks.join(", ") : ""}`;
+  return `<div class="seat ${state.panel?.id === p.id ? "selected" : ""} ${analyzed ? "analyzed" : ""}" ${at} data-key="seat${pos}" data-pos="${pos}" draggable="true" data-drag="seat:${pos}">
+    <button type="button" class="seat-main" data-act="open-seat" data-arg="${pos}" data-focus="seat-${pos}" aria-label="${esc(label)}">
+      <span class="token">${pos}</span>
+      <span class="who">${esc(p.name)}</span>
+      <span class="detail">${esc(countName(s))}</span>
+      <span class="detail">${esc(strategyName(s))}</span>
+      <span class="chips">${isModified(p) ? '<span class="chip mod">Modified</span>' : ""}${p.record && !analyzed ? '<span class="chip rec">Recorded</span>' : ""}${analyzed ? '<span class="chip ana">Analyzed</span>' : ""}</span>
+    </button>
+    <button type="button" class="btn quiet icon menu-btn" data-act="seat-menu" data-arg="${pos}" data-focus="menu-${pos}" aria-label="Actions for seat ${pos}, ${esc(p.name)}" aria-haspopup="menu">⋯</button>
+  </div>`;
+}
+
+const stamp = p => JSON.stringify([p.savedId, p.overrides, settingsOf(p)]);
+// The Undo offer lasts only while the player is still as the change to None left them.
+const clearedFor = p => state.cleared?.id === p.id && state.cleared.after === stamp(p);
+const EVERY_ROUND = { secondSpotAt: null, startsPlaying: true, enterAt: null, leaveAt: null };
+
+const options = (list, value, missing = "Missing item") => {
+  const known = list.some(([v]) => v === value);
+  return (known ? "" : `<option value="${esc(value)}">${missing}</option>`) + list.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join("");
+};
+const select = (field, value, list, label, extra = "") =>
+  `<select data-field="${field}" data-focus="${field}" data-value="${esc(value)}" aria-label="${esc(label)}" ${extra}>${options(list, value)}</select>`;
+const number = (field, value, label, extra = "") =>
+  `<input type="number" data-field="${field}" data-focus="${field}" value="${value ?? ""}" aria-label="${esc(label)}" ${extra}>`;
+const checkbox = (field, checked, label, extra = "") =>
+  `<label class="check"><input type="checkbox" data-field="${field}" data-focus="${field}" ${checked ? "checked" : ""} ${extra}>${label}</label>`;
+const radios = (field, value, list, label) => `<div class="seg" role="radiogroup" aria-label="${esc(label)}">${list.map(([v, text]) =>
+  `<label><input type="radio" name="${field}" data-field="${field}" data-focus="${field}-${v}" value="${v}" ${String(value) === String(v) ? "checked" : ""}><span>${text}</span></label>`).join("")}</div>`;
+
+function panelHTML(p) {
+  const s = settingsOf(p) || settings({ strategyId: "gone" });
+  const saved = savedById(p.savedId);
+  const count = s.countId ? countById(s.countId) : null;
+  const counting = !!s.countId;
+  const second = seatOf(p.id, 2);
+  const primary = seatOf(p.id, 1);
+  const spots = !second ? "one" : s.secondSpotAt != null ? "count" : "two";
+  const analyzed = state.setup.focalId === p.id;
+  const byCount = !s.startsPlaying || s.enterAt != null || s.leaveAt != null;
+  const free = emptyPositions();
+  const staleCountChoices = !counting && (byCount || (second && s.secondSpotAt != null));
+  return `<aside class="panel" data-key="panel-${p.id}" aria-label="Player settings for ${esc(p.name)}">
+    <div class="top">
+      <div class="row" style="flex-wrap:nowrap">
+        <input type="text" class="name" data-field="name" data-focus="name" value="${esc(p.name)}" aria-label="Player name" maxlength="40">
+        <button type="button" class="btn quiet icon" data-act="close-panel" data-focus="close-panel" aria-label="Close player panel">×</button>
+      </div>
+      <p class="small">${saved ? `From saved player “${esc(saved.name)}”` : "Not from a saved player"} · Seat ${primary.pos}${second ? ` and ${second.pos}` : ""}</p>
+      ${isModified(p) ? `<div class="modbar"><p>Modified at this seat only</p><div class="row">
+          <button type="button" class="btn" data-act="update-saved" data-focus="update-saved">Update saved player</button>
+          <button type="button" class="btn" data-act="save-player" data-focus="save-player">Save as new player</button>
+          <button type="button" class="btn" data-act="reset-player" data-focus="reset-player">Reset</button></div></div>` : ""}
+      <div class="row" style="gap:5px">
+        <button type="button" class="btn analyze" data-act="analyze" data-focus="analyze" aria-pressed="${analyzed}">${analyzed ? "✓ Analyzing this player" : "Analyze this player"}</button>
+        <button type="button" class="btn" data-act="duplicate" data-focus="duplicate">Duplicate</button>
+        <button type="button" class="btn" data-act="seat-menu" data-arg="${state.panel.pos}" data-focus="panel-move" aria-haspopup="menu">Move ▾</button>
+        <button type="button" class="btn danger" data-act="remove" data-focus="remove">Remove</button>
+        ${!saved ? '<button type="button" class="btn" data-act="save-player" data-focus="save-player">Save as new player</button>' : ""}
+      </div>
+    </div>
+    <section aria-label="Counting">
+      <h3>Counting</h3>
+      <div class="field">${select("count", s.countId ?? "", [["", "None"], ...counts().map(c => [c.id, c.name])], "Counting system")}
+        <button type="button" class="btn" data-act="edit-count" data-focus="edit-count" ${count ? "" : "disabled"}>Edit</button></div>
+      ${counting ? `${checkbox("useDeviations", s.useDeviations, "Use deviations", 'role="switch"')}
+        ${s.useDeviations ? "" : '<p class="note">Plain basic strategy, no insurance. The count still drives entry and, in Results, bets.</p>'}` : ""}
+      ${staleCountChoices ? '<div class="note error">Count-based spots or entry need a counting system. Choose one above.</div>' : ""}
+      ${clearedFor(p) ? `<div class="note warn" role="status">Count-based spot and entry choices were cleared. ${esc(p.name)} now plays every round${second ? " on both spots" : ""}.
+        <div><button type="button" class="btn" data-act="undo-none" data-focus="undo-none">Undo</button></div></div>` : ""}
+    </section>
+    <section aria-label="Basic strategy">
+      <h3>Basic strategy</h3>
+      <div class="field">${select("strategy", s.strategyId, strategies().map(x => [x.id, x.name]), "Strategy")}
+        <button type="button" class="btn" data-act="edit-chart" data-focus="edit-chart" ${strategyById(s.strategyId) ? "" : "disabled"}>Edit chart</button></div>
+    </section>
+    <section aria-label="Hands and entry">
+      <h3>Hands and entry</h3>
+      ${radios("spots", spots, [["one", "One spot"], ["two", "Two spots"], ...(counting ? [["count", "Second at a count"]] : [])], "Spots")}
+      ${second ? `<div class="inline">
+          ${spots === "count" && counting ? `Play it at ${number("secondSpotAt", s.secondSpotAt, "Second spot count")} or higher ·` : ""}
+          Second seat ${select("secondSeat", String(second.pos), [...free, second.pos].sort().map(n => [String(n), String(n)]), "Second spot seat")}</div>` : ""}
+      ${counting ? `${radios("entry", byCount ? "count" : "every", [["every", "Play every round"], ["count", "Enter and leave by count"]], "Entry")}
+        ${byCount ? `<div class="indent">
+          <div class="inline">Start ${radios("starts", s.startsPlaying ? "in" : "out", [["in", "In"], ["out", "Out"]], "Start of shoe")}</div>
+          <div class="inline">Enter at ${number("enterAt", s.enterAt, "Enter at count, blank for any", 'placeholder="any"')} or higher</div>
+          <div class="inline">Leave at ${number("leaveAt", s.leaveAt, "Leave at count, blank for never", 'placeholder="never"')} or lower</div>
+        </div>` : ""}` : '<p class="small">Plays every round.</p>'}
+    </section>
+    <section aria-label="Results to record">
+      <h3>Results to record</h3>
+      ${radios("record", p.record ? "on" : "off", [["off", "Off"], ["on", "On"]], "Record results")}
+      ${p.record ? `<div>${checkbox("rec-signs", p.record.signs, "Win and loss counts")}<br>${checkbox("rec-actions", p.record.actions, "Action counts")}<br>${checkbox("rec-dist", p.record.dist, "Full distribution")}</div>` : ""}
+      <p class="small">Bets are not set here. Results prices them from saved results.</p>
+    </section>
+  </aside>`;
+}
+
+/* ---------- Table section ---------- */
+const line = (label, control) => `<div class="line"><span class="lab">${label}</span><div class="row">${control}</div></div>`;
+function upcardGrid() {
+  const g = state.setup.game;
+  return `<table class="upcards"><caption class="sr-only">Surrender by dealer card</caption>
+    <thead><tr><th scope="col"><span class="sr-only">Type</span></th>${UPCARDS.map(u => `<th scope="col">${cardName(u)}</th>`).join("")}</tr></thead>
+    <tbody>${[["early", "Early"], ["late", "Late"]].map(([kind, label]) => `<tr><th scope="row">${label}</th>${UPCARDS.map(u =>
+      `<td><input type="checkbox" data-field="${kind}-${u}" data-focus="${kind}-${u}" aria-label="${label} surrender against ${cardName(u)}" ${g[kind].includes(u) ? "checked" : ""}></td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+function tableHTML() {
+  const g = state.setup.game;
+  const cards = g.decks * 52;
+  const lateKind = !g.late.length ? "none" : g.late.length === 10 ? "late" : "custom";
+  const cutInfo = g.cut == null || g.cut < 0 ? "" : `${(g.cut / cards * 100).toFixed(1).replace(".0", "")}% of the shoe · ${(g.cut / 52).toFixed(2).replace(/\.?0+$/, "")} decks`;
+  return `<div class="page-head"><h1>Table</h1><p>Rules for every player at this table.</p></div>
+  <div class="scroll">
+    <div class="cards">
+      <section class="card" aria-label="Shoe"><h3>Shoe</h3>
+        ${line("Decks", radios("decks", g.decks, DECKS.map(d => [d, d]), "Decks"))}
+        ${line("Shuffle", radios("shuffle", g.shuffle, [["cut", "At a cut"], ["rounds", "After fixed rounds"]], "Shuffle"))}
+        ${g.shuffle === "cut"
+          ? line("Cards left", `${number("cut", g.cut, "Cards left behind the cut")}<span class="small">${cutInfo}</span>`)
+          : line("Rounds per shoe", number("rounds", g.rounds, "Rounds per shoe"))}
+        ${line("Burn cards", number("burns", g.burns, "Burn cards"))}
+      </section>
+      <section class="card" aria-label="Dealer and payout"><h3>Dealer and payout</h3>
+        ${line("Soft 17", radios("h17", g.h17, [["false", "Stands"], ["true", "Hits"]], "Dealer on soft 17"))}
+        ${line("Blackjack pays", `${radios("payout", g.payout, [["3:2", "3:2"], ["6:5", "6:5"], ["1:1", "1:1"], ["custom", "Custom"]], "Blackjack payout")}
+          ${g.payout === "custom" ? `${number("num", g.num, "Payout amount")} to ${number("den", g.den, "Per bet")}` : ""}`)}
+        ${line("Insurance", select("insurance", g.insurance, [["offered", "Offered"], ["none", "Not offered"], ["bj", "Blackjack only"]], "Insurance"))}
+      </section>
+      <section class="card" aria-label="Doubling and splitting"><h3>Doubling and splitting</h3>
+        ${line("Double on", radios("double", g.double, [["any", "Any two cards"], ["limited", "Limited totals"]], "Doubling"))}
+        ${g.double === "limited" ? line("Hard totals", [8, 9, 10, 11].map(t => checkbox("total-" + t, g.doubleTotals.includes(t), t)).join("") + checkbox("doubleSoft", g.doubleSoft, "Soft hands")) : ""}
+        ${line("After splitting", checkbox("das", g.das, "Double allowed"))}
+        ${line("Split up to", `${number("maxHands", g.maxHands, "Most hands per spot", 'min="1"')}<span class="small">hands</span>`)}
+        ${line("Split aces", checkbox("rsa", g.rsa, "Resplit allowed"))}
+      </section>
+      <section class="card" aria-label="Surrender"><h3>Surrender</h3>
+        ${line("Surrender", select("surrender", lateKind, [["none", "None"], ["late", "Late"], ...(lateKind === "custom" ? [["custom", "Late, some dealer cards"]] : [])], "Surrender"))}
+        ${g.early.length ? '<p class="note">Early surrender is on. It follows a fixed built-in policy.</p>' : ""}
+      </section>
+    </div>
+    <details class="card wide" data-key="advanced" id="advanced"><summary data-focus="advanced">Advanced</summary>
+      <div class="adv-grid">
+        <div>
+          <h3>Surrender by dealer card</h3>
+          ${upcardGrid()}
+          <p class="note" style="margin:6px 0">Early surrender uses a fixed built-in policy. The chart cannot change it yet.</p>
+          ${checkbox("splitSurrender", g.splitSurrender, "Surrender after a split")}<br>
+          ${checkbox("multiSurrender", g.multiSurrender, "Surrender on more than two cards")}
+        </div>
+        <div>
+          <h3>Splitting and dealing</h3>
+          ${checkbox("hitSplitAces", g.hitSplitAces, "Hit split aces")}<br>
+          ${checkbox("unlikeTens", g.unlikeTens, "Split unlike tens, such as K–Q")}<br>
+          ${checkbox("delayed", g.delayed, "Dealer takes the second card late")}
+          ${g.delayed ? `<div style="margin-top:6px" class="row"><span class="small">Lost to a dealer blackjack</span>${select("liability", g.liability,
+              [["all", "All bets"], ["original", "Original bet only"], ["busted", "Original and busted split bets"], ["plusone", "Busted bets plus one"]], "Bets lost to a dealer blackjack")}</div>
+            <p class="note warn" style="margin-top:6px">The built-in chart assumes the dealer checks for blackjack first.</p>` : ""}
+        </div>
+      </div>
+    </details>
+  </div>`;
+}
+
+/* ---------- Run section ---------- */
+function runHTML() {
+  const t = state.setup.target;
+  const g = state.setup.game;
+  const errors = issues.filter(i => i.sev === "error").length;
+  const run = state.run;
+  const running = run?.status === "running";
+  const match = matching();
+  let status = "";
+  if (running) status = `<section class="card" aria-label="Run progress"><span class="sim-label">Mockup: simulated progress, nothing is being computed</span>
+      <h3>Running</h3><progress max="1" value="${run.frac}" aria-label="Simulated run progress"></progress>
+      <p class="small" data-progress-text>${progressText(run)}</p>
+      <div class="row"><button type="button" class="btn" data-act="stop" data-focus="stop">Stop and save</button>
+      <button type="button" class="btn danger" data-act="cancel-run" data-focus="cancel-run">Cancel and discard</button></div>
+      <p class="small">You can keep editing. This run uses the inputs it started with.</p></section>`;
+  else if (run) status = `<section class="card" aria-label="Last run"><span class="sim-label">Mockup: no simulation was run</span>
+      <h3>${{ done: "Run finished", saved: "Stopped and saved", discarded: "Cancelled and discarded" }[run.status]}</h3>
+      <p class="small">${run.status === "discarded" ? "Nothing was saved." : `${amountText(run.done, run.unit)} saved.`}</p>
+      ${run.status === "discarded" ? "" : `<div><button type="button" class="btn primary" data-act="open-result" data-arg="${run.result}" data-focus="open-outlook">Open in Results</button></div>`}</section>`;
+  return `<div class="page-head"><h1>Run</h1><p>How much to simulate.</p></div>
+  <div class="scroll"><div class="run-grid">
+    <div>
+      <section class="card" aria-label="Amount"><h3>Amount</h3>
+        ${radios("amount", t.amount, [["10000000", "10 million"], ["100000000", "100 million"], ["1000000000", "1 billion"], ["custom", "Custom"]], "Amount")}
+        ${t.amount === "custom" ? `<div class="row">${number("custom", t.custom, "Custom amount", 'style="width:130px" min="1"')}
+          ${select("unit", t.unit, [["rounds", "rounds"], ["shoes", "shoes"]], "Unit")}</div>` : '<p class="small">Rounds dealt.</p>'}
+      </section>
+      <details class="card" data-key="run-advanced"><summary data-focus="run-advanced">Advanced</summary>
+        ${line("Seed", number("seed", t.seed, "Seed", 'style="width:130px" min="0"'))}
+        ${line("Workers", `${number("workers", t.workers, "Worker count, blank for automatic", 'placeholder="auto" min="1"')}<span class="small">blank = automatic</span>`)}
+        ${line("Priority", checkbox("lowPriority", t.lowPriority, "Run at low priority"))}
+      </details>
+      <div class="row">
+        <button type="button" class="btn primary" data-act="run" data-focus="run" aria-disabled="${!!(errors || running)}">Run</button>
+        ${match && !errors ? `<button type="button" class="btn" data-act="open-result" data-arg="${match.id}" data-focus="existing">Open existing result</button>` : ""}
+        <button type="button" class="btn" data-act="queue" data-focus="queue" aria-disabled="${!!errors}">Add to queue</button>
+      </div>
+      ${errors ? `<div class="note error">${plural(errors, "error")} to fix before this can run.
+        <button type="button" class="btn" data-act="problems" data-focus="run-problems">Show problems</button></div>` : ""}
+      ${match && !errors ? `<p class="small">A saved result matches these inputs: ${amountText(match.rounds, match.unit)}.</p>` : ""}
+    </div>
+    <div>
+      ${status}
+      <section class="card" aria-label="What will run"><h3>What will run</h3>
+        <p class="small">${plural(g.decks, "deck")} · ${g.h17 ? "H17" : "S17"} · ${payoutText()} · ${g.shuffle === "cut" ? `cut ${g.cut} cards left` : `${g.rounds} rounds per shoe`} · ${amountText()}</p>
+        <ul class="frozen">${order().map(p => {
+          const s = settingsOf(p), a = seatOf(p.id, 1), b = seatOf(p.id, 2);
+          return `<li><span>Seat ${a.pos}${b ? ` + ${b.pos}` : ""} · <b>${esc(p.name)}</b></span><span class="small">${esc(itemLine(s))}${state.setup.focalId === p.id ? " · analyzed" : ""}</span></li>`;
+        }).join("") || "<li>No players</li>"}</ul>
+      </section>
+      <section class="card" aria-label="Queue"><h3>Queue</h3>
+        ${state.queue.length ? `<ul class="frozen">${state.queue.map((q, i) => `<li><span>${i + 1}. ${esc(q.label)}</span>
+          <button type="button" class="btn quiet" data-act="unqueue" data-arg="${i}" data-focus="unqueue-${i}" aria-label="Remove queued scenario ${i + 1}">Remove</button></li>`).join("")}</ul>`
+          : '<p class="small">Empty. Add to queue keeps a copy of the current setup.</p>'}
+      </section>
+    </div>
+  </div></div>`;
+}
+const progressText = run => `${Math.floor(run.frac * 100)}% · ${Math.floor(run.total * run.frac).toLocaleString("en-US")} of ${run.total.toLocaleString("en-US")} ${run.unit}`;
+
+/* ---------- Results placeholder ---------- */
+function outlookHTML() {
+  const r = state.results.find(x => x.id === state.outlook);
+  return `<main class="outlook"><div class="welcome">
+    <h1>Results</h1>
+    ${r ? `<p><b>${esc(r.label)}</b></p><p class="small">${amountText(r.rounds, r.unit)} · analyzed player ${esc(r.player)}</p>
+        <span class="sim-label">Mockup: no simulation was run, so there are no figures</span>`
+      : "<p>Open a saved result to see expected returns, risk and profit projections.</p>"}
+    <button type="button" class="btn" data-act="view" data-arg="setup" data-focus="back-setup">${r ? "Back to Game setup" : "Set up game"}</button>
+  </div></main>`;
+}
+
+/* ---------- Editors ---------- */
+const dirty = () => !!state.editor && !same(state.editor.draft, state.editor.original);
+function userCounts(kind, id) {
+  const field = kind === "chart" ? "strategyId" : "countId";
+  const placed = state.setup.players.filter(p => settingsOf(p)?.[field] === id);
+  const followed = new Set(placed.filter(p => !p.overrides).map(p => p.savedId));
+  const unseated = state.lib.players.filter(p => p.settings[field] === id && !followed.has(p.id));
+  return { placed, unseated, total: placed.length + unseated.length };
+}
+
+const PLAY = { ...ACTION, T: "Play as its total" };
+const pairPlays = pair => [["H", "Hit"], ["S", "Stand"], ["D", "Double"], ["R", "Surrender"], ...(pair ? [["P", "Split"], ["T", PLAY.T]] : [])];
+const backups = (head, pair) => [...(pair ? [["T", PLAY.T]] : []), ["H", "Hit"], ["S", "Stand"],
+  ...(head === "R" ? [["D", "Double"], ...(pair ? [["P", "Split"]] : [])] : []), ...(head === "P" ? [["D", "Double"]] : [])];
+const lastBackups = (head, pair) => backups(head, pair).filter(([v]) => v !== "D" && v !== "P");
+const needsBackup = first => !["H", "S", "T", "mixed"].includes(first);
+const needsThird = (second, pair) => second === "D" || (pair && second === "P");
+
+function editorHTML() {
+  const e = state.editor;
+  const player = playerById(e.playerId);
+  const builtin = isBuiltIn(e.draft.id);
+  const reach = userCounts(e.kind, e.draft.id);
+  const g = state.setup.game;
+  const title = e.kind === "chart" ? "Basic strategy chart" : "Counting system";
+  return `<main class="editor" data-key="editor-${e.kind}" aria-labelledby="editor-title">
+    <div class="ed-head">
+      <button type="button" class="btn" data-act="close-editor" data-focus="close-editor">← Back</button>
+      <div class="titles">
+        <h1 id="editor-title" tabindex="-1" data-focus="editor-title" title="${title} · ${esc(e.draft.name)}">${esc(e.draft.name)}<span class="sr-only"> · ${title}</span></h1>
+        <p class="small" title="Editing for ${esc(player.name)}">${dirty() ? "<b>Unsaved changes</b> · " : ""}${builtin ? "Built-in: save as new to keep changes" : `${title} · ${plural(reach.placed.length, "player")} here${reach.unseated.length ? `, ${reach.unseated.length} saved` : ""}`}</p>
+      </div>
+      ${e.kind === "count" ? `<div class="seg" role="tablist" aria-label="Counting system menus">${[["count", "Count"], ["dev", "Deviations"]].map(([id, label]) =>
+        `<button type="button" role="tab" data-act="count-tab" data-arg="${id}" data-focus="tab-${id}" aria-selected="${e.tab === id}">${label}${id === "dev" && e.draft.deviations.length ? ` (${e.draft.deviations.length})` : ""}</button>`).join("")}</div>` : ""}
+      ${builtin ? "" : `<button type="button" class="btn quiet" data-act="rename-item" data-focus="rename-item">Rename</button>
+        <button type="button" class="btn quiet danger" data-act="delete-item" data-focus="delete-item">Delete</button>`}
+      <button type="button" class="btn" data-act="save-as" data-focus="save-as">Save as new</button>
+      ${builtin ? "" : `<button type="button" class="btn primary" data-act="save" data-focus="save" aria-disabled="${!dirty()}">Save (used by ${plural(reach.total, "player")})</button>`}
+    </div>
+    ${e.kind === "chart" ? chartEditorHTML(e, g) : countEditorHTML(e, g)}
+  </main>`;
+}
+
+const undoButton = e => `<button type="button" class="btn" data-act="undo" data-focus="undo" ${e.undo.length ? "" : "disabled"}>↶ Undo</button>`;
+const gridToolbar = e => `<div class="ed-bar"><div class="seg" role="tablist" aria-label="Hand type">${Object.entries(HANDS).map(([id, label]) =>
+    `<button type="button" role="tab" data-act="hand-tab" data-arg="${id}" data-focus="hand-${id}" aria-selected="${e.hand === id}">${label}</button>`).join("")}</div>
+  <div class="seg" role="group" aria-label="Show the chart for a dealer who">
+    ${[[false, "Stands on 17"], [true, "Hits soft 17"]].map(([v, label]) => `<button type="button" data-act="preview-rule" data-arg="${v}" data-focus="rule-${v}" aria-pressed="${e.h17 === v}">${label}</button>`).join("")}</div>
+  <div class="end"><label class="check paint-switch"><input type="checkbox" role="switch" data-field="paint" data-focus="paint" ${e.paint ? "checked" : ""}>Paint</label>${undoButton(e)}</div>
+  ${e.h17 !== state.setup.game.h17 ? '<span class="chip mod">Preview · not this table’s rule</span>' : ""}</div>`;
+
+const selection = e => {
+  const rows = ROWS[e.hand];
+  const [r1, c1] = e.anchor, [r2, c2] = e.cursor;
+  const out = [];
+  for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++)
+    for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) out.push(key(e.hand, rows[r], UPCARDS[c]));
+  return out;
+};
+
+// One grid for both editors. `describe` returns the class, text and spoken detail of a square.
+function gridHTML(e, describe, faded) {
+  const selected = new Set(selection(e));
+  return `<div class="grid-wrap"><table class="chart ${faded ? "faded" : ""} ${e.paint ? "brush" : ""}" style="--n:${ROWS[e.hand].length}" role="grid" aria-multiselectable="${!faded && !e.paint}" aria-label="${HANDS[e.hand]} hands against the dealer card">
+    <thead><tr><th class="corner" scope="col">You / Dealer</th>${UPCARDS.map(u => `<th scope="col">${cardName(u)}</th>`).join("")}</tr></thead>
+    <tbody>${ROWS[e.hand].map((row, r) => `<tr data-key="${e.hand}-${row}"><th scope="row">${rowLabel(e.hand, row)}</th>${UPCARDS.map((up, c) => {
+      const sq = key(e.hand, row, up);
+      const d = describe(sq);
+      return `<td><button type="button" role="gridcell" class="cell ${d.cls}" data-cell="${r},${c}" data-focus="cell-${r}-${c}" tabindex="${e.cursor[0] === r && e.cursor[1] === c ? 0 : -1}"
+        aria-selected="${selected.has(sq)}" aria-label="${esc(squareName(sq) + ": " + d.label)}">${d.text}</button></td>`;
+    }).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
+function handCards(sq) {
+  const { hand, row, up } = parseSquare(sq);
+  let a, b;
+  if (hand === "pair") a = b = row;
+  else if (hand === "soft") { a = 1; b = row === 12 ? 1 : row - 11; }
+  else {
+    a = Math.min(10, row - 2); b = row - a;
+    if (a === b && row >= 6 && a < 10) { a++; b--; }
+  }
+  const pc = (v, i) => `<span class="pc ${i ? "red" : ""}">${cardName(v)}</span>`;
+  return `<div class="hand" role="img" aria-label="${cardName(a)} and ${cardName(b)} against a dealer ${cardName(up)}">
+    <div class="pcs">${pc(a, 0)}${pc(b, 1)}</div><span class="vs">against</span><div class="pcs">${pc(up, 1)}</div></div>`;
+}
+
+const eraserPill = on => `<button type="button" class="pill" data-act="eraser" data-focus="eraser" aria-pressed="${on}">Eraser</button>`;
+const pills = (name, value, list, label, extra = "") => `<div><h3>${label}${value === "mixed" ? " · mixed" : ""}</h3><div class="pills" role="group" aria-label="${label}">${list.map(([v, t]) =>
+  `<button type="button" class="pill a-${v}" data-act="pick" data-arg="${name}:${v}" data-focus="${name}-${v}" aria-pressed="${value === v}">${t}</button>`).join("")}${extra}</div></div>`;
+const scopeSeg = (field, value) => `<div><h3>A change applies to</h3>${radios(field, value, [["any", "Both rules"], ["s17", "Stands on 17"], ["h17", "Hits soft 17"]], "A change applies to")}</div>`;
+const paintingNote = '<div class="painting" role="status">Painting is on<span>Click or drag across squares. Esc stops.</span></div>';
+const hiddenScope = (scope, h17) => scope !== "any" && (scope === "h17") !== h17
+  ? `<p class="note warn">You are viewing “${h17 ? "Hits soft 17" : "Stands on 17"}”, so these changes will not show here.</p>` : "";
+
+// What the brush writes on a square of this hand type, or null when the square cannot use it.
+function brushActions(brush, pair) {
+  const { first } = brush;
+  if (first === "T") return pair ? "" : null;
+  let actions = first;
+  if (needsBackup(first) && brush.second !== "T") {
+    actions += brush.second;
+    if (needsThird(brush.second, pair) && brush.third !== "T") actions += brush.third;
+  }
+  return pair || /^[RD]*[HS]$/.test(actions) ? actions : null;
+}
+function setBrush(brush, level, value) {
+  if (level === 1) Object.assign(brush, { first: value, second: value === "P" ? "T" : "H", third: "H", erase: false });
+  else if (level === 2) Object.assign(brush, { second: value, third: value === "P" ? "T" : "H" });
+  else brush.third = value;
+}
+
+function chartSide(e, g, eff, base) {
+  const sel = selection(e);
+  const lists = sel.map(eff);
+  const common = i => { const values = new Set(lists.map(a => a[i] ?? "")); return values.size === 1 ? [...values][0] : "mixed"; };
+  const pair = e.hand === "pair";
+  const one = sel.length === 1;
+  const head = `${one ? handCards(sel[0]) : ""}
+    <div><h2>${one ? squareName(sel[0]) : `${sel.length} squares selected`}</h2>
+    ${one ? `<p class="big">${actionText(eff(sel[0]))}</p>${eff(sel[0]) !== base[sel[0]] ? `<p class="small">Built-in: ${actionText(base[sel[0]])}</p>` : ""}` : '<p class="small">A choice applies to every selected square.</p>'}</div>`;
+  const resetAll = `<button type="button" class="btn" data-act="reset-all" data-focus="reset-all" ${e.draft.edits.length ? "" : "disabled"}>Reset all</button>`;
+  const changed = `<p class="small">${plural(new Set(e.draft.edits.map(x => x.sq)).size, "changed square")}.</p>`;
+  if (e.paint) {
+    const b = e.brush;
+    const list = pairPlays(pair);
+    if (!list.some(([v]) => v === b.first)) list.push([b.first, PLAY[b.first]]);
+    const first = b.erase ? "" : b.first;
+    return `${paintingNote}
+      <div><h3>Paint with</h3><div class="pills" role="group" aria-label="Paint with">${list.map(([v, t]) =>
+        `<button type="button" class="pill a-${v}" data-act="pick" data-arg="brush:${v}" data-focus="brush-${v}" aria-pressed="${first === v}">${t}</button>`).join("")}${eraserPill(b.erase)}</div></div>
+      ${!b.erase && needsBackup(b.first) ? pills("brush2", b.second, backups(b.first, pair), "If that is not allowed") : ""}
+      ${!b.erase && needsBackup(b.first) && needsThird(b.second, pair) ? pills("brush3", b.third, lastBackups(b.second, pair), "Then") : ""}
+      ${b.erase ? '<p class="small">The eraser puts squares back to the built-in play.</p>'
+        : brushActions(b, pair) === null ? `<p class="note warn">${HANDS[e.hand]} hands cannot use this play. Squares are skipped.</p>` : ""}
+      ${scopeSeg("scope", e.scope)}${hiddenScope(e.scope, e.h17)}
+      <div class="row">${resetAll}</div>${changed}${head}`;
+  }
+  const first = lists.every(a => !a) ? "T" : common(0) || "mixed";
+  const second = needsBackup(first) ? common(1) || "T" : null;
+  const third = second && needsThird(second, pair) ? common(2) || "T" : null;
+  const changedAny = sel.some(sq => e.draft.edits.some(x => x.sq === sq));
+  return `${head}
+    ${pills("act1", first, pairPlays(pair), "Play")}
+    ${second ? pills("act2", second, backups(first, pair), "If that is not allowed") : ""}
+    ${third ? pills("act3", third, lastBackups(second, pair), "Then") : ""}
+    ${scopeSeg("scope", e.scope)}${hiddenScope(e.scope, e.h17)}
+    <div class="row"><button type="button" class="btn" data-act="reset-square" data-focus="reset-square" ${changedAny ? "" : "disabled"}>Reset square${sel.length > 1 ? "s" : ""}</button>${resetAll}</div>
+    ${changed.replace("</p>", " Drag or Shift-click to select several.</p>")}`;
+}
+
+function chartEditorHTML(e, g) {
+  const base = builtIn(g.decks, e.h17, g.das);
+  const eff = sq => squareActions(e.draft, sq, g.decks, e.h17, g.das);
+  const describe = sq => {
+    const actions = eff(sq);
+    const changed = actions !== base[sq];
+    return { cls: `a-${actions ? actions[0] : "T"} ${changed ? "changed" : ""}`, text: actions ? actions[0] : "–", label: actionText(actions) + (changed ? ", changed" : "") };
+  };
+  return `<div class="ed-body">
+    <div class="ed-main ${e.paint ? "brushing" : ""}">
+      ${gridToolbar(e)}
+      ${gridHTML(e, describe, false)}
+      <div class="legend">${["H", "S", "D", "P", "R"].map(l => `<span><i class="a-${l}">${l}</i>${ACTION[l]}</span>`).join("")}
+        ${e.hand === "pair" ? '<span><i class="a-T">–</i>Play as its total</span>' : ""}<span><i class="corner-key"></i>Changed</span>
+        <span>${plural(g.decks, "deck")} · ${g.das ? "double after split" : "no double after split"}</span></div>
+    </div>
+    <aside class="ed-side" aria-label="Edit squares">${chartSide(e, g, eff, base)}</aside>
+  </div>`;
+}
+
+// S+4 is the usual shorthand; at 0 and below the sign alone would not say which way it runs.
+const devShort = d => `${d.action}${d.atMost ? "≤" : d.at <= 0 ? "≥" : ""}${signed(d.at)}`;
+const devLong = d => `${ACTION[d.action]} at ${signed(d.at)} or ${d.atMost ? "lower" : "higher"}`;
+const WHEN = { any: "Both soft 17 rules", s17: "Stands on soft 17", h17: "Hits soft 17" };
+const balance = tags => 4 * tags.slice(0, 9).reduce((a, b) => a + (b || 0), 0) + 16 * (tags[9] || 0);
+
+// True when tags or count type differ from those the deviation numbers were last accepted under.
+const countChanged = e => !same(e.draft.tags, e.checked.tags) || e.draft.mode !== e.checked.mode;
+
+// The play at one count: the highest met "or higher", else the lowest met "or lower", else the basic square.
+function playAt(devs, basic, count) {
+  const high = devs.filter(d => !d.atMost && count >= d.at).sort((a, b) => b.at - a.at)[0];
+  const low = devs.filter(d => d.atMost && count <= d.at).sort((a, b) => a.at - b.at)[0];
+  return (high || low)?.action ?? (basic ? basic[0] : "T");
+}
+// A usual range, plus every threshold on the square and its neighbours, however far out.
+function stripCounts(devs) {
+  return [...new Set([...range(-5, 6), ...devs.flatMap(d => [d.at - 1, d.at, d.at + 1])])].sort((a, b) => a - b);
+}
+// True when removing this deviation would change no play at any count.
+const noEffect = (d, devs, basic) => stripCounts(devs).every(n => playAt(devs, basic, n) === playAt(devs.filter(x => x !== d), basic, n));
+function stripHTML(e, devs, basic) {
+  const counts = stripCounts(devs);
+  return `<div><h3>Play by count${e.paint ? " · click to set the paint count" : " · click to add there"}</h3>
+    <div class="strip" role="group" aria-label="Play at each count">${counts.map((n, i) => {
+      const play = playAt(devs, basic, n);
+      return `${i && n - counts[i - 1] > 1 ? '<span class="gap" aria-hidden="true">…</span>' : ""}<button type="button" class="a-${play}" data-act="strip" data-arg="${n}" data-focus="count-${n}" data-key="count-${n}"
+        ${e.form.at === n ? 'aria-current="true"' : ""} aria-label="Count ${signed(n)}: ${PLAY[play]}"><b>${play === "T" ? "–" : play}</b><small>${signed(n)}</small></button>`;
+    }).join("")}</div></div>`;
+}
+
+function countPageHTML(e, staleNote) {
+  const c = e.draft;
+  const sum = balance(c.tags);
+  const cards = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10–K"];
+  return `<div class="ed-body"><div class="ed-main"><div class="count-page">
+    ${staleNote}
+    <section aria-label="Card tags">
+      <div class="count-head"><h3>What each card is worth</h3>
+        <span class="balance ${sum ? "off" : ""}">${sum ? `Unbalanced · a deck adds to ${signed(sum)}` : "✓ Balanced"}</span>${undoButton(e)}</div>
+      <div class="ctags" style="margin-top:10px">${cards.map((card, i) => `<div class="ctag"><span class="pc ${i % 2 ? "" : "red"}" aria-hidden="true">${card.replace("–K", "")}</span><b class="small">${card}</b>
+        <div class="stepper"><button type="button" class="btn" data-act="step" data-arg="${i}:-1" data-focus="less-${i}" aria-label="Lower tag for ${card}">−</button>
+          ${number("tag-" + i, c.tags[i], `Tag for ${card}`, 'step="1"')}
+          <button type="button" class="btn" data-act="step" data-arg="${i}:1" data-focus="more-${i}" aria-label="Raise tag for ${card}">+</button></div></div>`).join("")}</div>
+    </section>
+    <div class="opts">
+      <section class="opt" aria-label="Count type"><h3>Count type</h3>
+        ${radios("mode", c.mode, [["running", "Running count"], ["true", "True count"]], "Count type")}
+        ${c.mode === "true" ? `<label class="stack">Rounding${select("rounding", c.rounding, [["floor", "Round down"], ["truncate", "Toward zero"], ["up", "Nearest, half up"], ["even", "Nearest, half even"]], "Rounding")}</label>
+          <label class="stack">Deck estimate${select("estimate", String(c.estimate), [["1", "Exact cards"], ["13", "Quarter deck"], ["26", "Half deck"], ["52", "Full deck"]], "Deck estimation step")}</label>` : '<p class="small">The plain total of the cards seen.</p>'}
+      </section>
+      <section class="opt" aria-label="Starting count"><h3>Starting count</h3><p class="small">After each shuffle, by number of decks.</p>
+        <div class="starts">${DECKS.map(d => `<label>${plural(d, "deck")}${number("start-" + d, c.starts[d] ?? 0, `Starting count, ${d} decks`)}</label>`).join("")}</div>
+      </section>
+      <section class="opt" aria-label="Insurance"><h3>Insurance</h3>
+        ${radios("insurance-mode", c.insuranceAt == null ? "never" : "at", [["never", "Never"], ["at", "At a count"]], "Insurance")}
+        ${c.insuranceAt != null ? `<div class="row">${number("insuranceAt", c.insuranceAt, "Insurance count")}<span>or higher</span></div>` : ""}
+        <p class="small">Used only when the player uses deviations.</p>
+      </section>
+    </div>
+  </div></div></div>`;
+}
+
+function countEditorHTML(e, g) {
+  const c = e.draft;
+  const stale = c.deviations.length && (c.stale || countChanged(e));
+  const staleNote = stale ? `<div class="note warn" role="alert">The card tags or count type changed. The deviation numbers may no longer be right.
+      <button type="button" class="btn" style="color:var(--warn);border-color:var(--warn)" data-act="keep-numbers" data-focus="keep-numbers">Numbers are fine</button></div>` : "";
+  if (e.tab !== "dev") return countPageHTML(e, staleNote);
+  const player = playerById(e.playerId);
+  const strategy = strategyById(settingsOf(player).strategyId) || BUILTIN_STRATEGY;
+  const basicOf = sq => squareActions(strategy, sq, g.decks, e.h17, g.das);
+  const forRule = sq => c.deviations.filter(d => d.sq === sq && applies(d.when, e.h17));
+  const describe = sq => {
+    const devs = forRule(sq);
+    const basic = basicOf(sq);
+    if (!devs.length) return { cls: "", text: basic ? basic[0] : "–", label: actionText(basic) };
+    return { cls: `dev a-${devs.length > 2 ? "T" : devs[0].action} ${overlaps(devs) ? "clash" : ""}`,
+      text: devs.length > 2 ? `${devs.length} plays` : devs.map(d => `<span>${devShort(d)}</span>`).join(" "),
+      label: `${actionText(basic)}. Deviations: ${devs.map(devLong).join("; ")}` };
+  };
+  const sq = key(e.hand, ROWS[e.hand][e.cursor[0]], UPCARDS[e.cursor[1]]);
+  const basic = basicOf(sq);
+  const here = c.deviations.map((d, i) => ({ d, i })).filter(x => x.d.sq === sq);
+  const clash = [false, true].some(h17 => overlaps(here.map(x => x.d).filter(d => applies(d.when, h17))));
+  const form = e.form;
+  const pair = e.hand === "pair";
+  const actions = pairPlays(pair).filter(([v]) => v !== "T");
+  if (form.action === "P" && !pair) actions.push(["P", "Split"]);
+  const skip = form.action === "P" && !pair ? '<p class="note warn">Only pairs can split. Squares are skipped.</p>' : "";
+  const direction = radios("dev-dir", form.atMost ? "low" : "high", [["high", "And higher"], ["low", "And lower"]], "Direction");
+  const typed = number("dev-at", form.at, "Count");
+  const rule = scopeSeg("dev-when", form.when) + hiddenScope(form.when, e.h17);
+  const list = `${here.length ? `<ul class="devs">${here.map(({ d, i }) => `<li class="a-${d.action}"><i aria-hidden="true"></i><div>${devLong(d)}<span class="small">${WHEN[d.when]}</span>
+      ${applies(d.when, e.h17) && basic && noEffect(d, forRule(sq), basic) ? "<em>No effect with this strategy</em>" : ""}</div>
+      <button type="button" class="btn" data-act="remove-dev" data-arg="${i}" data-focus="remove-dev-${i}" aria-label="Remove ${devLong(d)}">Remove</button></li>`).join("")}</ul>`
+    : '<p class="small">No deviations on this square.</p>'}
+    ${clash ? '<p class="note error" role="alert">These ranges overlap. An “or higher” number must be above every “or lower” number, and numbers cannot repeat.</p>' : ""}`;
+  const head = `${handCards(sq)}<div><h2>${squareName(sq)}</h2><p class="small">Otherwise: ${actionText(basic)}</p></div>`;
+  const side = e.paint
+    ? `${paintingNote}
+      ${pills("dev-action", e.brush.erase ? "" : form.action, actions, "Paint with", eraserPill(e.brush.erase))}
+      ${e.brush.erase ? '<p class="small">The eraser removes a square’s deviations.</p>' : `${skip}<div><h3>Starting at count</h3><div class="row">${typed}${direction}</div></div>`}
+      ${rule}${stripHTML(e, forRule(sq), basic)}${list}${head}`
+    : `${head}${stripHTML(e, forRule(sq), basic)}${list}
+      ${pills("dev-action", form.action, actions, "Add: play")}${skip}
+      <div>${direction}</div>
+      <div class="row">${typed}<button type="button" class="btn" data-act="add-dev" data-focus="add-dev">Add at this count</button></div>
+      ${rule}`;
+  return `<div class="ed-body">
+    <div class="ed-main ${e.paint ? "brushing" : ""}">
+      ${gridToolbar(e)}
+      ${staleNote}
+      ${gridHTML(e, describe, true)}
+      <div class="legend"><span><i class="a-S">S+4</i>Stand at +4 or higher</span><span><i class="a-H">H≤0</i>Hit at 0 or lower</span><span>Dim letters: ${esc(strategy.name)}</span></div>
+    </div>
+    <aside class="ed-side" aria-label="Deviations for the selected square">${side}</aside>
+  </div>`;
+}
+
+/* ---------- Popup menu and dialog ---------- */
+let menu = null;
+function closeMenu(refocus = true) {
+  if (!menu) return;
+  menu.el.remove();
+  const anchor = menu.focus;
+  menu = null;
+  if (refocus) $(`[data-focus="${anchor}"]`)?.focus({ preventScroll: true });
+}
+function openMenu(anchor, items, label) {
+  closeMenu(false);
+  const el = document.createElement("div");
+  el.className = "pop menu";
+  el.setAttribute("role", "menu");
+  el.setAttribute("aria-label", label);
+  items.forEach(item => {
+    if (item.head) { el.insertAdjacentHTML("beforeend", `<div class="head" role="presentation">${esc(item.head)}</div>`); return; }
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "menuitem");
+    b.textContent = item.label;
+    b.disabled = !!item.disabled;
+    b.onclick = () => { closeMenu(); item.run(); };
+    el.append(b);
+  });
+  document.body.append(el);
+  const r = anchor.getBoundingClientRect();
+  el.style.left = Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8)) + "px";
+  el.style.top = Math.max(8, Math.min(r.bottom + 3, innerHeight - el.offsetHeight - 8)) + "px";
+  menu = { el, focus: anchor.dataset.focus };
+  $("button:not(:disabled)", el)?.focus();
+}
+
+function ask(title, body, buttons) {
+  const dialog = $("#dialog");
+  const back = document.activeElement?.dataset?.focus;
+  dialog.innerHTML = `<form method="dialog"><h2 id="dialog-title">${esc(title)}</h2><div class="body">${body}</div>
+    <div class="foot">${buttons.map(([value, label, cls = ""]) => `<button class="btn ${cls}" value="${value}">${esc(label)}</button>`).join("")}</div></form>`;
+  // Enter in a text field must use the main button, not the first one.
+  dialog.onkeydown = event => {
+    if (event.key !== "Enter" || !event.target.matches("input")) return;
+    event.preventDefault();
+    $(".btn.primary", dialog)?.click();
+  };
+  dialog.returnValue = "";
+  dialog.showModal();
+  ($("input[type=text]", dialog) || $("select", dialog) || $("button", dialog)).focus();
+  $("input[type=text]", dialog)?.select();
+  return new Promise(done => dialog.addEventListener("close", () => {
+    const values = Object.fromEntries($$("[name]", dialog).map(n => [n.name, n.value.trim()]));
+    if (back) $(`[data-focus="${back}"]`)?.focus({ preventScroll: true });
+    done({ choice: dialog.returnValue === "cancel" ? "" : dialog.returnValue, values });
+  }, { once: true }));
+}
+async function askName(title, suggestion, action) {
+  const { choice, values } = await ask(title, `<label>Name<input type="text" name="name" maxlength="40" value="${esc(suggestion)}"></label>`,
+    [["cancel", "Cancel"], ["ok", action, "primary"]]);
+  return choice === "ok" && values.name ? values.name : null;
+}
+
+let toastTimer;
+function toast(message) {
+  $("#toast").textContent = message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("#toast").textContent = ""; }, 3500);
+}
+
+/* ---------- Commands ---------- */
+const focusOn = name => requestAnimationFrame(() => $(`[data-focus="${name}"]`)?.focus({ preventScroll: true }));
+
+function changeSettings(p, change) {
+  const next = { ...(settingsOf(p) || settings()), ...change };
+  const saved = savedById(p.savedId);
+  p.overrides = saved && same(next, saved.settings) ? null : next;
+}
+function uniqueName(base) {
+  const names = new Set(state.setup.players.map(p => p.name));
+  if (!names.has(base)) return base;
+  const stem = base.replace(/ \d+$/, "");
+  let n = 2;
+  while (names.has(`${stem} ${n}`)) n++;
+  return `${stem} ${n}`;
+}
+const nextFree = from => emptyPositions().sort((a, b) => ((a - from + 7) % 7) - ((b - from + 7) % 7))[0];
+
+function addPlayer(source, pos) {
+  if (seatAt(pos)) return;
+  const saved = savedById(source);
+  const taken = new Set(state.setup.players.map(p => p.name));
+  let number = 1;
+  while (taken.has(`Player ${number}`)) number++;
+  const p = { id: newId("p"), name: saved ? uniqueName(saved.name) : `Player ${number}`, savedId: saved?.id ?? null, overrides: saved ? null : settings(), record: null };
+  state.setup.players.push(p);
+  state.setup.seats.push({ pos, id: p.id, slot: 1 });
+  if (saved?.settings.secondSpotAt != null) {
+    const other = nextFree(pos);
+    if (other) state.setup.seats.push({ pos: other, id: p.id, slot: 2 });
+    else toast(`No free seat for ${p.name}’s second spot.`);
+  }
+  render();
+  focusOn(`seat-${pos}`);
+  toast(`${p.name} added to seat ${pos}.`);
+}
+function moveSeat(from, to) {
+  if (from === to) return;
+  const a = seatAt(from), b = seatAt(to);
+  if (!a) return;
+  a.pos = to;
+  if (b) b.pos = from;
+  if (state.panel?.pos === from) state.panel.pos = to;
+  else if (b && state.panel?.pos === to) state.panel.pos = from;
+  render();
+  if (state.panel) revealSeat(state.panel.pos);
+  focusOn(`seat-${to}`);
+  toast(b ? `Swapped seats ${from} and ${to}.` : `Moved to seat ${to}.`);
+}
+function removePlayer(id) {
+  const p = playerById(id);
+  const pos = seatOf(id).pos;
+  state.setup.players = state.setup.players.filter(x => x.id !== id);
+  state.setup.seats = state.setup.seats.filter(s => s.id !== id);
+  if (state.setup.focalId === id) state.setup.focalId = null;
+  if (state.panel?.id === id) state.panel = null;
+  render();
+  focusOn(`seat-${pos}`);
+  toast(`${p.name} removed.`);
+}
+function duplicatePlayer(id) {
+  const p = playerById(id);
+  const two = !!seatOf(id, 2);
+  const pos = nextFree(seatOf(id).pos);
+  if (!pos) return toast("No free seat.");
+  const copy = { ...clone(p), id: newId("p"), name: uniqueName(p.name) };
+  state.setup.players.push(copy);
+  state.setup.seats.push({ pos, id: copy.id, slot: 1 });
+  const other = two && nextFree(pos);
+  if (other) state.setup.seats.push({ pos: other, id: copy.id, slot: 2 });
+  openSeat(pos);
+  toast(`${copy.name} added to seat ${pos}${two && !other ? ", with one spot: no free second seat" : ""}.`);
+}
+function analyze(id) {
+  state.setup.focalId = id;
+  const p = playerById(id);
+  p.record ||= recordOn();
+  render();
+  toast(`Analyzing ${p.name}.`);
+}
+function secondSpot(p, pos) {
+  state.setup.seats = state.setup.seats.filter(s => !(s.id === p.id && s.slot === 2));
+  if (pos) state.setup.seats.push({ pos, id: p.id, slot: 2 });
+}
+
+function openSeat(pos) {
+  const seat = seatAt(pos);
+  if (!seat) return;
+  state.panel = { id: seat.id, pos };
+  render();
+  revealSeat(pos);
+  focusOn("close-panel");
+}
+function revealSeat(pos) {
+  const scroller = $("#scroller"), seat = $(`.seat[data-pos="${pos}"]`), panel = $(".panel");
+  if (!scroller || !seat) return;
+  const overlay = panel && getComputedStyle(panel).position === "absolute";
+  const width = scroller.clientWidth - (overlay ? panel.offsetWidth : 0);
+  const center = seat.offsetLeft;
+  if (overlay) scroller.scrollLeft = Math.max(0, center - width / 2);
+  else if (center - 70 < scroller.scrollLeft || center + 70 > scroller.scrollLeft + width) scroller.scrollLeft = center - width / 2;
+  const top = seat.offsetTop - seat.offsetHeight / 2, bottom = top + seat.offsetHeight;
+  if (top < scroller.scrollTop) scroller.scrollTop = top - 6;
+  else if (bottom > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = bottom - scroller.clientHeight + 6;
+}
+function closePanel() {
+  const pos = state.panel?.pos;
+  state.panel = null;
+  render();
+  const scroller = $("#scroller");
+  if (scroller) scroller.scrollLeft = 0;
+  focusOn(`seat-${pos}`);
+}
+
+function seatMenu(anchor, pos) {
+  const seat = seatAt(pos), p = playerById(seat.id);
+  const second = seatOf(p.id, 2), free = emptyPositions();
+  const items = [{ label: "Open player", run: () => openSeat(pos) }, { label: "Analyze this player", run: () => analyze(p.id), disabled: state.setup.focalId === p.id },
+    { label: "Duplicate", run: () => duplicatePlayer(p.id), disabled: !free.length },
+    { head: `Move from seat ${pos}` }];
+  range(1, 7).filter(n => n !== pos).forEach(n => {
+    const other = seatAt(n);
+    items.push({ label: other ? `Swap with seat ${n}, ${playerById(other.id).name}` : `Move to seat ${n}`, run: () => moveSeat(pos, n) });
+  });
+  items.push({ head: "Second spot" });
+  if (second) items.push({ label: "Remove second spot", run: () => { secondSpot(p, null); changeSettings(p, { secondSpotAt: null }); if (state.panel?.id === p.id) state.panel.pos = seatOf(p.id).pos; render(); focusOn(`seat-${seatOf(p.id).pos}`); } });
+  else if (free.length) free.forEach(n => items.push({ label: `Add second spot at seat ${n}`, run: () => { secondSpot(p, n); render(); focusOn(`seat-${n}`); } }));
+  else items.push({ label: "No free seat", disabled: true, run() {} });
+  items.push({ head: "Player" }, { label: "Remove from table", run: () => removePlayer(p.id) });
+  openMenu(anchor, items, `Actions for ${p.name}`);
+}
+
+function trayMenu(anchor, id) {
+  const free = emptyPositions();
+  const items = [{ head: "Add to seat" }, ...(free.length ? free.map(pos => ({ label: `Seat ${pos}`, run: () => addPlayer(id, pos) })) : [{ label: "No free seat", disabled: true, run() {} }])];
+  if (id !== "default") {
+    const i = state.lib.players.findIndex(p => p.id === id);
+    const move = by => { const list = state.lib.players; [list[i], list[i + by]] = [list[i + by], list[i]]; render(); focusOn(`tray-${id}`); };
+    items.push({ head: "Saved player" }, { label: "Rename", run: () => renameSaved(id) },
+      { label: "Move up", disabled: i === 0, run: () => move(-1) }, { label: "Move down", disabled: i === state.lib.players.length - 1, run: () => move(1) },
+      { label: "Delete", run: () => deleteSaved(id) });
+  }
+  openMenu(anchor, items, "Saved player actions");
+}
+async function renameSaved(id) {
+  const saved = savedById(id);
+  const name = await askName("Rename saved player", saved.name, "Rename");
+  if (name) { saved.name = name; render(); focusOn(`tray-${id}`); }
+}
+async function deleteSaved(id) {
+  const saved = savedById(id);
+  const users = state.setup.players.filter(p => p.savedId === id);
+  if (!users.length) {
+    const { choice } = await ask(`Delete “${saved.name}”?`, "<p>No seat uses this saved player.</p>", [["cancel", "Cancel"], ["ok", "Delete", "primary"]]);
+    if (choice !== "ok") return;
+  } else {
+    const others = state.lib.players.filter(p => p.id !== id);
+    const { choice, values } = await ask(`“${saved.name}” is in use`, `<ul>${users.map(p => `<li>Seat ${seatOf(p.id).pos} · ${esc(p.name)}</li>`).join("")}</ul>
+      ${others.length ? `<label>Replace with<select name="with">${others.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label><p class="small">Modified seats keep their changes.</p>`
+        : "<p>Save another player first, then choose it as the replacement.</p>"}`,
+      [["cancel", "Cancel"], ...(others.length ? [["ok", "Replace and delete", "primary"]] : [])]);
+    if (choice !== "ok") return;
+    users.forEach(p => { p.savedId = values.with; });
+  }
+  state.lib.players = state.lib.players.filter(p => p.id !== id);
+  render();
+  focusOn("tray-default");
+  toast(`Deleted “${saved.name}”.`);
+}
+
+function openEditor(kind, playerId, { tab, sq } = {}) {
+  const p = playerById(playerId), s = settingsOf(p);
+  const item = kind === "chart" ? strategyById(s.strategyId) : countById(s.countId);
+  if (!item) return;
+  const target = sq && parseSquare(sq);
+  const hand = target?.hand ?? "hard";
+  const cursor = target ? [ROWS[hand].indexOf(target.row), UPCARDS.indexOf(target.up)] : [ROWS.hard.indexOf(16), UPCARDS.indexOf(10)];
+  state.editor = { kind, playerId, draft: clone(item), original: clone(item), tab: tab ?? "count", hand, h17: state.setup.game.h17,
+    anchor: [...cursor], cursor: [...cursor], scope: "any",
+    checked: clone({ tags: item.tags ?? null, mode: item.mode ?? null }), form: { action: "S", at: 4, atMost: false, when: "any" },
+    paint: false, brush: { first: "S", second: "H", third: "H", erase: false }, undo: [], stroke: null,
+    back: kind === "chart" ? "edit-chart" : "edit-count" };
+  state.panel = { id: playerId, pos: seatOf(playerId).pos };
+  render();
+  focusOn(sq ? `cell-${cursor[0]}-${cursor[1]}` : "editor-title");
+}
+function leaveEditor() {
+  const back = state.editor.back;
+  state.editor = null;
+  render();
+  if (state.panel) revealSeat(state.panel.pos);
+  focusOn(back);
+}
+// Returns false when the user chooses to keep editing.
+async function discardOk() {
+  if (!state.editor || !dirty()) return true;
+  const { choice } = await ask("Discard changes?", `<p>Your changes to “${esc(state.editor.draft.name)}” are not saved.</p>`,
+    [["cancel", "Keep editing", "primary"], ["ok", "Discard changes", "danger"]]);
+  return choice === "ok";
+}
+
+const listFor = kind => kind === "chart" ? state.lib.strategies : state.lib.counts;
+function saveItem() {
+  const e = state.editor;
+  const list = listFor(e.kind);
+  if (e.kind === "count" && e.draft.deviations.length && countChanged(e)) e.draft.stale = true;
+  const i = list.findIndex(x => x.id === e.draft.id);
+  list[i] = clone(e.draft);
+  const n = userCounts(e.kind, e.draft.id).total;
+  const name = e.draft.name;
+  leaveEditor();
+  toast(`Saved “${name}”, used by ${plural(n, "player")}.`);
+}
+async function saveAs() {
+  const e = state.editor;
+  const name = await askName("Save as new", `${e.draft.name} copy`, "Save");
+  if (!name) return;
+  const item = { ...clone(e.draft), id: newId(e.kind === "chart" ? "s" : "c"), name };
+  if (e.kind === "count" && item.deviations.length && countChanged(e)) item.stale = true;
+  listFor(e.kind).push(item);
+  const p = playerById(e.playerId);
+  changeSettings(p, e.kind === "chart" ? { strategyId: item.id } : { countId: item.id });
+  leaveEditor();
+  toast(`${p.name} now uses “${name}”. Other players are unchanged.`);
+}
+async function deleteItem() {
+  const e = state.editor;
+  const id = e.draft.id, field = e.kind === "chart" ? "strategyId" : "countId";
+  const saved = state.lib.players.filter(p => p.settings[field] === id);
+  const placed = state.setup.players.filter(p => p.overrides?.[field] === id);
+  const seated = userCounts(e.kind, id).placed;
+  const used = saved.length || placed.length;
+  const others = (e.kind === "chart" ? strategies() : counts()).filter(x => x.id !== id).map(x => [x.id, x.name]);
+  if (e.kind === "count") others.push(["", "None"]);
+  const users = [...seated.map(p => `Seat ${seatOf(p.id).pos} · ${p.name}`), ...saved.map(p => `Saved player · ${p.name}`)];
+  const { choice, values } = used
+    ? await ask(`“${e.original.name}” is in use`, `<ul>${users.map(u => `<li>${esc(u)}</li>`).join("")}</ul>
+        <label>Replace with<select name="with">${others.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select></label>`,
+        [["cancel", "Cancel"], ["ok", "Replace and delete", "primary"]])
+    : await ask(`Delete “${e.original.name}”?`, "<p>No player uses it.</p>", [["cancel", "Cancel"], ["ok", "Delete", "primary"]]);
+  if (choice !== "ok") return;
+  const replacement = used ? (values.with || (e.kind === "count" ? null : BASIC)) : null;
+  const change = { [field]: replacement, ...(e.kind === "count" && !replacement ? EVERY_ROUND : {}) };
+  saved.forEach(p => { p.settings = { ...p.settings, ...change }; });
+  placed.forEach(p => { p.overrides = { ...p.overrides, ...change }; });
+  state.setup.players.forEach(p => { if (p.overrides && savedById(p.savedId) && same(p.overrides, savedById(p.savedId).settings)) p.overrides = null; });
+  if (e.kind === "chart") state.lib.strategies = state.lib.strategies.filter(x => x.id !== id);
+  else state.lib.counts = state.lib.counts.filter(x => x.id !== id);
+  const name = e.original.name;
+  leaveEditor();
+  toast(`Deleted “${name}”.`);
+}
+
+/* Strategy draft edits */
+function setEdit(draft, sq, actions, scope) {
+  const g = state.setup.game;
+  const base = h17 => builtIn(g.decks, h17, g.das)[sq];
+  let edits = draft.edits.filter(x => x.sq === sq);
+  if (scope === "any") edits = base(false) === actions && base(true) === actions ? [] : [{ sq, actions, when: "any" }];
+  else {
+    edits = edits.filter(x => x.when !== scope);
+    const any = edits.find(x => x.when === "any");
+    if (actions !== (any ? any.actions : base(scope === "h17"))) edits.push({ sq, actions, when: scope });
+  }
+  const text = list => list.map(x => x.when + x.actions).sort().join();
+  if (text(edits) !== text(draft.edits.filter(x => x.sq === sq))) draft.edits = [...draft.edits.filter(x => x.sq !== sq), ...edits];
+}
+function resetSquares(draft, squares, scope) {
+  draft.edits = draft.edits.flatMap(x => {
+    if (!squares.includes(x.sq)) return [x];
+    if (scope === "any" || x.when === scope) return [];
+    return [x.when === "any" ? { ...x, when: scope === "h17" ? "s17" : "h17" } : x];
+  });
+}
+function chooseAction(level, value) {
+  const e = state.editor, g = state.setup.game;
+  const pair = e.hand === "pair";
+  const tail = head => head === "R" ? (pair ? "P" : "H") : head === "D" ? "H" : "";
+  for (const sq of selection(e)) {
+    const rule = e.scope === "any" ? e.h17 : e.scope === "h17";
+    const now = squareActions(e.draft, sq, g.decks, rule, g.das);
+    let list = [now[0] ?? "", now[1] ?? "", now[2] ?? ""];
+    if (level === 1) {
+      const head = value === "T" ? "" : value;
+      const keep = list[0] === head;
+      if (!keep) list = [head, tail(head), ""];
+      // A surrender or double keeps the old play as its fallback.
+      if (!keep && (head === "D" || head === "R")) {
+        const old = now.replace(/^[RD]+/, "")[0];
+        if (old === "H" || old === "S") list = [head, old, ""];
+      }
+    } else if (level === 2) list = [list[0], value === "T" ? "" : value, ""];
+    else list = [list[0], list[1], value === "T" ? "" : value];
+    let actions = "";
+    for (const a of list) {
+      if (!a || actions.includes(a)) break;
+      actions += a;
+      if (a === "H" || a === "S") break;
+    }
+    if (!pair && !/[HS]$/.test(actions)) actions += "H";
+    setEdit(e.draft, sq, actions, e.scope);
+  }
+}
+
+// Narrows a deviation to the rule outside `scope`; null when nothing of it is left.
+const outside = (d, scope) => scope === "any" || d.when === scope ? null : d.when === "any" ? { ...d, when: scope === "h17" ? "s17" : "h17" } : d;
+// One deviation per square, count and direction for each rule.
+function putDeviation(draft, sq, { action, at, atMost, when }) {
+  const hit = d => d.sq === sq && d.at === at && d.atMost === atMost;
+  if (draft.deviations.some(d => hit(d) && d.action === action && (d.when === when || d.when === "any"))
+    && !draft.deviations.some(d => hit(d) && d.action !== action && (when === "any" || d.when === when))) return;
+  draft.deviations = [...draft.deviations.map(d => hit(d) ? outside(d, when) : d).filter(Boolean), { sq, action, at, atMost, when }];
+}
+function eraseDeviations(draft, sq, scope) {
+  draft.deviations = draft.deviations.map(d => d.sq === sq ? outside(d, scope) : d).filter(Boolean);
+}
+
+/* Undo: each change to the draft, or each paint stroke, is one step. */
+function record(e, before) { if (!same(before, e.draft)) e.undo.push({ draft: before, checked: e.checked }); }
+function change(edit) {
+  const e = state.editor, before = clone(e.draft);
+  edit(e);
+  record(e, before);
+}
+function endStroke() {
+  const e = state.editor;
+  if (!e?.stroke) return;
+  record(e, e.stroke);
+  e.stroke = null;
+  render();
+}
+const cursorSquare = e => key(e.hand, ROWS[e.hand][e.cursor[0]], UPCARDS[e.cursor[1]]);
+function paintSquare(e) {
+  const sq = cursorSquare(e), pair = e.hand === "pair";
+  if (e.kind === "chart") {
+    if (e.brush.erase) return resetSquares(e.draft, [sq], e.scope);
+    const actions = brushActions(e.brush, pair);
+    if (actions !== null) setEdit(e.draft, sq, actions, e.scope);
+  } else if (e.brush.erase) eraseDeviations(e.draft, sq, e.form.when);
+  else if (!Number.isInteger(e.form.at)) toast("Enter a whole-number count.");
+  else if (e.form.action !== "P" || pair) putDeviation(e.draft, sq, e.form);
+}
+function setPaint(on) {
+  const e = state.editor;
+  e.paint = on;
+  e.anchor = [...e.cursor];
+}
+function addDeviation(at) {
+  const e = state.editor;
+  if (!Number.isInteger(at)) return toast("Enter a whole-number count.");
+  if (e.form.action === "P" && e.hand !== "pair") return toast("Only pairs can split.");
+  change(() => putDeviation(e.draft, cursorSquare(e), { ...e.form, at }));
+}
+
+/* Run */
+function startRun() {
+  if (issues.some(i => i.sev === "error")) { state.problemsOpen = true; render(); focusOn("problem-0"); return; }
+  if (state.run?.status === "running") return toast("A run is already in progress.");
+  if (state.editor) {
+    if (dirty()) return toast("Save or cancel your changes first.");
+    state.editor = null;
+  }
+  const g = state.setup.game;
+  state.view = "setup";
+  state.section = "run";
+  state.panel = null;
+  state.run = { status: "running", frac: 0, total: amountCount(), unit: amountUnit(), key: inputKey(), started: performance.now(),
+    label: `${plural(g.decks, "deck")} · ${g.h17 ? "H17" : "S17"} · ${payoutText()} · ${plural(order().length, "player")}`, player: playerById(state.setup.focalId).name };
+  state.run.timer = setInterval(tick, 100);
+  render();
+  focusOn("stop");
+}
+function tick() {
+  const run = state.run;
+  run.frac = Math.min(1, (performance.now() - run.started) / mock.runMs);
+  if (run.frac >= 1) return finishRun("done");
+  const bar = $("progress"), text = $("[data-progress-text]"), pct = $("[data-progress-pct]");
+  if (bar) bar.value = run.frac;
+  if (text) text.textContent = progressText(run);
+  if (pct) pct.textContent = `${Math.floor(run.frac * 100)}%`;
+}
+function finishRun(status) {
+  const run = state.run;
+  clearInterval(run.timer);
+  run.status = status;
+  if (status !== "discarded") {
+    run.done = status === "done" ? run.total : Math.max(1, Math.floor(run.total * run.frac));
+    const result = { id: newId("r"), key: run.key, rounds: run.done, unit: run.unit, label: run.label, player: run.player };
+    state.results = [result, ...state.results.filter(r => r.key !== run.key)];
+    run.result = result.id;
+  }
+  render();
+  if (status === "done") toast("Simulated run finished.");
+  else focusOn(status === "saved" ? "open-outlook" : "run");
+}
+
+/* Problem navigation */
+async function goTo(issue) {
+  const t = issue.target;
+  const open = state.editor;
+  // A problem in the item being edited is shown in place, keeping the draft.
+  if (open && t.kind === open.kind && settingsOf(playerById(t.id))[t.kind === "chart" ? "strategyId" : "countId"] === open.draft.id) {
+    state.problemsOpen = false;
+    open.tab = t.tab ?? open.tab;
+    if (t.sq) {
+      const target = parseSquare(t.sq);
+      open.hand = target.hand;
+      open.cursor = [ROWS[target.hand].indexOf(target.row), UPCARDS.indexOf(target.up)];
+      open.anchor = [...open.cursor];
+    }
+    render();
+    focusOn(t.sq ? `cell-${open.cursor[0]}-${open.cursor[1]}` : "tab-" + open.tab);
+    return;
+  }
+  if (!await discardOk()) return;
+  state.problemsOpen = false;
+  state.editor = null;
+  state.view = "setup";
+  state.section = sectionOf(t);
+  if (t.kind === "table") {
+    state.panel = null;
+    render();
+    const name = { decks: "decks-" + state.setup.game.decks, delayed: "delayed" }[t.field] ?? t.field;
+    const el = $(`[data-focus="${name}"]`);
+    el?.closest("details")?.setAttribute("open", "");
+    el?.focus();
+  } else if (t.kind === "run") {
+    state.setup.target.amount = "custom";
+    render();
+    focusOn("custom");
+  } else if (t.kind === "seat") {
+    state.panel = null;
+    render();
+    focusOn(`seat-${t.pos}`);
+  } else if (t.kind === "player") {
+    openSeat(seatOf(t.id).pos);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const s = settingsOf(playerById(t.id));
+      const names = {
+        record: [`record-${playerById(t.id).record ? "on" : "off"}`], analyze: ["analyze"], strategy: ["strategy"], count: ["count"],
+        leave: ["leaveAt"], entry: ["starts-out", "starts-in", "entry-every"],
+      }[t.field];
+      const el = names.map(n => $(`.panel [data-focus="${n}"]`)).find(Boolean);
+      el?.scrollIntoView({ block: "nearest" });
+      el?.focus({ preventScroll: true });
+    }));
+  } else openEditor(t.kind, t.id, t);
+}
+
+/* ---------- Events ---------- */
+const commands = {
+  async view(arg) { if (arg !== "setup" && !await discardOk()) return; if (arg !== "setup") state.editor = null; state.view = arg; state.problemsOpen = false; render(); },
+  async section(arg) { if (!await discardOk()) return; state.editor = null; state.section = arg; if (arg !== "players") state.panel = null; render(); },
+  problems() { state.problemsOpen = !state.problemsOpen; render(); if (state.problemsOpen) focusOn("problem-0"); },
+  goto(i) { goTo(issues[+i]); },
+  run() { startRun(); },
+  stop() { finishRun("saved"); },
+  "cancel-run"() { finishRun("discarded"); },
+  queue() {
+    if (issues.some(i => i.sev === "error")) { state.problemsOpen = true; render(); return; }
+    const g = state.setup.game;
+    state.queue.push({ key: inputKey(), setup: clone(state.setup), label: `${plural(g.decks, "deck")} · ${g.h17 ? "H17" : "S17"} · ${payoutText()} · ${plural(order().length, "player")} · ${amountText()}` });
+    render();
+    toast("Added to queue with the current inputs.");
+  },
+  unqueue(i) { state.queue.splice(+i, 1); render(); focusOn("queue"); },
+  "open-result"(id) {
+    state.outlook = id; state.view = "outlook"; state.editor = null; state.problemsOpen = false;
+    if (state.run && state.run.status !== "running") state.run = null;
+    render(); focusOn("back-setup");
+  },
+  "add-seat"(pos, el) {
+    const items = [{ head: `Add to seat ${pos}` }, { label: "Default player", run: () => addPlayer("default", +pos) },
+      ...state.lib.players.map(p => ({ label: p.name, run: () => addPlayer(p.id, +pos) }))];
+    openMenu(el, items, `Add a player to seat ${pos}`);
+  },
+  "open-seat"(pos) { openSeat(+pos); },
+  "seat-menu"(pos, el) { seatMenu(el, +pos); },
+  "tray-menu"(id, el) { trayMenu(el, id); },
+  "close-panel"() { closePanel(); },
+  analyze() { analyze(state.panel.id); },
+  duplicate() { duplicatePlayer(state.panel.id); },
+  remove() { removePlayer(state.panel.id); },
+  "reset-player"() { const p = playerById(state.panel.id); p.overrides = null; if (seatOf(p.id, 2) == null) state.panel.pos = seatOf(p.id).pos; render(); focusOn("analyze"); toast("Reset to the saved player."); },
+  "update-saved"() {
+    const p = playerById(state.panel.id), saved = savedById(p.savedId);
+    saved.settings = clone(p.overrides);
+    p.overrides = null;
+    const followers = state.setup.players.filter(x => x.savedId === saved.id && !x.overrides).length;
+    render(); focusOn("analyze");
+    toast(`Updated “${saved.name}”. ${plural(followers, "seated player")} follow${followers === 1 ? "s" : ""} it.`);
+  },
+  async "save-player"() {
+    const p = playerById(state.panel.id);
+    const name = await askName("Save as new player", p.name, "Save");
+    if (!name) return;
+    const saved = { id: newId("sp"), name, settings: clone(settingsOf(p)) };
+    state.lib.players.push(saved);
+    p.savedId = saved.id;
+    p.overrides = null;
+    render(); focusOn("analyze");
+    toast(`Saved “${name}”.`);
+  },
+  "undo-none"() {
+    playerById(state.cleared.id).overrides = state.cleared.before;
+    state.cleared = null;
+    render(); focusOn("count");
+  },
+  "edit-chart"() { openEditor("chart", state.panel.id); },
+  "edit-count"() { openEditor("count", state.panel.id); },
+  async "close-editor"() { if (await discardOk()) leaveEditor(); },
+  save() { saveItem(); },
+  "save-as"() { saveAs(); },
+  "delete-item"() { deleteItem(); },
+  async "rename-item"() {
+    const e = state.editor;
+    const name = await askName("Rename", e.draft.name, "Rename");
+    if (name) { change(() => { e.draft.name = name; }); render(); focusOn("rename-item"); }
+  },
+  "hand-tab"(hand) { const e = state.editor; e.hand = hand; e.anchor = [0, 0]; e.cursor = [0, 0]; render(); },
+  "preview-rule"(v) { state.editor.h17 = v === "true"; render(); },
+  "count-tab"(tab) { setPaint(false); state.editor.tab = tab; render(); },
+  pick(arg) {
+    const [name, value] = arg.split(":");
+    const e = state.editor;
+    if (name.startsWith("act")) change(() => chooseAction(+name.slice(3), value));
+    else if (name.startsWith("brush")) setBrush(e.brush, +name.slice(5) || 1, value);
+    else { e.form.action = value; e.brush.erase = false; }
+    render();
+  },
+  eraser() { state.editor.brush.erase = true; render(); },
+  strip(n) {
+    if (state.editor.paint) state.editor.form.at = +n;
+    else addDeviation(+n);
+    render();
+  },
+  step(arg) {
+    const [i, by] = arg.split(":").map(Number);
+    change(e => { e.draft.tags[i] += by; });
+    render();
+  },
+  undo() {
+    const e = state.editor;
+    Object.assign(e, e.undo.pop());
+    render();
+    if (!e.undo.length) focusOn(e.tab === "count" && e.kind === "count" ? "tab-count" : `cell-${e.cursor[0]}-${e.cursor[1]}`);
+  },
+  "reset-square"() { const e = state.editor; change(() => resetSquares(e.draft, selection(e), e.scope)); render(); focusOn(`cell-${e.cursor[0]}-${e.cursor[1]}`); },
+  async "reset-all"() {
+    const { choice } = await ask("Reset all squares?", "<p>Every changed square returns to the built-in play. Nothing is saved until you save.</p>", [["cancel", "Cancel"], ["ok", "Reset all", "primary"]]);
+    if (choice === "ok") { change(e => { e.draft.edits = []; }); render(); }
+  },
+  "add-dev"() { addDeviation(state.editor.form.at); render(); },
+  "remove-dev"(i) { change(e => e.draft.deviations.splice(+i, 1)); render(); focusOn("add-dev"); },
+  "keep-numbers"() {
+    const e = state.editor;
+    e.undo.push({ draft: clone(e.draft), checked: e.checked });
+    e.draft.stale = false;
+    e.checked = { tags: clone(e.draft.tags), mode: e.draft.mode };
+    render(); focusOn("tab-" + e.tab);
+  },
+};
+
+document.addEventListener("click", event => {
+  if (menu && !menu.el.contains(event.target)) closeMenu(false);
+  const el = event.target.closest("[data-act]");
+  if (state.problemsOpen && !event.target.closest("#problems") && el?.dataset.act !== "problems" && el?.dataset.act !== "run") {
+    state.problemsOpen = false;
+    if (!el) return render();
+  }
+  if (!el || el.disabled) return;
+  if (el.getAttribute("aria-disabled") === "true" && !["run", "queue"].includes(el.dataset.act)) return;
+  commands[el.dataset.act](el.dataset.arg, el);
+});
+
+document.addEventListener("change", event => {
+  const el = event.target;
+  const field = el.dataset.field;
+  if (!field) return;
+  const value = el.type === "checkbox" ? el.checked : el.value;
+  const int = el.type === "number" ? (el.value.trim() === "" ? null : Math.round(+el.value)) : null;
+  if (state.editor) editorChange(field, value, int);
+  else if (state.section === "table") tableChange(field, value, int);
+  else if (state.section === "run") {
+    const t = state.setup.target;
+    if (field === "amount") t.amount = value;
+    else if (field === "unit") t.unit = value;
+    else if (field === "lowPriority") t.lowPriority = value;
+    else t[field] = int;
+  } else panelChange(field, value, int);
+  render();
+});
+
+function tableChange(field, value, int) {
+  const g = state.setup.game;
+  const toggle = (list, v, on) => on ? [...new Set([...list, v])].sort((a, b) => a - b) : list.filter(x => x !== v);
+  const [name, arg] = field.split("-");
+  if (name === "early" || name === "late") g[name] = toggle(g[name], +arg, value);
+  else if (name === "total") g.doubleTotals = toggle(g.doubleTotals, +arg, value);
+  else if (field === "surrender") g.late = value === "late" ? range(1, 10) : value === "none" ? [] : g.late;
+  else if (field === "decks") g.decks = +value;
+  else if (field === "h17") g.h17 = value === "true";
+  else if (["cut", "rounds", "num", "den", "maxHands"].includes(field)) g[field] = int;
+  else if (field === "burns") g.burns = int ?? 0;
+  else g[field] = value;
+  if (field === "delayed" && !g.delayed) g.liability = "all";
+}
+
+function panelChange(field, value, int) {
+  const p = playerById(state.panel.id);
+  const s = settingsOf(p) || settings();
+  if (field === "name") { p.name = value.trim() || p.name; return; }
+  if (field === "count" && value) changeSettings(p, { countId: value });
+  else if (field === "count") {
+    const byCount = !s.startsPlaying || s.enterAt != null || s.leaveAt != null || s.secondSpotAt != null;
+    const before = clone(p.overrides);
+    changeSettings(p, { countId: null, ...EVERY_ROUND });
+    state.cleared = byCount ? { id: p.id, before, after: stamp(p) } : null;
+  }
+  else if (field === "strategy") changeSettings(p, { strategyId: value });
+  else if (field === "useDeviations") changeSettings(p, { useDeviations: value });
+  else if (field === "spots") {
+    const second = seatOf(p.id, 2);
+    if (value === "one") {
+      secondSpot(p, null);
+      state.panel.pos = seatOf(p.id).pos;
+      changeSettings(p, { secondSpotAt: null });
+      return;
+    }
+    if (!second) {
+      const pos = nextFree(seatOf(p.id).pos);
+      if (!pos) return toast("No free seat for a second spot.");
+      secondSpot(p, pos);
+    }
+    changeSettings(p, { secondSpotAt: value === "count" ? s.secondSpotAt ?? 2 : null });
+  } else if (field === "secondSpotAt") changeSettings(p, { secondSpotAt: int ?? s.secondSpotAt });
+  else if (field === "secondSeat") {
+    const onSecond = state.panel.pos === seatOf(p.id, 2).pos;
+    secondSpot(p, +value);
+    if (onSecond) state.panel.pos = +value;
+  } else if (field === "entry") changeSettings(p, value === "every" ? { startsPlaying: true, enterAt: null, leaveAt: null } : { enterAt: 1, leaveAt: -1 });
+  else if (field === "starts") changeSettings(p, { startsPlaying: value === "in" });
+  else if (field === "enterAt" || field === "leaveAt") changeSettings(p, { [field]: int });
+  else if (field === "record") p.record = value === "on" ? p.record || recordOn() : null;
+  else if (field.startsWith("rec-")) p.record[field.slice(4)] = value;
+}
+
+function editorChange(field, value, int) {
+  if (field === "paint") setPaint(value);
+  else change(e => draftChange(e, field, value, int));
+}
+function draftChange(e, field, value, int) {
+  const c = e.draft;
+  if (field === "scope") e.scope = value;
+  else if (field.startsWith("tag-")) c.tags[+field.slice(4)] = int ?? 0;
+  else if (field === "mode") c.mode = value;
+  else if (field === "rounding") c.rounding = value;
+  else if (field === "estimate") c.estimate = +value;
+  else if (field.startsWith("start-")) {
+    const decks = field.slice(6);
+    if (int) c.starts[decks] = int; else delete c.starts[decks];
+  } else if (field === "insurance-mode") c.insuranceAt = value === "never" ? null : c.insuranceAt ?? 3;
+  else if (field === "insuranceAt") c.insuranceAt = int ?? c.insuranceAt;
+  else if (field === "dev-at") e.form.at = int;
+  else if (field === "dev-dir") e.form.atMost = value === "low";
+  else if (field === "dev-when") e.form.when = value;
+}
+
+/* Grid selection and painting */
+let dragging = null, dragSelect = false;
+const cellAt = cell => cell.dataset.cell.split(",").map(Number);
+const focusCell = at => $(`[data-focus="cell-${at[0]}-${at[1]}"]`).focus({ preventScroll: true });
+document.addEventListener("pointerdown", event => {
+  const cell = event.target.closest("[data-cell]");
+  if (!cell || event.button !== 0) return;
+  event.preventDefault();
+  // Commit a count still being typed before it is painted.
+  if (document.activeElement?.matches("input[type=number]")) document.activeElement.blur();
+  const e = state.editor, at = cellAt(cell);
+  const multi = e.kind === "chart" && !e.paint;
+  e.cursor = at;
+  if (!(multi && event.shiftKey)) e.anchor = [...at];
+  dragSelect = multi;
+  if (e.paint) { e.stroke = clone(e.draft); paintSquare(e); }
+  render();
+  focusCell(at);
+});
+document.addEventListener("pointerover", event => {
+  const e = state.editor;
+  if (!e || !(dragSelect || e.stroke) || !(event.buttons & 1)) return;
+  const cell = event.target.closest?.("[data-cell]");
+  if (!cell) return;
+  const to = cellAt(cell);
+  if (e.stroke) {
+    // A fast drag skips squares between pointer events; paint the line between them too.
+    const from = e.cursor, steps = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
+    for (let i = 1; i <= steps; i++) {
+      e.cursor = from.map((v, axis) => Math.round(v + (to[axis] - v) * i / steps));
+      e.anchor = [...e.cursor];
+      paintSquare(e);
+    }
+  } else e.cursor = to;
+  render();
+});
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => { dragSelect = false; endStroke(); });
+
+document.addEventListener("keydown", event => {
+  if ($("#dialog").open) return;
+  if (menu) {
+    const items = $$("button:not(:disabled)", menu.el);
+    const i = items.indexOf(document.activeElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(i + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+    } else if (event.key === "Home" || event.key === "End") { event.preventDefault(); items[event.key === "Home" ? 0 : items.length - 1].focus(); }
+    else if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); closeMenu(); }
+    return;
+  }
+  if (event.key === "Escape") {
+    if (state.problemsOpen) { state.problemsOpen = false; render(); focusOn("problems-btn"); }
+    else if (state.editor?.paint) {
+      endStroke();
+      setPaint(false);
+      const e = state.editor;
+      render();
+      if (!document.activeElement?.dataset?.focus) focusOn(`cell-${e.cursor[0]}-${e.cursor[1]}`);
+    } else if (state.editor) {
+      // Commit a field still being typed so it counts as an unsaved change.
+      const field = document.activeElement?.dataset?.focus;
+      document.activeElement?.blur?.();
+      if (field) $(`[data-focus="${field}"]`)?.focus({ preventScroll: true });
+      commands["close-editor"]();
+    } else if (state.panel && state.view === "setup" && state.section === "players") {
+      document.activeElement?.blur?.();
+      closePanel();
+    }
+    event.preventDefault();
+    return;
+  }
+  const cell = event.target.closest?.("[data-cell]");
+  if (cell) {
+    const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
+    const e = state.editor;
+    if (step) {
+      event.preventDefault();
+      const [r, c] = cellAt(cell);
+      const at = [Math.max(0, Math.min(ROWS[e.hand].length - 1, r + step[0])), Math.max(0, Math.min(9, c + step[1]))];
+      e.cursor = at;
+      if (!(event.shiftKey && e.kind === "chart" && !e.paint)) e.anchor = [...at];
+      render();
+      focusCell(at);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (e.paint) { if (!event.repeat) { change(() => paintSquare(e)); render(); } return; }
+      const name = e.kind === "chart" ? "act1" : "dev-action";
+      $(`[data-focus^="${name}-"][aria-pressed=true], [data-focus^="${name}-"]`)?.focus();
+    }
+    return;
+  }
+  const seat = event.target.closest?.(".seat[data-drag]");
+  if (seat && (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) {
+    event.preventDefault();
+    seatMenu(event.target, +seat.dataset.pos);
+  }
+});
+document.addEventListener("contextmenu", event => {
+  const seat = event.target.closest(".seat[data-drag]");
+  if (!seat) return;
+  event.preventDefault();
+  seatMenu($(".menu-btn", seat), +seat.dataset.pos);
+});
+
+/* Drag and drop: tray to seat, seat to seat */
+const dropSeat = event => {
+  const seat = event.target.closest?.(".seat");
+  if (!seat || !dragging) return null;
+  // A saved player cannot be dropped over an occupied seat.
+  if (dragging.startsWith("tray:") && seatAt(+seat.dataset.pos)) return null;
+  return seat;
+};
+document.addEventListener("dragstart", event => {
+  const source = event.target.closest?.("[data-drag]");
+  if (!source) return;
+  dragging = source.dataset.drag;
+  event.dataTransfer.setData("text/plain", dragging);
+  event.dataTransfer.effectAllowed = "move";
+});
+document.addEventListener("dragover", event => {
+  const seat = dropSeat(event);
+  $$(".seat.over").forEach(s => s !== seat && s.classList.remove("over"));
+  if (!seat) return;
+  event.preventDefault();
+  seat.classList.add("over");
+});
+document.addEventListener("drop", event => {
+  const seat = dropSeat(event);
+  if (!seat) return;
+  event.preventDefault();
+  const [kind, id] = dragging.split(":");
+  dragging = null;
+  seat.classList.remove("over");
+  if (kind === "tray") addPlayer(id, +seat.dataset.pos);
+  else moveSeat(+id, +seat.dataset.pos);
+});
+document.addEventListener("dragend", () => { dragging = null; $$(".seat.over").forEach(s => s.classList.remove("over")); });
+addEventListener("resize", () => { closeMenu(false); if (state.panel) revealSeat(state.panel.pos); });
+
+render();
+})();
+</script>
+</body>
+</html>

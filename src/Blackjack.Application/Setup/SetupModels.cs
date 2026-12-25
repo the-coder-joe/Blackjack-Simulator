@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Blackjack.Application;
 
@@ -70,10 +71,20 @@ public sealed record TablePlayer(Guid Id, string Name, Guid? SavedPlayerId = nul
 /// <summary>Position orders the deal. Gaps have no effect. Slot 2 is a player's second spot.</summary>
 public sealed record TableSeat(int Position, Guid PlayerId, int Slot = 1);
 
+/// <summary>Optional limits for the initial bet on each spot.</summary>
+public readonly record struct TableBetLimits(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? TableMinimum,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? TableMaximum)
+{
+    [JsonIgnore] public bool IsSet => TableMinimum != null || TableMaximum != null;
+}
+
 /// <summary>Editable setup. Players, seats and coverage inside Game are ignored and rebuilt when resolved.</summary>
 public sealed record GameSetup
 {
     public SimulationConfig Game { get; init; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public decimal? TableMinimum { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public decimal? TableMaximum { get; init; }
     public ImmutableList<TablePlayer> Players { get; init; } = [];
     public ImmutableList<TableSeat> Seats { get; init; } = [];
     public Guid FocalPlayerId { get; init; }

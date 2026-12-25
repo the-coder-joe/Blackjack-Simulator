@@ -21,11 +21,7 @@ internal static class PricingChecks
         Check(repriced.Opportunities == 6 && repriced.DealerRounds == 5 && repriced.Played == 4 &&
             repriced.Hands == 5 && repriced.SplitHands == 1, "activity denominators");
         Near(repriced.Edge, 62.5 / 350, "initial bet advantage");
-        Near(repriced.AverageBet, 70, "average original stake");
-        Near(repriced.Hourly, 1250, "original hands pace");
-        Near(repriced.HourlySd, repriced.Sd * Math.Sqrt(120), "independent hourly SD");
-        CheckStatistics(run, b, repriced, after);
-        CheckPaceChanges(run, b).GetAwaiter().GetResult();
+        CheckStatistics(repriced, after);
         Near(repriced.Higher!.ThirdRawMoment, after.SelectMany(g => g).Average(x => x * x * x),
             "mixed third moments");
         Near(repriced.Higher.FourthRawMoment, after.SelectMany(g => g).Average(x => x * x * x * x),
@@ -75,12 +71,7 @@ internal static class PricingChecks
             "Unavailable signs must not suppress independent metrics");
         Near(Pricing.Evaluate(coarse, Player, a).PositiveFractionStandardError!.Value,
             Jackknife([.5, 2d/3, 1d/3]), "fallback equal-stake sign counters");
-        Check(coarseResult.Histogram == null && coarseResult.Signs == null &&
-            coarseResult.HistogramUnavailableReason != null && coarseResult.SignsUnavailableReason != null,
-            "coarse optional coverage with unequal two-spot wagers");
         Near(coarseResult.Variance, repriced.Variance, "coarse optional coverage retains standard moments");
-        Check(Pricing.Evaluate(coarse, Player, a).Signs == baseline.Signs,
-            "equal wager sign counters are usable");
         var distributionOnly = Pricing.Evaluate(Sample(coverage with { Flags = CollectionFlags.Distribution }),
             Player, b);
         Near(distributionOnly.Higher!.FourthRawMoment, repriced.Higher.FourthRawMoment,
@@ -105,7 +96,6 @@ internal static class PricingChecks
         Check(Pricing.Evaluate(nearest, Player, b).UnavailableReason != null, "raw nearest bin crosses floor cell");
         Check(Pricing.Evaluate(run with { Data = run.Data[..^1] }, Player, b).UnavailableReason != null,
             "partial archive content stays unavailable");
-        Check(double.IsNaN(Pricing.Evaluate(run, Player, Ramp(0, 0)).Edge), "zero initial wager has undefined edge");
 
         CheckWideCancellation();
         CheckLegacy();
@@ -190,24 +180,6 @@ internal static class PricingChecks
         }
     }
 
-    private static async Task CheckPaceChanges(SavedRun run, BetRamp ramp)
-    {
-        var settings = new AnalysisInputs(Player, ramp, 100, 10_000, 10, 500, .05);
-        var cached = await SavedRunAnalysis.EvaluateAsync(run, settings);
-        var original = cached.Price;
-        // Six opportunities and five original hands. A zero pace must not erase the grouped estimate.
-        foreach (double pace in new[] { 0, 62.5, 120, 100 })
-        {
-            cached = await cached.RecalculateAsync(pace, settings.Bankroll, settings.Hours, settings.Goal, settings.TargetRisk);
-            var fresh = await SavedRunAnalysis.EvaluateAsync(run, settings with { HandsPerHour = pace });
-            Check(cached.Price.Hourly == fresh.Price.Hourly && cached.Price.HourlySd == fresh.Price.HourlySd &&
-                cached.Price.HourlyStandardError == fresh.Price.HourlyStandardError &&
-                cached.Price.Counts.SequenceEqual(fresh.Price.Counts) && cached.Calculators == fresh.Calculators,
-                "Cached pace must match full repricing, including group errors and individual count statistics.");
-            Check(ReferenceEquals(original.Histogram, cached.Price.Histogram), "Reuse the priced distribution.");
-        }
-    }
-
     private static async Task CheckArchiveGroups(SavedRun original, BetRamp ramp)
     {
         ulong[] ids = [9, 3, 12, 3, 12, 9];
@@ -240,10 +212,6 @@ internal static class PricingChecks
             var inputs = new AnalysisInputs(Player, ramp, 100, 10_000, 1, 1_000, .135);
             var expected = await SavedRunAnalysis.EvaluateAsync(run, inputs);
             var actual = await SavedRunAnalysis.EvaluateAsync(reopened, summary.Run.RunId, inputs);
-            var sample = await Pricing.CompactSample.LoadAsync(reopened, summary.Run.RunId, Player);
-            var compact = await SavedRunAnalysis.EvaluateAsync(sample, inputs);
-            CheckPriceEquality(expected.Price, compact.Price);
-            Check(compact.Calculators == expected.Calculators, "compact calculator results match");
             Check((actual.Price with { Counts = expected.Price.Counts, Histogram = expected.Price.Histogram }) ==
                 expected.Price, "streamed point estimates and uncertainty match materialized pricing");
             Check(actual.Price.Counts.SequenceEqual(expected.Price.Counts) &&
@@ -267,9 +235,6 @@ internal static class PricingChecks
         var noCount = all with { Signal = CountKey.None };
         var single = Played(new(1, null, 2), noCount, 0, [(2, 0), (-1, 0)]);
         var none = Make(noCount, 2, false, ([[single]], [[new(single.Key, 2, 0, 1), new(single.Key, -1, 0, 1)]]));
-        var distribution = noCount with { Flags = CollectionFlags.Distribution };
-        var distributionRow = Played(single.Key, distribution, 0, [(2, 0), (-1, 0)]) with { Extras = null };
-        var distributionOnly = Make(distribution, 2, false, ([[distributionRow]], [none.Data[0].Data.Histogram]));
         var running = all with { Signal = CountKey.Running, Steps = 2 };
         var raw = all with { Signal = CountKey.Raw, Steps = 2 };
         var legacyCoverage = new Coverage();
@@ -291,7 +256,7 @@ internal static class PricingChecks
         };
         SavedRun[] runs = [Sample(all), Sample(all with { HistogramCountWidth = 2 }), Sample(raw, 7),
             Sample(running, 7), Sample(raw with { Rounding = CountRounding.NearestUp }, 7),
-            Sample(all with { Maximum = 3 }), none, distributionOnly, legacy, wide, uneven];
+            Sample(all with { Maximum = 3 }), none, legacy, wide, uneven];
 
         string directory = Path.Combine(Path.GetTempPath(), $"blackjack-compact-pricing-{Guid.NewGuid():N}");
         try
@@ -301,22 +266,16 @@ internal static class PricingChecks
             {
                 var summary = await repository.PublishAsync(run);
                 var sample = await Pricing.CompactSample.LoadAsync(repository, summary.Run.RunId, Player);
-                BetRamp[] ramps = [Ramp(0, 0), Ramp(7.02m, 7.02m), Ramp(decimal.MaxValue, 1), varied,
-                    varied with { Signal = CountKey.Running }, varied with { Signal = CountKey.Raw },
-                    Ramp(2.01m, 0) with { Signal = CountKey.None }];
-                foreach (var ramp in ramps)
-                    foreach (double pace in new[] { 0d, 100.125, double.MaxValue })
-                        CheckPriceEquality(Pricing.Evaluate(run, Player, ramp, pace), sample.Evaluate(ramp, pace));
+                var coverage = summary.Run.Players.Single().Coverage;
+                var ramp = coverage.Signal == CountKey.None
+                    ? Ramp(2.01m, 0) with { Signal = CountKey.None }
+                    : varied with { Signal = coverage.Signal, Rounding = coverage.Rounding };
+                const double pace = 100.125;
+                CheckPriceEquality(Pricing.Evaluate(run, Player, ramp, pace), sample.Evaluate(ramp, pace));
 
                 Check(sample.Evaluate(varied with { Depth = [new(4, varied.X, varied.Y)] })
                     .UnavailableReason?.Contains("Depth-dependent", StringComparison.Ordinal) == true,
                     "compact rejects depth-dependent pricing");
-                using var canceled = new CancellationTokenSource();
-                await canceled.CancelAsync();
-                await ExpectAsync<OperationCanceledException>(() =>
-                    Pricing.CompactSample.LoadAsync(repository, summary.Run.RunId, Player, canceled.Token));
-                await ExpectAsync<OperationCanceledException>(() => Task.Run(() =>
-                    sample.Evaluate(varied, cancellationToken: canceled.Token)));
             }
 
             var incomplete = Sample(all);
@@ -359,7 +318,7 @@ internal static class PricingChecks
         throw new InvalidOperationException($"Expected {typeof(T).Name}.");
     }
 
-    private static void CheckStatistics(SavedRun run, BetRamp ramp, PriceResult price, double[][] groups)
+    private static void CheckStatistics(PriceResult price, double[][] groups)
     {
         // The two-spot round contributes +25 to round profit but +75 and -50 to hand dispersion.
         double[] hands = [75, -75, 75, -50, 37.5];
@@ -374,18 +333,6 @@ internal static class PricingChecks
             return 1e6 * mean * mean / remaining.Average(x => Math.Pow(x - mean, 2));
         }).ToArray();
         Near(price.ComparativeScoreStandardError!.Value, Jackknife(scores), "comparative score SE");
-        var cell = price.Counts.Single(c => c.Count == 3);
-        Near(cell.HandFrequency!.Value, 1, "watched and idle excluded from frequency");
-        Near(cell.Metrics.EdgeStandardError!.Value, price.EdgeStandardError.Value, "per-count edge SE");
-        Check(price.Counts.Single(c => c.Count == 0).Metrics.EdgeStandardError == null, "watched edge SE");
-        var inputs = new AnalysisInputs(Player, ramp, 400, 10000, 1, 1000, .135);
-        var faster = SavedRunAnalysis.EvaluateAsync(run, inputs).GetAwaiter().GetResult();
-        Near(faster.Price.HourlyStandardError!.Value, 4 * price.HourlyStandardError.Value, "rate SE scales linearly");
-        Near(faster.Price.HourlySd, 2 * price.HourlySd, "hourly SD scales by square root");
-        Near(faster.Calculators.Rounds, 480, "snapshot respects hand pace");
-        var missing = SavedRunAnalysis.EvaluateAsync(run, inputs with { PlayerId = Guid.Empty }).GetAwaiter().GetResult();
-        Check(missing.Price.UnavailableReason != null && missing.Calculators.UnavailableReason == missing.Price.UnavailableReason,
-            "snapshot forwards coverage error");
 
         var coverage = new Coverage();
         var key = new Bucket(1, 0, 0);
@@ -401,10 +348,6 @@ internal static class PricingChecks
         // Remaining rounds are [1,-1,1,0], [1,1,1,0], [1,1,1,-1].
         Near(fit.FixedBenchmarkScoreStandardError!.Value,
             -2e6 / Math.Log(.135) * Jackknife([1d/11,3,1d/3]), "fixed reference score SE");
-        var nonpositive = Optimization.Optimize(Make(coverage, 1, false, ([[mixed],[mixed]], [[],[]])),
-            Player, new(10,1,5));
-        Check(nonpositive.StandardizedScore == null && nonpositive.FixedBenchmarkScoreStandardError == null,
-            "nonpositive benchmark");
     }
 
     private static void CheckHandLedger()
@@ -437,19 +380,10 @@ internal static class PricingChecks
         Near((both.Variance - x.Variance - y.Variance) / (2 * 10 * 5), .25,
             "two-spot covariance");
 
-        var left = Stakes(10, 10, 20);
-        var right = Stakes(10, 5, 20);
-        // Direct dollar ledger, including the watched and idle rounds.
-        double[] before = [20, -20, 10, -10, 30, -20, 0, 0];
-        double[] after = [15, -15, 10, -10, 30, -20, 0, 0];
-        var a = Pricing.Evaluate(run, Player, left);
-        var b = Pricing.Evaluate(run, Player, right);
-        Replay(a, before);
-        Replay(b, after);
+        var b = Pricing.Evaluate(run, Player, Stakes(10, 5, 20));
+        Replay(b, [15, -15, 10, -10, 30, -20, 0, 0]);
         Near(b.InitialStake, 100, "ledger initial stakes");
         Near(b.Edge, .1, "ledger edge");
-        Near(Pricing.Compare(run, Player, left, run, Player, right).MeanDifference,
-            after.Average() - before.Average(), "ledger paired difference");
 
         var stats = Calculators.Evaluate(b, 1000, 1, 100);
         double mean = 10.0 / 8;

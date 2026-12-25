@@ -77,7 +77,7 @@ typedef struct {
 
 Reuse existing compile info, errors, totals and bucket moments. No per-hand buffers for production. In diagnostics attach round number, seat position, player index, player slot, local hand slot, sibling creation event, visible snapshot and stake attribution to ordered events. For dealer-only events use UINT32_MAX for inapplicable IDs. The native trace layout remains open.
 
-[Scripted C++ fixture](tests/table_fixture.cpp) covers the worked examples below. It uses hard values and predetermined actions to isolate ownership, order and public visibility. It is not a generic round engine.
+The [table](tests/table_test.cpp) and [round](tests/round_test.cpp) tests cover ownership, order and public visibility.
 
 | Case | Expected |
 |---|---|

@@ -149,7 +149,7 @@ The application owns [job states](Data-Contracts.md#run-only-after-explicit-subm
 | Action | Work already dispatched | Library outcome |
 |---|---|---|
 | **Stop and save** | Stop assigning new work. Finish outstanding batches, including identical short-buffer retries. Validate and merge in logical order up to the normal target limit. | Publish each nonempty result with its requested target, actual totals and completion reason. Show **Saved early** if below target. |
-| **Cancel and discard** | Stop assigning new work. Drain native calls safely and discard all unpublished contributions for affected unfinished scenarios, including earlier batches. | No result for discarded scenarios. Keep unrelated scenarios running. |
+| **Stop and discard** | Stop assigning new work. Drain native calls safely and discard all unpublished contributions for affected unfinished scenarios, including earlier batches. | No result for discarded scenarios. Keep unrelated scenarios running. |
 
 Serialize stop requests with ordered commits per scenario. Once a target is committed, let publication finish. Otherwise the first accepted stop mode wins. Repeated requests return current status. If draining reaches the target, record normal completion. If no complete shoes were collected, report “Stopped before any shoes completed” without a run ID. An execution or validation failure never counts as an intentional early save.
 
@@ -189,7 +189,7 @@ Follow the [implementation plan](Implementation-Plan.md#phases). Headless tests 
 1. **Phase 7, jobs** (SIM-01–06). Exercise simultaneous scenarios, cancellation, deterministic retries and target handling through the managed adapter.
 2. **Phase 8, persistence** (SIM-07, LIB). Publish without analysis, reopen offline, validate selective reads, recover after rename and handle missing archives.
 3. **Phase 9, analysis and selection** (FLOW-07–09, SIM-10, BET, CALC). Cover equivalent cuts, one and multiple matches, partial coverage, zero wagers and failed reads. Assert zero submissions from preparation and evaluation. Reconcile the two-round fixture and paired comparisons.
-4. **Outlook**. Verify saved-result repricing, stale replies and [responsiveness](UI-Plan.md#responsiveness-and-live-resizing). Other UI workflows require design.
+4. **Results**. Verify saved-result repricing, stale replies and [responsiveness](UI-Plan.md#responsiveness-and-live-resizing). Other UI workflows require design.
 
 Use the [validation plan](Validation.md) for cross-language, replay, grouped uncertainty and archive checks. The scenarios above are acceptance targets, not completed tests.
 

@@ -8,7 +8,7 @@ public enum SetupSeverity { Note, Warning, Error }
 public enum SetupSection { Table, Players, Strategy, Counting, Entry, Run }
 public enum SetupField { Decks, Burns, Cut, FixedRounds, MaxHands, Payout, SurrenderUpcards, SurrenderOptions, Liability,
     DealerSequence, Seats, AnalyzePlayer, SavedPlayer, Strategy, CountingSystem, EntryRules, LeaveAt, CardTags,
-    CountMode, CountRounding, DeckEstimate, StrategySquare, Deviations, Target, Seed, Workers }
+    CountMode, CountRounding, DeckEstimate, StrategySquare, Deviations, Target, Seed, Workers, TableMinimum, TableMaximum }
 public sealed record SetupIssue(SetupSeverity Severity, SetupSection Section, string Message, Guid? PlayerId = null,
     StrategySquare? Square = null, Guid? ItemId = null, SetupField? Field = null);
 
@@ -86,10 +86,24 @@ public static class SetupResolver
     private delegate void Report(SetupSeverity severity, SetupSection section, string message, Guid? player = null,
         StrategySquare? square = null, Guid? item = null, SetupField? field = null);
 
+    public const string BetLimitOrderError = "The minimum bet must be at or below the maximum bet.";
+
     private static void CheckTable(GameSetup setup, Report add)
     {
         var game = setup.Game;
         void Error(SetupSection section, string message, SetupField field) => add(SetupSeverity.Error, section, message, field: field);
+        bool ValidBetLimit(decimal? amount, string name, SetupField field)
+        {
+            if (amount is not decimal value) return true;
+            if (value <= 0) Error(SetupSection.Table, $"The {name} bet must be above $0.", field);
+            else if (decimal.Round(value, 2) != value) Error(SetupSection.Table, $"Enter the {name} bet in whole cents.", field);
+            else return true;
+            return false;
+        }
+        var validMinimum = ValidBetLimit(setup.TableMinimum, "minimum", SetupField.TableMinimum);
+        var validMaximum = ValidBetLimit(setup.TableMaximum, "maximum", SetupField.TableMaximum);
+        if (validMinimum && validMaximum && setup.TableMinimum > setup.TableMaximum)
+            Error(SetupSection.Table, BetLimitOrderError, SetupField.TableMinimum);
         if (game.Decks is not (1 or 2 or 4 or 6 or 8)) Error(SetupSection.Table, "Use 1, 2, 4, 6 or 8 decks.", SetupField.Decks);
         var available = game.Decks * 52 - game.Burns;
         var dealer = game.DealerSequence == DealerSequence.AmericanPeek ? 2 : 1;
@@ -113,9 +127,9 @@ public static class SetupResolver
         if ((game.SurrenderAfterSplit || game.SurrenderMulti) && game.LateUpcards == 0)
             Error(SetupSection.Table, "Turn on late surrender to surrender after a split or extra card.", SetupField.SurrenderOptions);
         if (dealer == 2 && game.Liability != Liability.All)
-            Error(SetupSection.Table, "Lost-bet rules only apply when the dealer takes the second card late.", SetupField.Liability);
+            Error(SetupSection.Table, "Lost-bet rules only apply when the dealer has no hole card until players finish.", SetupField.Liability);
         if (dealer == 1) add(SetupSeverity.Warning, SetupSection.Strategy,
-            "The built-in chart assumes the dealer checks for blackjack first.", field: SetupField.DealerSequence);
+            "Basic strategy here assumes the dealer checks for blackjack first, so some plays may be wrong for this rule.", field: SetupField.DealerSequence);
 
         if (setup.Players.IsEmpty) Error(SetupSection.Players, "Add at least one player.", SetupField.Seats);
         if (setup.Players.Select(player => player.Id).Distinct().Count() != setup.Players.Count ||
@@ -125,7 +139,7 @@ public static class SetupResolver
             setup.Players.Any(player => !setup.Seats.Any(seat => seat.PlayerId == player.Id && seat.Slot == 1)))
             Error(SetupSection.Players, "Each player needs one main seat and at most one second seat.", SetupField.Seats);
         if (setup.Players.Find(player => player.Id == setup.FocalPlayerId)?.Record == null)
-            Error(SetupSection.Players, "Choose a player to analyze and record their results.", SetupField.AnalyzePlayer);
+            Error(SetupSection.Players, "Choose whose results to show. That player's results must be recorded.", SetupField.AnalyzePlayer);
         if (setup.Target.Count == 0) Error(SetupSection.Run, "Enter how much to simulate.", SetupField.Target);
     }
 

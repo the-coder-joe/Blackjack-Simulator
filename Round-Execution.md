@@ -4,7 +4,7 @@ Proposed design for RULE-07–19, GAME-11–13, COUNT-15, SIM-08–09 and QA-01.
 
 ## One round, one commit
 
-The [native round controller](src/Blackjack.Native/round.cpp) uses the same phase functions with scripted and shuffled cards. Diagnostics record events at the same decision points. The compact [reference fixture](tests/round_fixture.cpp) remains independent of the [production tests](tests/round_test.cpp).
+The [native round controller](src/Blackjack.Native/round.cpp) uses the same phase functions with scripted and shuffled cards. Diagnostics record events at the same decision points. See the [production tests](tests/round_test.cpp).
 
 | Phase | Behavior |
 |---|---|

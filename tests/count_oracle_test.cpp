@@ -40,7 +40,6 @@ void verify() {
     coverage.depth_width = 312;
     Collector collector(config, {{coverage}, batch.shoes});
     const auto collected = collector.run(batch);
-    check(!collected.scripted && collected.players.size() == 1, "seeded collection");
 
     const TablePlan table(config);
     Stream stream(batch.seed, batch.stream);
@@ -68,7 +67,16 @@ void verify() {
             bucket.squared += ticks * ticks;
             ++rounds;
 
-            // The next prebet count uses only publicly revealed cards.
+            // Check the prebet and decision snapshots from public reveals and physical draws.
+            const auto check_count = [&](const CountSnapshot& snapshot) {
+                const int left = 312 - dealt;
+                check(snapshot.running == Rational{running}, "Hi-Lo running count");
+                check(snapshot.raw.numerator * left == snapshot.raw.denominator * running * 52,
+                      "true count based on cards dealt");
+                check(snapshot.rounded == true_count(running, left), "floored true count");
+            };
+            check_count(round.proposals.at(0).prebet.value());
+            size_t decision = 0;
             for (const auto& event : settlement.events) {
                 if (event.kind == EventKind::draw) {
                     check(event.source_id == dealt++, "contiguous draws");
@@ -79,8 +87,14 @@ void verify() {
                     check(event.face >= 0 && event.face < 52, "public face");
                     const int rank = event.face / 4 + 1;
                     running += rank == 1 || rank >= 10 ? -1 : rank <= 6 ? 1 : 0;
+                } else if (event.kind == EventKind::decision) {
+                    const auto& actual = round.decisions.at(decision++);
+                    check_count(actual.count.value());
+                    check(actual.decision.seat == event.seat && actual.action == event.action &&
+                          (event.legal & static_cast<int>(event.action)), "decision agrees with execution");
                 }
             }
+            check(decision == round.decisions.size(), "decision trace length");
         }
         check(result.end == ShoeEnd::cut && dealt >= 234, "cut reached");
     }

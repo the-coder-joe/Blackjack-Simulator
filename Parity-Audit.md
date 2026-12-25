@@ -1,6 +1,8 @@
 # Requirements coverage audit
 
-This audit is a historical backend snapshot. The former Workbench UI has been removed. Outlook currently has no save or workspace UI; other UI pages have not been planned. Historical UI evidence does not establish current UI support.
+For the desktop and engine assessment at `3027c2e`, see the [application requirements audit](Application-Requirements-Audit.md).
+
+This audit is a historical backend snapshot. The former Workbench UI has been removed. Results currently has no save or workspace UI; other UI pages have not been planned. Historical UI evidence does not establish current UI support.
 
 This is an implementation inventory against [Blackjack-Requirements.md](Blackjack-Requirements.md), not certification of CVCX equivalence. Status describes the code and available fixtures. A supported item still needs its stated acceptance check before release. Partial means some behavior exists with a material gap. Open means no adequate implementation or verification was found. External means evidence or a separate service is needed.
 
@@ -10,12 +12,12 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 
 | ID | Status | Evidence and remaining work |
 |---|---|---|
-| FLOW-01 | Partial | Repository and runner support saved runs; the current Outlook opens an archive. Game setup and simulation submission have no planned UI. |
-| FLOW-02 | Partial | Outlook displays a saved result, projection and count wagers; broader chart coverage remains open. |
-| FLOW-03 | Partial | Pricing supports custom wagers; Outlook repricing is limited to supported saved runs. |
-| FLOW-04 | Partial | Backend workspace pins compare compatible runs; current Outlook has no comparison UI. |
-| FLOW-05 | Partial | WorkspaceStore and WorkspaceChecks preserve named copies, ramps and pins in the backend; Outlook has no save or workspace UI. |
-| FLOW-06 | Partial | RunRepository stores saved runs; current Outlook has no library UI. |
+| FLOW-01 | Partial | Repository and runner support saved runs; the current Results opens an archive. Game setup and simulation submission have no planned UI. |
+| FLOW-02 | Partial | Results displays a saved result, projection and count wagers; broader chart coverage remains open. |
+| FLOW-03 | Partial | Pricing supports custom wagers; Results repricing is limited to supported saved runs. |
+| FLOW-04 | Partial | Backend workspace pins compare compatible runs; current Results has no comparison UI. |
+| FLOW-05 | Partial | WorkspaceStore and WorkspaceChecks preserve named copies, ramps and pins in the backend; Results has no save or workspace UI. |
+| FLOW-06 | Partial | RunRepository stores saved runs; current Results has no library UI. |
 | FLOW-07 | Partial | ArchiveModel stores identity and coverage; check all provenance visible on screen. |
 | FLOW-08 | Partial | NativePlan and Pricing enforce compatibility; verify all edit classifications in desktop. |
 | FLOW-09 | Open | Game setup and its validation UI are unplanned. |
@@ -109,24 +111,24 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | SIM-03 | Partial | Worker count and progress CPU are visible. Benchmark sweeps cover 1–20 workers. Automatic tuning remains open. |
 | SIM-04 | Partial | Background execution exists; OS low-priority mode unverified. |
 | SIM-05 | Partial | Runner cancellation and progress exist; verify stop/save and ETA independently. |
-| SIM-06 | Supported | SimulationRunner and RunArchive retain seeds and identities; replay_test. |
+| SIM-06 | Supported | SimulationRunner and RunArchive retain seeds and identities; count_oracle_test and Runner replay. |
 | SIM-07 | Supported | RunArchive and ZstdFrame; Storage checks. |
 | SIM-08 | Supported | histogram.cpp and aggregation.cpp; collection_test and PricingChecks. |
 | SIM-09 | Supported | Joint products in aggregation; aggregation_test. |
 | SIM-10 | Supported | NativePlan and Pricing check compatibility; WorkspaceChecks. |
 | SIM-11 | Supported | Independent groups in aggregation and Pricing; batch uncertainty checks. |
-| BET-01 | Partial | OptimizationSettings and Outlook pace input exist; flat spread UI is unplanned. |
+| BET-01 | Partial | OptimizationSettings and Results pace input exist; flat spread UI is unplanned. |
 | BET-02 | Supported | OptimizationSettings table and spot bounds; PricingChecks. |
 | BET-03 | Partial | Backend calculators support risk, Kelly fraction, monetary and shape limits. Calculator UI is unplanned. |
 | BET-04 | Partial | Optimization provides continuous benchmark and chip search; bounded cases lack proof. |
 | BET-05 | Partial | ChipMethod exposes four methods; verify distinct behavior and vendor equivalence. |
 | BET-06 | Partial | Pricing supports custom and optimized wagers; a side-by-side UI is unplanned. |
 | BET-07 | Partial | Backend supports locked wagers; no lock or fill UI is currently planned. |
-| BET-08 | Partial | Backend Optimization supports depth bands; CalculatorChecks verifies depth fitting. Outlook depth-band editing is not yet implemented. |
+| BET-08 | Partial | Backend Optimization supports depth bands; CalculatorChecks verifies depth fitting. Results depth-band editing is not yet implemented. |
 | BET-09 | Supported | Pricing and PricingChecks reweight first and second moments. |
 | STAT-01 | Partial | PricingChecks reconciles original hand frequencies and grouped edge SE. Broader count display remains unplanned. |
 | STAT-02 | Supported | Pricing reports average bet and edge; PricingChecks. |
-| STAT-03 | Partial | PricingChecks verifies individual hand dispersion and pace scaling. Outlook displays hourly SD; expanded metric UI is unplanned. |
+| STAT-03 | Partial | PricingChecks verifies individual hand dispersion and pace scaling. Results displays hourly SD; expanded metric UI is unplanned. |
 | STAT-04 | Partial | Calculators use modeled ruin on selected price; rounded-ramp checks needed. |
 | STAT-05 | Partial | Calculators DI and comparative score; standardized score only in optimizer. |
 | STAT-06 | Supported | Calculators N0 and CalculatorChecks. |
@@ -159,10 +161,10 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | REPORT-02 | Partial | PenetrationReport plots actual cuts including adjacent 77 and 78. Multiple independent strategy series remain open. |
 | REPORT-03 | Supported | The HTML penetration study charts benchmark SCORE, player advantage and N₀. Availability depends on saved runs. |
 | REPORT-04 | Supported | Each compatible cut is repriced with a frozen ramp and an independent chip fit. Infeasible candidates are labeled. |
-| REPORT-05 | Partial | Outlook shows summary and count contributions; Chapter 10 tables remain open. |
+| REPORT-05 | Partial | Results shows summary and count contributions; Chapter 10 tables remain open. |
 | REPORT-06 | Partial | AnalysisReport shades the central 95% model interval. A separate observed-result marker is pending. |
-| REPORT-07 | Partial | Backend workspace data supports saved preferences; Outlook has no workspace UI. |
-| REPORT-08 | Open | Customizable summary positions and layout restoration are not present in current Outlook. |
+| REPORT-07 | Partial | Backend workspace data supports saved preferences; Results has no workspace UI. |
+| REPORT-08 | Open | Customizable summary positions and layout restoration are not present in current Results. |
 | REPORT-09 | Partial | Comparison export exists; verify spreadsheet labels and units. |
 | REPORT-10 | Partial | Backend report generation exists; report and diagnostics UI is unplanned. |
 | REPORT-11 | Open | Field-by-field help has not been designed. |

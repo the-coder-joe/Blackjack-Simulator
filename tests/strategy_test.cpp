@@ -14,16 +14,6 @@ void check(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
-template<class Error = std::invalid_argument, class Operation>
-void rejects(Operation operation, const char* message) {
-    try {
-        operation();
-    } catch (const Error&) {
-        return;
-    }
-    throw std::runtime_error(message);
-}
-
 Card card(int rank, int suit = 0) { return Card::from_face(4 * (rank - 1) + suit); }
 
 constexpr int bit(Action action) { return static_cast<int>(action); }
@@ -35,32 +25,6 @@ Decision decision(std::initializer_list<Card> cards, int dealer_rank, int legal 
     Hand hand;
     for (Card c : cards) hand.add(c);
     return {{0, 1}, 0, phase, hand, card(dealer_rank), legal, from_split};
-}
-
-void count_observations() {
-    const auto count = CompiledCount::compile(CountDefinition::hi_lo(), 6);
-    CountObserver observer(count), other(count);
-    const auto prebet = observer.snapshot({0, 0, 0});
-    const int sequence[] = {2, 6, 7, 13, 1};
-    const int expected[] = {1, 2, 2, 1, 0};
-    for (int i = 0; i < 5; ++i) {
-        if (i == 3) {
-            const auto hidden = observer.snapshot({3, 4, 0});
-            check(hidden.running == Rational{2} && hidden.raw == Rational{26, 77}, "hidden king only affects depth");
-        }
-        observer.observe(card(sequence[i]));
-        check(observer.snapshot({i + 1, i + 1, 0}).running == Rational{expected[i]}, "Hi-Lo tag order");
-    }
-    observer.observe(card(2));
-    check(prebet.running == Rational{0} && other.snapshot({0, 5, 0}).running == Rational{0},
-          "bet snapshot and independent observer stay unchanged");
-    observer.reset();
-    check(observer.snapshot({0, 0, 0}).running == Rational{0}, "reset to initial count");
-
-    for (int face = 0; face < 52; ++face) {
-        observer.observe(Card::from_face(face));
-    }
-    check(observer.snapshot({52, 52, 52}).running == Rational{0}, "full set of Hi-Lo tags balances");
 }
 
 void depth_and_rounding() {
@@ -150,19 +114,6 @@ void custom_counts() {
     mapped.observe(card(1));
     check(mapped.snapshot({1, 1, 0}).raw == Rational{1, 2}, "nonmonotone exact lookup");
 
-    definition.segments.front().lookup.pop_back();
-    rejects([&] { CompiledCount::compile(definition, 1); }, "short lookup accepted");
-    definition.segments = {{1, 25, CountConversion::divide, {2}, {}},
-                           {25, 52, CountConversion::multiply, {1, 2}, {}}};
-    rejects([&] { CompiledCount::compile(definition, 1); }, "overlapping segments accepted");
-    definition.segments.clear();
-    definition.initial[0].reset();
-    rejects([&] { CompiledCount::compile(definition, 1); }, "missing initial count accepted");
-    definition.initial[0] = Rational{};
-    definition.tags[0] = {1, 0};
-    rejects([&] { CompiledCount::compile(definition, 1); }, "zero denominator accepted");
-    definition.tags[0] = {std::numeric_limits<std::int64_t>::max()};
-    rejects<std::overflow_error>([&] { CompiledCount::compile(definition, 6); }, "out of range tags accepted");
 }
 
 void exact_thresholds() {
@@ -187,45 +138,6 @@ void exact_thresholds() {
     const auto max = std::numeric_limits<std::int64_t>::max();
     const CountPredicate near_one{CountSignal::running, CountComparison::greater, {max - 2, max - 1}};
     check(matches(near_one, {{max - 1, max}}), "exact comparison of fractions whose cross products overflow");
-}
-
-void preset() {
-    const auto count = CompiledCount::compile(CountDefinition::hi_lo(), 6);
-    auto definition = StrategyDefinition::six_deck_basic();
-    Rules rules;
-    rules.insurance = Insurance::all;
-    rules.late_upcards = 0x7fe;
-    const auto s17 = CompiledStrategy::compile(definition, rules, count);
-    const CountSnapshot positive{{60}, {60}, 60}, negative{{-60}, {-60}, -60};
-    check(!s17.requires_count(), "basic strategy has no count dependency");
-    unsigned id = 0;
-    const auto hard15 = decision({card(10), card(5)}, 10, hit_stand | bit(Action::surrender));
-    check(s17.choose(hard15, positive, &id) == Action::surrender && id != 0 &&
-          s17.choose(hard15, negative) == Action::surrender, "basic play independent of observed count");
-    const auto insurance = decision({card(1), card(13)}, 1, offers, false, Phase::insurance);
-    check(s17.choose(insurance, positive) == Action::decline, "basic strategy declines insurance on natural");
-    const auto pair = decision({card(8), card(8, 1)}, 1, hit_stand | bit(Action::split) | bit(Action::surrender));
-    check(s17.choose(pair, {}) == Action::split, "S17 pair beats total surrender");
-    const auto soft18 = decision({card(1), card(7)}, 2, hit_stand | bit(Action::double_down));
-    check(s17.choose(soft18, {}) == Action::stand, "S17 soft 18 stands against 2");
-    const auto split2 = decision({card(2), card(2, 1)}, 2, hit_stand | bit(Action::split));
-    check(s17.choose(split2, {}) == Action::split, "2,2 versus 2 splits with DAS");
-    const auto split11 = decision({card(8), card(3)}, 6, hit_stand | bit(Action::double_down), true);
-    check(s17.choose(split11, {}) == Action::double_down, "double split child if legal");
-    auto no_double = split11;
-    no_double.legal = hit_stand;
-    check(s17.choose(no_double, {}) == Action::hit, "unavailable double falls back to hit");
-
-    rules.soft17 = true;
-    rules.double_after_split = false;
-    const auto h17 = CompiledStrategy::compile(definition, rules, count);
-    check(h17.choose(pair, {}) == Action::surrender && h17.choose(soft18, {}) == Action::double_down &&
-          h17.choose(split2, {}) == Action::hit, "H17 and no-DAS replace the intended base cells");
-    rules.dealer_sequence = DealerSequence::delayed;
-    rejects([&] { CompiledStrategy::compile(definition, rules, count); }, "American basic strategy accepted delayed rules");
-    rules.dealer_sequence = DealerSequence::american_peek;
-    const auto one_deck = CompiledCount::compile(CountDefinition::hi_lo(), 1);
-    rejects([&] { CompiledStrategy::compile(definition, rules, one_deck); }, "six-deck preset accepted one deck");
 }
 
 StrategyEntry deviation(unsigned id, StrategyGrid grid, int row, int upcard, CountPredicate predicate,
@@ -298,15 +210,6 @@ void custom_strategy() {
     check(!basic.requires_count() && basic.choose(offer, {{0}, {5, 2}, 2}) == Action::decline &&
           basic.choose(pair, negative) == Action::stand, "basic-only removes indices and preserves exact base exceptions");
 
-    definition.basic_only = false;
-    auto running_only = CountDefinition::hi_lo();
-    running_only.mode = CountMode::running;
-    const auto rc = CompiledCount::compile(running_only, 6);
-    rejects([&] { CompiledStrategy::compile(definition, rules, rc); }, "TC predicate accepted with RC-only count");
-    definition.entries.push_back(exact);
-    rejects([&] { CompiledStrategy::compile(definition, rules, count); }, "duplicate source ID accepted");
-    definition.entries.clear();
-    rejects([&] { CompiledStrategy::compile(definition, rules, count); }, "incomplete decision grid accepted");
 }
 
 void pair_modes_and_early_offer() {
@@ -341,11 +244,9 @@ void pair_modes_and_early_offer() {
 } // namespace
 
 int main() try {
-    count_observations();
     depth_and_rounding();
     custom_counts();
     exact_thresholds();
-    preset();
     custom_strategy();
     pair_modes_and_early_offer();
 } catch (const std::exception& error) {

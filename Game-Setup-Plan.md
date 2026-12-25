@@ -1,6 +1,6 @@
 # Game setup plan
 
-[UI scope](UI-Plan.md) · [Data contracts](Data-Contracts.md) · [Table model](Table-Model.md) · [Outlook](Outlook-Plan.md) · [Build plan](Game-Setup-Build-Plan.md)
+[UI scope](UI-Plan.md) · [Data contracts](Data-Contracts.md) · [Table model](Table-Model.md) · [Results](Results-Plan.md) · [Build plan](Game-Setup-Build-Plan.md)
 
 Game setup is where a user describes a table, the players at it and how much to simulate. The models and simulator inputs described here exist. The page does not. A [clickable mockup](mockups/game-setup.html) shows the layout and awaits final approval. Items marked **Decision** were chosen while writing this plan and have not been individually confirmed.
 
@@ -8,9 +8,9 @@ Game setup is where a user describes a table, the players at it and how much to 
 
 Three sections, listed on the left: **Table**, **Players** and **Run**. The page opens on Players. A bar along the bottom always shows a one-line summary, the number of problems and the Run button. Clicking a problem goes to the control that fixes it.
 
-Counting, strategy and entry rules are reached through a player, so they have no section of their own. Bets are not on this page. They are priced from saved results in Outlook, and the player panel says so.
+Counting, strategy and entry rules are reached through a player, so they have no section of their own. Set table bet limits on this page and edit bets by count on the Results page.
 
-At the 1010 × 680 minimum window, the player panel covers the right side of the table and the selected seat scrolls into view.
+The window can shrink to 1010 × 600. The table drawing shrinks to fit, and the open player panel sits beside it, so every seat stays visible.
 
 ## Approved look
 
@@ -60,13 +60,13 @@ A table drawn from above with the dealer at the top and seven seats around the e
 
 | Part | Controls |
 |---|---|
-| Header | Name, saved player it came from, modified actions, duplicate, remove, **Analyze this player** |
+| Header | Name, saved player it came from, modified actions, duplicate, remove, **Show this player's results** |
 | Counting | Counting system or None, **Edit**, **Use deviations** switch |
 | Basic strategy | Strategy, **Edit chart** |
 | Hands and entry | One spot, two spots, or a second spot at a chosen count. Play every round, or start in or out, enter at and leave at chosen counts |
-| Results to record | Off or on. Optional win and loss counts, action counts and full distribution |
+| Results to record | Off or on. Optional win and loss counts, how often each play was made and full range of outcomes |
 
-With no counting system, hide the deviations switch and every count-based choice. Turning **Use deviations** off also turns off insurance, because plain basic strategy never insures. The count still drives entry and, in Outlook, bets.
+With no counting system, hide the deviations switch and every count-based choice. Turning **Use deviations** off also turns off insurance, because plain basic strategy never insures. The count still drives entry and, on the Results page, bets.
 
 ## Basic strategy chart
 
@@ -110,6 +110,7 @@ Changing count type or tags leaves the deviation numbers alone but warns that th
 | Splitting | Up to **4** hands. Resplit aces: **off** |
 | Surrender | None or **late** |
 | Insurance | **Offered**, not offered, or blackjack only |
+| Bets | Optional minimum and maximum in whole cents. Blank leaves that bound open. Limits apply to the initial bet per spot before splits and doubles. |
 | Advanced | Early surrender, surrender by dealer card, after a split or on more than two cards, hitting split aces, splitting unlike tens, dealer's second card taken late and which bets are then lost |
 
 Early surrender uses a fixed built-in policy that the chart cannot change yet. Show that beside the option. The built-in chart also assumes the dealer checks for blackjack, so a late second card shows a warning.
@@ -118,10 +119,11 @@ Early surrender uses a fixed built-in policy that the chart cannot change yet. S
 
 - **Amount:** 10 million, **100 million** or 1 billion rounds, or a custom number of rounds or shoes. The 100 million default is a starting point to confirm against real precision and timing.
 - **Advanced:** seed, worker count and low priority.
-- **Running again** deals new cards, even with the same seed, so results can be combined for more precision. **Repeat exactly**, offered beside a matching saved result, deals that result's cards again.
-- **Run** freezes the resolved inputs. If a matching saved result exists, offer **Open existing result** beside Run.
-- During a run, show progress with **Stop and save** and **Cancel and discard**. The setup stays editable. On completion, offer **Open in Outlook** without leaving the page automatically.
+- **Running again** deals new cards, even with the same seed, so results can be combined for more precision. **Rerun with the same cards**, offered beside a matching saved result, deals that result's cards again.
+- **Run** freezes the resolved inputs. If a matching saved result exists, offer **View saved result** beside Run.
+- During a run, show progress with **Stop and save** and **Stop and discard**. The setup stays editable. On completion, offer **View results** without leaving the page automatically.
 - **Add to queue** freezes the current setup as a scenario. The first version adds one at a time. Building a grid of rule combinations comes later.
+- Table bet limits are frozen with each queued scenario or immediate run. The workspace remembers the limits for each saved result. Opening or rerunning a matching saved result uses the current limits, because they don't affect the cards.
 
 ## Problems shown to the user
 
@@ -163,7 +165,7 @@ The resolver writes only differences from the built-in play, in a fixed order. T
 
 The [build plan](Game-Setup-Build-Plan.md) has the stages, checks and decisions to confirm. In short: finish the mockup and approve it, then build the page shell with Table and Run, Players, the strategy chart, the counting editor and the queue.
 
-Opening a running-count result in Outlook sets the bet ramp to running count. The ramp covers −20 to +20, so Knock-Out in an eight-deck shoe, which starts at −28, puts its lowest counts in the end cell.
+Opening a running-count result on the Results page sets the bet ramp to running count. The ramp covers −20 to +20, so Knock-Out in an eight-deck shoe, which starts at −28, puts its lowest counts in the end cell.
 
 ## Acceptance
 
@@ -174,4 +176,4 @@ Opening a running-count result in Outlook sets the bet ramp to running count. Th
 - Edit a strategy after a run and after queueing. The saved result and queued scenario are unchanged.
 - Complete every table action by keyboard. Meet the [response targets](UI-Plan.md#responsiveness-and-live-resizing) with the chart open during a run.
 
-[SetupChecks.cs](tests/Runner/SetupChecks.cs), [SetupEditingChecks.cs](tests/Runner/SetupEditingChecks.cs) and [SetupRunChecks.cs](tests/Runner/SetupRunChecks.cs) cover the model and simulator parts of this list. The page behavior has no tests yet.
+[SetupChecks.cs](tests/Runner/SetupChecks.cs) and [SetupRunChecks.cs](tests/Runner/SetupRunChecks.cs) cover the model and simulator parts of this list. The page behavior has no tests yet.

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Media.Imaging;
 
 namespace Blackjack.Desktop.Views;
 
@@ -119,51 +118,5 @@ public partial class MainWindow
         var mb = (GC.GetTotalAllocatedBytes() - _startBytes) / 1e6;
         string edit = _editMs > 0 ? $"{_editMs:F2} ms" : "—";
         Detail.Text = $"{_sampleCount:N0} samples   ·   {mb:F1} MB allocated   ·   Gen 0 GC  {GC.CollectionCount(0) - _collections}   ·   Last edit  {edit}";
-    }
-
-    // End-to-end check using the real window and controls, opt-in only.
-    private async Task VerifyAsync()
-    {
-        await Task.Delay(700);
-        var initial = Win.Text;
-        _editors[23].Text = "75";
-        await Task.Delay(250);
-        if (_bets[23] != 75 || Win.Text == initial) throw new InvalidOperationException("Edit failed");
-        _editors[23].Text = "80";
-        _editors[23].Text = "";
-        await Task.Delay(100);
-        if (_bets[23] != 75) throw new InvalidOperationException("Stale result");
-        ResetBets(null, new RoutedEventArgs());
-        await Task.Delay(250);
-        if (Win.Text != initial) throw new InvalidOperationException("Reset failed");
-        using (var bitmap = new RenderTargetBitmap(PixelSize.FromSize(ClientSize, 1)))
-        {
-            bitmap.Render(this);
-            bitmap.Save(Path.Combine(AppContext.BaseDirectory, "preview.png"), PngBitmapEncoderOptions.Default);
-        }
-        foreach (bool loaded in new[] { false, true })
-        {
-            if (loaded) ToggleLoad(null, new RoutedEventArgs());
-            await Task.Delay(600);
-            var edits = new double[24];
-            for (int i = 0; i < edits.Length; i++)
-            {
-                int wager = i % 2 == 0 ? 75 : 50;
-                _editors[23].Text = wager.ToString();
-                await Task.Delay(40);
-                if (_bets[23] != wager) throw new InvalidOperationException("Edit did not complete");
-                edits[i] = _editMs;
-            }
-            Array.Sort(edits);
-            Console.WriteLine($"{_load.Workers} workers, edit p95 {edits[22]:F2} ms, max {edits[^1]:F2} ms");
-            int updates = _updates;
-            ToggleSweep(null, new RoutedEventArgs());
-            while (_sweepStart != 0 && !_closed) await Task.Delay(100);
-            if (_closed) return;
-            if (_sizeChanges < 10 || _updates != updates || (loaded && _load.Iterations == 0))
-                throw new InvalidOperationException("Resize or load check failed");
-            Console.WriteLine($"{_load.Workers} workers, {_sizeChanges} resizes. {Timing.Text} | {Detail.Text}");
-        }
-        Close();
     }
 }

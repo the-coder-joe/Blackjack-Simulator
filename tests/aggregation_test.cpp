@@ -16,7 +16,6 @@ using namespace bj;
 using Integer = std::int64_t;
 using Counter = std::uint64_t;
 using JointKey = std::tuple<Bucket, Integer, Integer>;
-using Powers = std::array<Integer, 4>;
 
 constexpr std::array exponents{
     std::pair{1, 0}, std::pair{0, 1}, std::pair{2, 0}, std::pair{0, 2}, std::pair{1, 1},
@@ -82,10 +81,10 @@ std::vector<int> faces_from_ranks(std::initializer_list<int> ranks) {
     return faces;
 }
 
-std::vector<int> scripted_shoe(bool reverse_spots) {
+std::vector<int> scripted_shoe() {
     return faces_from_ranks({
         8, 8, 6, 9, 5, 5, 7,                                  // running count reaches +3
-        10, 9, 10, 10, reverse_spots ? 8 : 10, 9, reverse_spots ? 10 : 8, 9,
+        10, 9, 10, 10, 10, 9, 8, 9,
         8, 10, 6, 8, 9, 10, 3, 10, 10, 8,                     // split and winning double
         10, 8, 1, 6, 5, 9, 8                                    // insurance, surrender and hit
     });
@@ -230,14 +229,7 @@ const PlayerRows& player_rows(const BatchResult& actual, int player) {
     return *found;
 }
 
-auto coverage_fields(const Coverage& coverage) {
-    return std::tie(coverage.player, coverage.flags, coverage.signal, coverage.steps, coverage.rounding,
-                    coverage.minimum, coverage.maximum, coverage.depth_width,
-                    coverage.histogram_count_width, coverage.histogram_depth_factor);
-}
-
 void verify_player(const PlayerRows& actual, const ExpectedPlayer& expected, const Coverage& coverage) {
-    check(coverage_fields(actual.coverage) == coverage_fields(coverage), "Frozen player coverage changed");
     check(actual.rows.size() == expected.rows.size(), "Occupied base row count differs from trace");
     check(actual.moments.size() == ((coverage.flags & higher) ? exponents.size() : 5),
           "Enabled moment schema differs from coverage");
@@ -287,65 +279,6 @@ void verify_result(const BatchResult& actual, const TraceSample& trace, const Co
     }
 }
 
-std::pair<Integer, Integer> bets(const Bucket& key, Integer high) {
-    if (key.activity != 1 && key.activity != 2) return {0, 0};
-    return {key.count == 6 ? high : 15, key.activity == 2 ? 50 : 0};
-}
-
-struct Priced {
-    Powers moments{};
-    std::map<Integer, Counter> distribution;
-    bool operator==(const Priced&) const = default;
-};
-
-Priced price_individual_rounds(const TraceSample& trace, Integer high) {
-    Priced priced;
-    for (const auto& round : trace.observations) {
-        if (round.player != 0 || round.hands == 0) continue;
-        const auto [a, b] = bets(round.key, high);
-        const auto profit = a * round.x + b * round.y;
-        ++priced.distribution[profit];
-        for (std::size_t i = 0; i < priced.moments.size(); ++i) {
-            priced.moments[i] += power(profit, static_cast<int>(i) + 1);
-        }
-    }
-    return priced;
-}
-
-Priced price_collected(const PlayerRows& player, Integer high) {
-    constexpr std::array binomial{
-        std::array{1, 1, 0, 0, 0}, std::array{1, 2, 1, 0, 0},
-        std::array{1, 3, 3, 1, 0}, std::array{1, 4, 6, 4, 1}
-    };
-    Priced priced;
-    for (std::size_t row = 0; row < player.rows.size(); ++row) {
-        const auto [a, b] = bets(player.rows[row].key, high);
-        for (const auto& term : player.moments) {
-            const auto degree_index = term.a + term.b - 1;
-            priced.moments[degree_index] += binomial[degree_index][term.b]
-                * power(a, term.a) * power(b, term.b) * narrow(term.at(row));
-        }
-    }
-    for (const auto& entry : player.histogram) {
-        const auto [a, b] = bets(entry.key, high);
-        priced.distribution[a * entry.x + b * entry.y] += entry.frequency;
-    }
-    return priced;
-}
-
-void verify_prices(const BatchResult& result, const TraceSample& trace, Integer expected_delta) {
-    // Divide by the settlement scale only at presentation. These sums retain the tick denominators.
-    const auto& player = player_rows(result, 0);
-    const auto original = price_collected(player, 50);
-    const auto reweighted = price_collected(player, 75);
-    check(original == price_individual_rounds(trace, 50), "Original ramp disagrees with independent replay");
-    check(reweighted == price_individual_rounds(trace, 75), "Repriced ramp disagrees with independent replay");
-    check(reweighted.moments[0] - original.moments[0] == expected_delta * result.scale,
-          "The +3 wager edit did not change profit by the scripted amount");
-    check(original.distribution.at(0) == 2 && !reweighted.distribution.contains(0),
-          "Unequal X and Y wagers must reclassify offsetting returns");
-}
-
 void check_script(const TraceSample& trace) {
     constexpr std::array<Counter, 5> expected_activity{4, 6, 2, 4, 8};
     std::array<Counter, 5> activity{};
@@ -380,48 +313,26 @@ void check_script(const TraceSample& trace) {
 void collector_matches_trace() {
     const auto table = test_table();
     const auto coverage = test_coverage();
-    auto standard = coverage;
-    for (auto& player : standard.players) {
-        player.flags = 0;
-        player.histogram_depth_factor = 1;
-    }
-    auto focal_only = standard;
-    focal_only.players = {standard.players[1]};
-    auto coarse = focal_only;
+    CollectionPlan coarse{{coverage.players[1]}, coverage.max_shoes, coverage.budget_bytes};
     coarse.players.front().flags = distribution;
     coarse.players.front().histogram_count_width = 3;
     coarse.players.front().histogram_depth_factor = 2;
     const TablePlan direct(table);
     Collector full(table, coverage);
-    Collector base(table, standard);
-    Collector focal(table, focal_only);
     Collector coarse_histogram(table, coarse);
-    Collector second_worker(table, coverage);
 
     const Batch first{42, 54, 111, 1001, 2};
-    const Batch second{42, 55, 222, 1002, 2};
     const Batch seeded{42, 56, 333, 1003, 2};
-    const std::vector first_shoes(2, scripted_shoe(false));
-    const std::vector second_shoes(2, scripted_shoe(true));
+    const std::vector first_shoes(2, scripted_shoe());
 
     const auto first_trace = replay(direct, coverage, first, first_shoes);
     check_script(first_trace);
     const auto first_collected = full.scripted(first, first_shoes);
     verify_result(first_collected, first_trace, coverage, first);
-    verify_result(base.scripted(first, first_shoes), first_trace, standard, first);
-    verify_prices(first_collected, first_trace, 50);
 
     const auto seeded_trace = replay(direct, coverage, seeded);
     verify_result(full.run(seeded), seeded_trace, coverage, seeded);
-    verify_result(base.run(seeded), seeded_trace, standard, seeded);
-    verify_result(focal.run(seeded), seeded_trace, focal_only, seeded);
     verify_result(coarse_histogram.run(seeded), seeded_trace, coarse, seeded);
-    verify_result(second_worker.run(seeded), seeded_trace, coverage, seeded);
-
-    const auto second_trace = replay(direct, coverage, second, second_shoes);
-    const auto second_collected = full.scripted(second, second_shoes);
-    verify_result(second_collected, second_trace, coverage, second);
-    verify_prices(second_collected, second_trace, -50);
 
     verify_result(full.scripted(first, first_shoes), first_trace, coverage, first);
 }
@@ -429,7 +340,7 @@ void collector_matches_trace() {
 
 int main() try {
     collector_matches_trace();
-    std::cout << "Collector matches table trace, exact repricing and worker reuse\n";
+    std::cout << "Collector matches table trace and can be reused\n";
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

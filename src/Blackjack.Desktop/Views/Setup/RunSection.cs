@@ -9,18 +9,18 @@ namespace Blackjack.Desktop.Views.Setup;
 public sealed partial class SetupView
 {
     readonly Grid runColumns = new() { ColumnDefinitions = new("1.1*,*"), ColumnSpacing = 12 };
-    readonly TextBlock description = Small(), status = Heading(""), progressText = Small(), matchText = Small();
+    readonly TextBlock description = Small(), status = Heading(""), progressText = Small(), speedText = Small(), matchText = Small();
     readonly TextBlock runningScenario = Small();
-    readonly Button openSaved = ActionButton("Open in Outlook", style: "primary");
-    readonly Button openMatch = ActionButton("Open existing result");
-    readonly Button repeatMatch = ActionButton("Repeat exactly");
+    readonly Button openSaved = ActionButton("View results", style: "primary");
+    readonly Button openMatch = ActionButton("View saved result");
+    readonly Button repeatMatch = ActionButton("Rerun with the same cards");
     readonly Button stop = ActionButton("Stop and save");
-    readonly Button discard = ActionButton("Cancel and discard");
+    readonly Button discard = ActionButton("Stop and discard");
     readonly Button barStatus = ActionButton("");
     readonly List<Button> starts = [];
     readonly ProgressBar progress = new()
     {
-        Maximum = 100, Height = 8, MinHeight = 8, CornerRadius = new(4), Foreground = Brush.Parse("#006b53"), Background = Line
+        Maximum = 100, Height = 8, MinHeight = 8, CornerRadius = new(4), Foreground = Palette.Accent, Background = Line
     };
     readonly TextBlock editing = Small();
     readonly TextBlock blocked = Small();
@@ -84,8 +84,9 @@ public sealed partial class SetupView
         refresh.Add(() => rounds.IsVisible = !(editor.IsVisible = Preset() == 0));
 
         runAdvanced = Advanced(left, "Advanced run settings");
-        Typed(runAdvanced, "Seed", SetupInput.Seed, SetupField.Seed);
-        Typed(runAdvanced, "Workers", SetupInput.Workers, SetupField.Workers, Small($"blank = automatic ({model.AutomaticWorkers})"));
+        Typed(runAdvanced, "Random seed", SetupInput.Seed, SetupField.Seed,
+            Small("Running again with the same seed still deals new cards."));
+        Typed(runAdvanced, "CPU threads", SetupInput.Workers, SetupField.Workers, Small($"blank = automatic ({model.AutomaticWorkers})"));
         Row(runAdvanced, "Priority", Toggle("Run at low priority", () => model.LowPriority, v => model.LowPriority = v));
         var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
         actions.Children.Add(RunButton("Start simulation"));
@@ -104,6 +105,8 @@ public sealed partial class SetupView
         AutomationProperties.SetName(progress, "Simulation progress");
         state.Children.Add(progress);
         state.Children.Add(progressText);
+        ToolTip.SetTip(speedText, "Speed and CPU use are averages since this run started. CPU use is the app's share of the whole computer.");
+        state.Children.Add(speedText);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         stop.Click += (_, _) => model.StopAndSave();
         discard.Click += (_, _) => model.CancelAndDiscard();
@@ -114,7 +117,7 @@ public sealed partial class SetupView
         state.Children.Add(buttons);
         state.Children.Add(editing);
         openSaved.Click += (_, _) => OpenSaved();
-        openMatch.Click += (_, _) => { if (model.Match is { } match) OpenResultRequested?.Invoke(match.RunId, match.PlayerIndex); };
+        openMatch.Click += (_, _) => { if (model.Match is { } match) OpenResultRequested?.Invoke(match.RunId, match.PlayerIndex, model.CurrentBetLimits); };
         repeatMatch.Click += (_, _) =>
         {
             if (!model.CanRun || model.Match is not { } match) return;
@@ -124,14 +127,46 @@ public sealed partial class SetupView
         var details = Card(right, "What will run");
         details.Children.Add(description);
         details.Children.Add(PlayerList());
-        details.Children.Add(Small("Bets are set later in Outlook."));
+        details.Children.Add(Small("You set bets later, on the Results page."));
         BuildQueue(right);
         return runColumns;
     }
 
     void OpenSaved()
     {
-        if (model.Run.RunId is Guid id) OpenResultRequested?.Invoke(id, model.Run.PlayerIndex);
+        if (model.Run.RunId is Guid id) OpenResultRequested?.Invoke(id, model.Run.PlayerIndex, model.ResultBetLimits(id));
+    }
+
+    static string PhaseLabel(SetupRunPhase phase) => phase switch
+    {
+        SetupRunPhase.Stopping => "Stopping…",
+        SetupRunPhase.Discarded => "Run discarded",
+        SetupRunPhase.Failed => "Run failed",
+        _ => phase.ToString()
+    };
+
+    static string Duration(TimeSpan time)
+    {
+        var seconds = (long)time.TotalSeconds;
+        return seconds < 60 ? $"{seconds} s" : seconds < 3600 ? $"{seconds / 60} min {seconds % 60} s" :
+            $"{seconds / 3600:N0} h {seconds % 3600 / 60} min";
+    }
+
+    internal static string SpeedLabel(SetupRunPhase phase, SimulationProgress? progress)
+    {
+        bool active = phase is SetupRunPhase.Running or SetupRunPhase.Stopping;
+        if (!active && phase != SetupRunPhase.Saved) return "";
+        if (progress is not { DealerRounds: > 0 }) return active ? "Measuring speed…" : "";
+        var rate = progress.DealerRoundsPerSecond;
+        var speed = (rate >= 1_000_000 ? $"{rate / 1_000_000:0.0} million" : $"{rate:N0}") + " rounds per second";
+        if (!active) return $"Took {Duration(progress.Elapsed)} · {speed}";
+        var parts = new List<string> { $"{Duration(progress.Elapsed)} elapsed" };
+        // A stop request makes the time to the full amount meaningless.
+        if (phase == SetupRunPhase.Running && progress.EstimatedRemaining is { } left)
+            parts.Add($"about {Duration(TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)))} left");
+        parts.Add(speed);
+        if (progress.ProcessCpuUsage is { } cpu) parts.Add($"{cpu:P0} CPU");
+        return string.Join(" · ", parts);
     }
 
     void UpdateRun()
@@ -147,14 +182,14 @@ public sealed partial class SetupView
         blocked.IsVisible = errors > 0;
         blocked.Text = $"{Count((ulong)errors, "error")} to fix before this can run.";
         matchText.IsVisible = openMatch.IsVisible = repeatMatch.IsVisible = model.Match != null && errors == 0;
-        matchText.Text = $"A saved result matches these inputs · {model.Match?.DealerRounds:N0} rounds. " +
-            "Run deals new cards. Repeat exactly deals that result's cards again.";
+        matchText.Text = $"You already have a saved result for this setup · {model.Match?.DealerRounds:N0} rounds. " +
+            "Run deals new cards. Rerun with the same cards deals that result's cards again.";
         repeatMatch.IsEnabled = model.CanRun;
         result.IsVisible = state.Phase != SetupRunPhase.Idle;
         progress.IsVisible = editing.IsVisible = active;
         editing.Text = model.IsQueueRunning
             ? "You can keep editing. Stopping leaves the waiting scenarios queued."
-            : "You can keep editing. This run uses the inputs it started with.";
+            : "You can keep editing. Changes won't affect this run.";
         var scenario = model.CurrentScenario;
         var target = scenario?.Target ?? frozenTarget;
         bool shoes = target.Kind == SimulationTargetKind.Shoes;
@@ -165,7 +200,7 @@ public sealed partial class SetupView
         {
             SetupRunPhase.Saved => finished,
             SetupRunPhase.Discarded when state.Error != null => "Stopped",
-            _ => state.Phase.ToString()
+            _ => PhaseLabel(state.Phase)
         };
         if (model.IsQueueRunning)
             status.Text = model.IsStopping ? "Stopping queue" : scenario == null ? "Starting queue" :
@@ -175,8 +210,8 @@ public sealed partial class SetupView
         // Visible from every section, so a run is never out of sight.
         barStatus.IsVisible = active || state.RunId != null;
         barStatus.Content = model.IsQueueRunning ? $"Queue · {Math.Floor(progress.Value)}%" :
-            active ? $"{state.Phase} {Math.Floor(progress.Value)}%" : $"{finished} · Open in Outlook";
-        AutomationProperties.SetName(barStatus, active ? "Show run progress" : "Open latest run in Outlook");
+            active ? $"{PhaseLabel(state.Phase)} {Math.Floor(progress.Value)}%" : $"{finished} · View results";
+        AutomationProperties.SetName(barStatus, active ? "Show run progress" : "View results of the latest run");
         var unit = shoes ? "shoe" : "round";
         progressText.Text = state.Phase switch
         {
@@ -185,6 +220,8 @@ public sealed partial class SetupView
             SetupRunPhase.Failed => state.Error,
             _ => $"{progress.Value:0.##}% · {done:N0} of {Count(target.Count, unit)}"
         };
+        speedText.Text = SpeedLabel(state.Phase, state.Progress);
+        speedText.IsVisible = speedText.Text.Length > 0;
         stop.IsVisible = discard.IsVisible = active && !model.IsStopping;
         openSaved.IsVisible = !active && state.Phase == SetupRunPhase.Saved && state.RunId != null;
         UpdateQueue();

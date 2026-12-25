@@ -9,9 +9,9 @@ namespace Blackjack.Desktop.Views.Setup;
 
 public sealed partial class SetupView
 {
-    static readonly IBrush Muted = Brush.Parse("#526860");
-    static readonly IBrush Line = Brush.Parse("#dce7e0");
-    static readonly IBrush Loss = Brush.Parse("#a74234");
+    static readonly IBrush Muted = Palette.Muted;
+    static readonly IBrush Line = Palette.Line;
+    static readonly IBrush Loss = Palette.Loss;
 
     static TextBlock Small(string text = "") => new()
     {
@@ -62,10 +62,15 @@ public sealed partial class SetupView
         var card = Card(parent);
         var button = ActionButton("▶  Advanced", name, "disclosure");
         var group = new StackPanel { Spacing = 8, IsVisible = false };
+        AutomationProperties.SetItemStatus(button, "Collapsed");
         button.Click += (_, _) => group.IsVisible = !group.IsVisible;
         group.PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty) button.Content = group.IsVisible ? "▼  Advanced" : "▶  Advanced";
+            if (e.Property == IsVisibleProperty)
+            {
+                button.Content = group.IsVisible ? "▼  Advanced" : "▶  Advanced";
+                AutomationProperties.SetItemStatus(button, group.IsVisible ? "Expanded" : "Collapsed");
+            }
         };
         card.Children.Add(button);
         card.Children.Add(group);
@@ -141,7 +146,7 @@ public sealed partial class SetupView
         return new Border
         {
             Child = panel, HorizontalAlignment = name == "Amount" ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
-            Background = Brush.Parse("#edf3ef"), BorderBrush = Line, BorderThickness = new Thickness(1),
+            Background = Palette.Track, BorderBrush = Line, BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8), Padding = new Thickness(2)
         };
     }

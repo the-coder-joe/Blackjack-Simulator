@@ -41,12 +41,12 @@ Everything here is built except the queue runner. The build plan says [when each
 Each new run gets its own range of random streams. The range must not overlap any saved, queued or active run, whatever their seeds, because combining and comparing check streams.
 
 - A queued scenario reserves its range when it is added.
-- **Repeat exactly** reuses a saved run's seed, first stream, batch size and amount. The seed alone no longer reproduces a run.
+- **Rerun with the same cards** reuses a saved run's seed, first stream, batch size and amount. The seed alone no longer reproduces a run.
 - Results already saved from stream 0 stay usable on their own. Those that share streams still cannot be combined or compared with error estimates.
 
-### Compact result for Outlook
+### Compact result for Results
 
-Outlook used to load every shoe-depth row and then ignore depth. `Pricing.CompactSample` reads one player's archive in batches and keeps totals by statistical group and count. Outlook reprices from those totals.
+Results used to load every shoe-depth row and then ignore depth. `Pricing.CompactSample` reads one player's archive in batches and keeps totals by statistical group and count. Results reprices from those totals.
 
 - Prices, frequencies and error estimates must equal the full calculation.
 - Bets that vary by depth, and calculations that need the full distribution, still use the archive.
@@ -59,7 +59,7 @@ Outlook used to load every shoe-depth row and then ignore depth. `Pricing.Compac
 | 500 million rounds, all recording options | Does not open. Reading from disk takes 4 to 5 s | 16 ms, after 2.4 s to open |
 | Rows in the 100 million result | 1,337,885 | 13,706 |
 
-Times are for pricing alone in a warm process, from [OutlookRepricing](benchmarks/OutlookRepricing/Program.cs). Prices matched the full calculation exactly in every case.
+Times are for pricing alone in a warm process, from [ResultsRepricing](benchmarks/ResultsRepricing/Program.cs). Prices matched the full calculation exactly in every case.
 
 ### One record per queued scenario
 

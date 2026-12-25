@@ -44,8 +44,6 @@ Distribution groups by player, statistical group, played activity, configured pr
 
 Select collectors during compilation. Keep optional data separate from standard rows. Check integer products for overflow before multiplying, especially fourth powers. Budget memory by player and worker and show the estimated size before submission. If sparse collection exceeds the supported budget, fail visibly without silently dropping outcomes or changing resolution.
 
-[Collection fixture](tests/collection_fixture.cpp) compares full repriced histograms and mixed moments to individual replay over 144 wager pairs in one synthetic played bucket. Zero-net rounds change from four to one when only X doubles. This verifies the arithmetic, not the production collector, UI or archive.
-
 ## What is one observation?
 
 Finalize the dealer cycle once. For each recorded player, combine all splits, doubles and insurance into x and y, each net of stake and in units of its own initial spot. Set y to zero for one spot. Store one observation per player per dealer cycle, plus residual search opportunities. A player with two spots has two original hands but shares one dealer cycle. Never sum dealer rounds across players.
@@ -113,5 +111,3 @@ Dense Standard slots, occupied indices, sparse Distribution pages and worker scr
 Use 64-bit counts at the native boundary. Verify both v2 widths and sign reconstruction against an exact tick oracle, including near width-selection thresholds and cases that widen beyond `Int128` on the managed side. Legacy v1 rows carry normalized binary64 moments. For example, a net payout of 6:5 has an exact tick representation, while its normalized value of 1.2 and its square of 1.44 both require binary64 rounding. Conversion from a v1 row cannot recover the exact tick sums. Retry insufficient buffers with identical batch identity. Reject duplicate batches, malformed counts and nonfinite legacy values.
 
 ## Evidence
-
-[Aggregation fixture](tests/aggregation_fixture.cpp) checks 91 ramps against direct replay on two players and three synthetic groups with unequal opportunity counts. Includes half-count keys, depth-dependent wagers, joint gains and losses, offsetting spots, idle time, a split return, natural, double, surrender and a counter above 2³². Inputs are fabricated bucket observations. Three groups demonstrate mechanics only. The fixture is neither a statistical validation of interval coverage nor a production accumulator benchmark.

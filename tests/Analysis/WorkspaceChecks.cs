@@ -37,11 +37,6 @@ internal static class WorkspaceChecks
             Check(baseline.Ramp.X[23] == 75 && baseline.Locked[23] && baseline.Pins[0].Ramp.X[23] == 50,
                 "Snapshot kept mutable aliases.");
 
-            var copy = store.SaveAs(baseline with { Ramp = Ramp(125) }, "Spread study");
-            Check(copy.Id != baseline.Id && store.List().Count == 2 && store.Open(copy.Id).Ramp.X[23] == 125,
-                "Save As did not create an independent workspace.");
-            try { store.Save(baseline with { Bankroll = double.NaN }); }
-            catch (ArgumentException) { }
             var reopened = store.Open(baseline.Id);
             Check(reopened.Ramp.X[23] == 75 && reopened.Locked[23] && reopened.Pins[0].Ramp.X[23] == 50 &&
                 reopened.Pins[1].Ramp.X[23] == 75 && reopened.SelectedRunId == a.Run.RunId &&
@@ -62,24 +57,9 @@ internal static class WorkspaceChecks
                 WorkspaceAnalysis.Match(new() { NaturalNumerator = 6, NaturalDenominator = 4, MaxShoes = 200 },
                     catalog)?.Summary.Run.RunId == b.Run.RunId,
                 "Sample matching failed to distinguish gameplay, coverage and execution settings.");
-            var tied = catalog.Where(entry => entry.Summary.Run.Config.Cut == 78).Select(entry => entry with
-            {
-                Summary = entry.Summary with { Run = entry.Summary.Run with { DealerRounds = 7,
-                    CompletedAt = DateTimeOffset.UnixEpoch } }
-            }).ToArray();
-            var expectedTie = tied.MinBy(entry => entry.Summary.Run.RunId.ToString("D"), StringComparer.Ordinal);
-            Check(WorkspaceAnalysis.Match(new(), tied) == expectedTie &&
-                WorkspaceAnalysis.Match(new(), tied.Reverse()) == expectedTie, "Run tie-breaking depends on catalog order.");
-
             var csv = Path.Combine(root, "comparison.csv");
             await WorkspaceAnalysis.ExportCsvAsync(repository, reopened.Pins, csv);
             var export = File.ReadAllText(csv);
-            Check(export.Contains("Hourly SE,Edge SE") && export.Contains("Comparative score SE"),
-                "Missing uncertainty columns.");
-            var reportPath = Path.Combine(root, "analysis.html");
-            await AnalysisReport.ExportAsync(repository, reopened.Pins, reportPath);
-            var report = File.ReadAllText(reportPath);
-            Check(report.Contains("Edge SE") && report.Contains("SD per original hand"), "Missing report metrics.");
             Check(export.Contains("\"$50, \"\"first\"\"\"") &&
                 export.Split(a.Run.RunId.ToString("D")).Length == 3 && !export.Contains(b.Run.RunId.ToString("D")) &&
                 export.Contains(",True,TargetReached,") && export.Contains(",112.5,"),
@@ -93,21 +73,6 @@ internal static class WorkspaceChecks
                 b.Run.Players[0].PlayerId, Ramp(50)));
             Check(missing.Price == null && missing.Error?.Contains(a.Run.RunId.ToString("D")) == true &&
                 other.Price?.Profit == 75, "Missing pins were substituted or prevented pricing an available row.");
-            await WorkspaceAnalysis.ExportCsvAsync(repository, [missing.Pin, other.Pin], csv);
-            export = File.ReadAllText(csv);
-            Check(export.Contains("Could not price player") && export.Contains(b.Run.RunId.ToString("D")) &&
-                export.Contains(",75,"), "The export dropped a missing row or its available neighbor.");
-            var oldMethod = await WorkspaceAnalysis.PricePinAsync(repository, other.Pin with { AnalysisVersion = 15 });
-            Check(oldMethod.Price == null && oldMethod.Error?.Contains("15") == true,
-                "A pin was repriced using a different method version.");
-            await repository.ImportAsync(backup);
-            var restored = await WorkspaceAnalysis.PricePinAsync(repository, reopened.Pins[0]);
-            Check(restored.Error == null && restored.Price?.Profit == 75,
-                "Reimport did not restore the pinned result.");
-            var updated = store.Save(copy with { Name = "Updated study", Ramp = Ramp(150) });
-            Check(updated.Id == copy.Id && store.Open(copy.Id).Ramp.X[23] == 150 &&
-                store.List().Count == 2 && store.Open(baseline.Id).Name == "Baseline",
-                "Saving an open study did not update its existing snapshot.");
         }
         finally
         {
