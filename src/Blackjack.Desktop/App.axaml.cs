@@ -20,7 +20,8 @@ public partial class App : Avalonia.Application
             var args = Environment.GetCommandLineArgs();
             var folder = Path.Combine(Environment.GetFolderPath(
                 Environment.SpecialFolder.LocalApplicationData), "BlackjackSimulator");
-            if (args.Any(arg => arg.StartsWith("--verify-", StringComparison.Ordinal))) Palette.Apply(args.Contains("--dark"));
+            if (args.Any(arg => arg.StartsWith("--verify-", StringComparison.Ordinal)))
+                Palette.Apply(args.Contains("--dark"), Palette.Felts.FirstOrDefault(felt => args.Contains("--" + felt.Name.ToLowerInvariant())));
             else Palette.Load(folder);
             if (args.Contains("--prototype"))
                 desktop.MainWindow = new MainWindow();

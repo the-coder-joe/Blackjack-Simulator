@@ -62,14 +62,16 @@ public partial class Workbench
 
         await SetupStateChecks.RunAsync(Path.Combine(root, "state-checks"));
         var unreadable = Palette.UnreadablePair();
-        CheckSetup(unreadable == null, $"Text stays readable in light and dark {unreadable}".TrimEnd());
-        var startedDark = Palette.Dark;
-        Palette.Apply(!startedDark);
+        CheckSetup(unreadable == null, $"Text stays readable on every felt, in light and dark {unreadable}".TrimEnd());
+        CheckSetup(Palette.Felts.Skip(2).All(felt => felt.Colors.Keys.ToHashSet().SetEquals(Palette.Felts[1].Colors.Keys)), "Every felt sets the same colors");
+        var (startedDark, startedFelt) = (Palette.Dark, Palette.Felt);
+        var otherFelt = Palette.Felts.First(felt => felt != startedFelt);
+        Palette.Apply(!startedDark, otherFelt);
         Palette.Save(root);
-        Palette.Apply(startedDark);
+        Palette.Apply(startedDark, startedFelt);
         Palette.Load(root);
-        CheckSetup(Palette.Dark != startedDark, "The chosen theme is remembered");
-        Palette.Apply(startedDark);
+        CheckSetup(Palette.Dark != startedDark && Palette.Felt == otherFelt, "The chosen theme and felt are remembered");
+        Palette.Apply(startedDark, startedFelt);
         await WalkthroughPlayers();
         Click("Table");
         await CapturePage("table", compact: true);

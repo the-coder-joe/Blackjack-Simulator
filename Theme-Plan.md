@@ -1,6 +1,6 @@
 # Theme plan
 
-Dark mode first, then felt colors. Part 1 is built. Part 2 is not started. Each stage ends in its own commit. [Game setup in dark](mockups/dark-game-setup.html) · [Results in dark](mockups/dark-results.html)
+Dark mode first, then felt colors. Both parts are built. Each stage ends in its own commit. [Game setup in dark](mockups/dark-game-setup.html) · [Results in dark](mockups/dark-results.html)
 
 ## What you will get
 
@@ -12,10 +12,6 @@ A **Theme** button in the top bar, next to Open result file, with two independen
 | Felt | Green, Blue, Burgundy | 5–6 |
 
 Changes apply immediately and are remembered. Any felt works in light or dark.
-
-## Before starting
-
-This work is on the `color-themes` branch in its own worktree. It sits on a commit marked TEMP, a snapshot of work that was still uncommitted on `game-setup-page`. When that work lands, move only the theme commits onto it with `git rebase --onto game-setup-page <TEMP commit> color-themes`, and rerun the walkthroughs.
 
 ## Part 1 · Dark mode
 
@@ -69,22 +65,21 @@ Mock up both on the seat table and the strategy chart, in light and dark.
 
 The chart is the main risk. Its Stand, Split and unchanged squares are greens chosen for green felt, Hit is a red-brown that could disappear on burgundy, and Surrender is a purple close to blue. The action colors should stay the same on every felt, so adjust the felt shade or square edges first.
 
-Mocked up on 2026-12-25 in the same pages as dark mode, using their Felt button: [Game setup](mockups/dark-game-setup.html) and [Results](mockups/dark-results.html). The colors are in [felt-colors.css](mockups/felt-colors.css). Choices to approve:
+Mocked up on 2026-12-25 in the same pages as dark mode, using their Felt button: [Game setup](mockups/dark-game-setup.html) and [Results](mockups/dark-results.html). The colors are in [felt-colors.css](mockups/felt-colors.css). Choices:
 
 - Hit, Stand, Double, Split and Surrender keep the same colors on every felt. Neutral squares (play as its total, and squares without deviations) follow the felt.
 - Gains stay green and losses red on every felt. Buttons, selections and the profit graph follow the felt.
 - Card backs match the felt. Gold details stay.
 
-**Done when** you approve both, and every action is easy to tell apart on each felt.
+**Approved** on 2026-12-25.
 
 ### Stage 6 · Build them
 
-- Give each felt its own set of colors, with light and dark accent values. Switching felt swaps that set and leaves Appearance alone.
-- Add Felt to the Theme menu and the saved preferences.
-- Replace the fixed green felt color expected by `Workbench.EditorDiagnostics.cs`.
-- Run the contrast check on all six combinations. Run the full walkthroughs on green, and capture the seat table, chart and Results page for the others.
+Built on 2026-12-25. Each felt is one list of colors in `Palette.Felts`, holding what differs from green. The Theme menu, the saved choice and the contrast check all read that list, so a fourth felt needs only a new entry there.
 
-**Done when** all six combinations pass and adding a fourth felt needs only a new color set and a menu entry.
+- Choosing a felt leaves Light or Dark alone, and the other way round. Both are saved in `preferences.json`.
+- The standard controls keep the first dark colors they load, so changing felt in the dark loads a fresh copy of their styles.
+- Add `--blue` or `--burgundy` to a walkthrough to check that felt, with or without `--dark`. The setup walkthrough checks contrast on all six combinations.
 
 ## Decisions
 
@@ -96,7 +91,7 @@ Confirmed on 2026-12-25:
 | How far a felt color reaches | The felt, top bar, buttons and page tints all change. |
 | Order | Dark mode before the other felt colors. |
 
-Still a proposal: gold details stay on every felt.
+Gold details, the action colors on the chart, and green gains and red losses stay the same on every felt.
 
 ## Not included
 

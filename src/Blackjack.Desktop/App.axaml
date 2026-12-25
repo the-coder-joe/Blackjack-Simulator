@@ -2,29 +2,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="using:Blackjack.Desktop.Views"
              x:Class="Blackjack.Desktop.App"
              Name="Blackjack Simulator">
-    <Application.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <!-- The standard borders are close to white in the dark. -->
-                <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#456055"/>
-                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#7FA292"/>
-                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#5BBD9B"/>
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
-        </ResourceDictionary>
-    </Application.Resources>
     <Application.Styles>
-        <FluentTheme>
-            <!-- The parts of standard controls that the styles below leave alone. -->
-            <FluentTheme.Palettes>
-                <ColorPaletteResources x:Key="Dark" Accent="#0B7A5F" RegionColor="#15211D" ErrorText="#F29A8A"
-                    AltHigh="#0F1916" AltMediumHigh="#0F1916" AltMedium="#0F1916" AltMediumLow="#0F1916" AltLow="#0F1916"
-                    BaseHigh="#E6F0EB" BaseMediumHigh="#C3D3CB" BaseMedium="#A1B6AC" BaseMediumLow="#5F786D" BaseLow="#2A3B35"
-                    ChromeHigh="#456055" ChromeMedium="#1A2924" ChromeMediumLow="#1A2924" ChromeLow="#101A17"
-                    ChromeDisabledHigh="#2A3B35" ChromeDisabledLow="#8CA79B" ListLow="#2A3F37" ListMedium="#344C43"/>
-            </FluentTheme.Palettes>
-        </FluentTheme>
+        <!-- Palette.cs replaces this in the dark, with colors to match the felt. -->
+        <FluentTheme/>
         <Style Selector="Button.primary"><Setter Property="Background" Value="{x:Static t:Palette.AccentFill}"/><Setter Property="Foreground" Value="White"/></Style>
         <StyleInclude Source="avares://Blackjack.Desktop/Views/Setup/SetupStyles.axaml"/>
         <StyleInclude Source="avares://Blackjack.Desktop/Views/Setup/EditorStyles.axaml"/>

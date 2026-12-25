@@ -68,16 +68,29 @@ public partial class Workbench : Window
 
     void SetupTheme()
     {
-        void Choose(bool dark)
+        var felts = Palette.Felts.Select(felt => (Felt: felt, Item: new MenuItem
         {
-            Palette.Apply(dark);
-            ThemeDark.IsChecked = dark;
-            ThemeLight.IsChecked = !dark;
+            Header = $"{felt.Name} felt", ToggleType = MenuItemToggleType.Radio, GroupName = "Felt"
+        })).ToList();
+        void Check()
+        {
+            (ThemeDark.IsChecked, ThemeLight.IsChecked) = (Palette.Dark, !Palette.Dark);
+            foreach (var (felt, item) in felts) item.IsChecked = felt == Palette.Felt;
+        }
+        void Choose(bool dark, Felt felt)
+        {
+            Palette.Apply(dark, felt);
+            Check();
             if (!verify) Guard(() => { Palette.Save(root); return Task.CompletedTask; });
         }
-        (ThemeDark.IsChecked, ThemeLight.IsChecked) = (Palette.Dark, !Palette.Dark);
-        ThemeLight.Click += (_, _) => Choose(false);
-        ThemeDark.Click += (_, _) => Choose(true);
+        foreach (var (felt, item) in felts)
+        {
+            ((MenuFlyout)ThemeButton.Flyout!).Items.Add(item);
+            item.Click += (_, _) => Choose(Palette.Dark, felt);
+        }
+        Check();
+        ThemeLight.Click += (_, _) => Choose(false, Palette.Felt);
+        ThemeDark.Click += (_, _) => Choose(true, Palette.Felt);
     }
 
     // A visible test window takes the user's keyboard, and their clicks break the test.
@@ -85,7 +98,10 @@ public partial class Workbench : Window
     {
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         var screens = window.Screens.All;
-        window.Position = new(screens.Max(s => s.Bounds.Right) + 100, screens.Min(s => s.Bounds.Y));
+        var outside = new Avalonia.PixelPoint(screens.Max(s => s.Bounds.Right) + 100, screens.Min(s => s.Bounds.Y));
+        window.Position = outside;
+        // Windows can pull a new window back onto a screen as it opens.
+        window.Opened += (_, _) => window.Position = outside;
         window.ShowActivated = false;
         window.ShowInTaskbar = false;
     }

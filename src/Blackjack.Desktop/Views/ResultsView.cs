@@ -196,7 +196,7 @@ internal partial class ResultsView : UserControl
                 SetText(editor, getDraft(count) ?? accepted[editor]);
                 editor.IsEnabled = canEdit && display != null && display.RampIssue == null && cell?.Locked == false;
                 bars[count].Height = max > 0 && cell != null ? Math.Max(1, (double)(cell.Wager / max) * 32) : 1;
-                contributions[count].Text = SignedMoney(cell?.Contribution); contributions[count].Foreground = cell?.Contribution < 0 ? Loss : Accent;
+                contributions[count].Text = SignedMoney(cell?.Contribution); contributions[count].Foreground = cell?.Contribution < 0 ? Loss : Palette.Gain;
             }
             if (display != null && !initialPositioned)
             {

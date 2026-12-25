@@ -18,6 +18,7 @@
       <MenuFlyout Placement="BottomEdgeAlignedRight">
        <MenuItem x:Name="ThemeLight" Header="Light" ToggleType="Radio" GroupName="Appearance"/>
        <MenuItem x:Name="ThemeDark" Header="Dark" ToggleType="Radio" GroupName="Appearance"/>
+       <Separator/>
       </MenuFlyout>
      </Button.Flyout>
     </Button>
