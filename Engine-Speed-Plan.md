@@ -1,6 +1,6 @@
 # Engine speed plan
 
-Status: stages 1–3 were built on 2026-12-25 and are in `master`. Stage 4 works on the `compiler-training` branch, but its gain on the default setup is below the 10% limit, so it is not merged.
+Status: stages 1–4 were built on 2026-12-25. Stage 4 was kept for its gain on the general engine, although the default run gains less than the 10% limit. Stage 5 is next.
 
 **Goal.** Make large runs about 5–8× faster on the CPU with identical results, using code that a GPU version can later share. Every stage is useful on its own, so the work can stop after any of them.
 
@@ -73,7 +73,7 @@ These keep the GPU option open. Rules 1–3 also make the CPU version fast.
 | 1 · Stop repeating batches (done) | No batch is simulated twice | About 1.15× on large runs | 15 minutes |
 | 2 · Fast engine, common setups (done) | Default setups use the fast loop | About 8× | 1–2 hours |
 | 3 · Fast engine, more setups (done) | Most setups use the fast loop | About 5–7× for those setups | 1–2 hours |
-| 4 · Compiler training (built, not merged) | Release builds are tuned from a recorded run | 2% on the default run, 21% on the general engine | 30 minutes |
+| 4 · Compiler training (done) | Release builds are tuned from a recorded run | 2% on the default run, 21% on the general engine | 30 minutes |
 | 5 · GPU trial | A measured answer on whether a GPU is worth it | Unknown | 1–2 hours |
 | 6 · GPU in the app | GPU option with CPU fallback | Set by stage 5 | Several hours |
 
