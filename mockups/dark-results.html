@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dark Results mockup · Blackjack Simulator</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #fff; --ink: #15322b; --muted: #526860; --line: #dce7e0;
+  --soft: #f4f8f5; --jade: #006b53; --pale: #e9f5ed; --loss: #a74234;
+  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #eef3ef; color: var(--ink); }
+h1, h2, h3, p, dl, dd { margin: 0; }
+h1 { font-size: clamp(23px,3vw,34px); font-weight: 690; line-height: 1.12; letter-spacing: -.04em; }
+h2 { font-size: 22px; line-height: 1.16; letter-spacing: -.03em; }
+h3 { font-size: 15px; font-weight: 680; letter-spacing: -.01em; }
+small, .small { color: var(--muted); font-size: 12px; }
+button, input, select { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--jade); outline-offset: 2px; }
+.number, td, dd, input { font-variant-numeric: tabular-nums; }
+.plus { color: var(--jade); }
+.minus { color: var(--loss); }
+.wrap { max-width: 1288px; padding-inline: clamp(12px,3.2vw,40px); margin-inline: auto; }
+.mast { background: #173730; color: #f2faf4; }
+.mast .wrap { min-height: 49px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; }
+.mark { color: #a2d9be; font: 23px/1 Georgia,serif; }
+.mast small { color: #c9ded2; }
+.intro { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 14px; padding-block: 24px 15px; }
+.intro p { margin-top: 5px; color: var(--muted); }
+main { padding-bottom: 20px; }
+.workspace { background: var(--paper); border: 1px solid #d6e3da; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 24px -19px #17373077; }
+.scenario, .foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px 18px; padding: 14px 18px; }
+.scenario p { margin-top: 5px; color: var(--muted); font-size: 12px; }
+.sample { display: inline-flex; align-items: center; gap: 7px; color: var(--jade); font-size: 12px; font-weight: 650; }
+.sample::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #398567; }
+.panel { padding: 14px 18px; }
+.panel:focus-visible { outline-offset: -3px; }
+.card { border: 1px solid var(--line); border-radius: 11px; min-width: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+.card-head p { color: var(--muted); font-size: 12px; }
+.control { min-height: 31px; background: var(--paper); border: 1px solid #cedeD4; border-radius: 6px; padding: 3px 8px; font-size: 12px; font-weight: 640; }
+.control:hover { background: var(--pale); }
+.primary { background: var(--jade); border-color: var(--jade); color: #fff; }
+.primary:hover { background: #00553f; }
+input { min-width: 0; width: 100%; height: 29px; background: #fff; border: 1px solid #ceddd3; border-radius: 5px; padding: 3px 5px; text-align: right; appearance: textfield; }
+input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+input:hover { border-color: #88ab98; }
+input:focus { border-color: var(--jade); }
+.settings { display: flex; flex-wrap: wrap; gap: 7px 12px; }
+.settings label { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.settings input { width: 65px; }
+.settings [data-setting=pace] { width: 48px; }
+.outlook-grid { display: grid; gap: 12px; }
+.outlook-grid { grid-template-columns: minmax(245px, .8fr) minmax(0, 1.8fr); }
+.hero, .projection, .horizontal { padding: 12px 14px; }
+.hero { background: linear-gradient(145deg,#ecf7ee,#f8fbf8 90%); }
+.hero h3 { color: #315548; }
+.hero-value { font-size: clamp(35px, 5vw, 56px); line-height: 1.1; letter-spacing: -.075em; font-weight: 680; white-space: nowrap; }
+.hero-unit { white-space: nowrap; color: var(--muted); font-size: 12px; }
+.hero dl { margin-block: 9px 11px; border-top: 1px solid var(--line); }
+dl div { display: flex; justify-content: space-between; gap: 6px; padding-block: 5px; border-bottom: 1px solid var(--line); }
+dt { color: var(--muted); }
+dd { font-weight: 650; text-align: right; }
+canvas { display: block; width: 100%; height: 157px; margin-top: 3px; }
+.legend { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 14px; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 13px; height: 8px; border-radius: 2px; background: #dcefe4; border: 1px solid #c0decc; }
+.legend .mean-key { height: 2px; border: 0; background: var(--jade); }
+.projection-values { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); }
+.projection-values > div { padding-inline: 8px; }
+.projection-values > div:first-child { padding-left: 0; }
+.projection-values > div + div { border-left: 1px solid var(--line); }
+.projection-values strong { display: block; font-size: 14px; }
+.horizontal { margin-top: 12px; }
+.rungs { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 5px; margin-top: 8px; }
+.rung { display: grid; gap: 4px; text-align: center; min-width: 0; }
+.rung label { font-size: 12px; font-weight: 680; }
+.rung input { text-align: center; }
+.rung small { font-size: 11px; white-space: nowrap; }
+.tower { display: grid; align-items: end; justify-items: center; height: 32px; background: #f1f6f2; border-bottom: 1px solid var(--line); border-radius: 4px 4px 0 0; }
+.tower i { width: 48%; border-radius: 3px 3px 0 0; background: #80b99d; }
+[data-index="6"] .tower i { background: var(--jade); }
+[data-index="6"] input { border-color: #6ca78b; background: #eef8f1; }
+.foot { padding-block: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 770px) {
+  .intro { grid-template-columns: 1fr; align-items: start; gap: 10px; padding-top: 16px; }
+  .outlook-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 575px) {
+  .rungs { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .scenario, .panel, .foot { padding-inline: 10px; }
+  .hero, .projection, .horizontal { padding-inline: 8px; }
+}
+@media (max-width: 350px) {
+  .mast small { font-size: 10px; }
+}
+</style>
+<link rel="stylesheet" href="dark-theme.css">
+<header class="mast">
+  <div class="wrap">
+    <div class="brand"><span class="mark" aria-hidden="true">♠</span> Blackjack Simulator</div>
+    <button type="button" class="theme-btn" id="theme">Theme: Dark</button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro"><h1>Results</h1></div>
+  <div class="workspace">
+    <header class="scenario">
+      <div>
+        <h2>Six-deck shoe · Hi-Lo</h2>
+        <p>S17 · DAS · Late surrender · No RSA · 3:2 · 78 cards cut off (75% penetration) · 1 spot</p>
+      </div>
+      <span class="sample">Synthetic example</span>
+    </header>
+    <section class="panel" id="outlook" aria-label="Results"></section>
+    <footer class="foot">
+      <span>Illustrative model · Independent rounds · USD</span>
+      <button type="button" class="control" data-action="reset">Reset example</button>
+    </footer>
+  </div>
+  <div role="status" class="sr-only" id="status"></div>
+</main>
+<script>
+document.querySelector("#theme").onclick = event => {
+  const dark = document.documentElement.dataset.theme !== "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  event.currentTarget.textContent = "Theme: " + (dark ? "Dark" : "Light");
+  dispatchEvent(new Event("themechange"));
+};
+</script>
+<script>
+// Synthetic count distribution and player edges for the UI mockups.
+window.scenario = function (bets, bankroll, pace) {
+  const buckets = [
+    // True count, frequency, player edge
+    ["≤-3", 0.115, -0.0240],
+    ["-2",  0.085, -0.0140],
+    ["-1",  0.135, -0.0090],
+    ["0",   0.330, -0.0040],
+    ["+1",  0.115,  0.0015],
+    ["+2",  0.073,  0.0070],
+    ["+3",  0.050,  0.0125],
+    ["+4",  0.034,  0.0180],
+    ["+5",  0.023,  0.0235],
+    ["≥+6", 0.040,  0.0360],
+  ];
+  const rows = buckets.map(([label, freq, edge], i) => {
+    const bet = Number(bets[i]);
+    return { label, freq, edge, bet, win: freq * bet * edge * pace };
+  });
+  const avg = rows.reduce((sum, r) => sum + r.freq * r.bet, 0);
+  const mean = rows.reduce((sum, r) => sum + r.freq * r.bet * r.edge, 0);
+
+  // Independent rounds, with a within-bucket SD of 1.15 initial bets.
+  const variance = rows.reduce((sum, r) => sum + r.freq * (
+    (1.15 * r.bet) ** 2 + (r.bet * r.edge - mean) ** 2
+  ), 0);
+  const n0 = mean > 0 ? variance / mean ** 2 : Infinity;
+  const risk = bankroll <= 0 ? 1 : variance === 0 ? 0 :
+    Math.exp(-2 * Math.max(0, mean) * bankroll / variance);
+
+  // Scale this ramp to full Kelly on $10,000 at 100 rounds per hour.
+  const score = 10000 * 100 / n0;
+  return {
+    rows, win: mean * pace, sd: Math.sqrt(variance * pace), risk, avg,
+    edge: avg ? mean / avg : 0, n0, score,
+  };
+};
+</script>
+
+<script>
+(() => {
+  const defaults = { bets: [10, 10, 10, 10, 20, 40, 50, 80, 100, 120], bankroll: 15000, pace: 100, hours: 100 };
+  const snapshot = draft => ({ ...draft, bets: draft.bets.slice() });
+  let state = snapshot(defaults);
+  let result;
+  const el = (q, root = document) => root.querySelector(q);
+  const all = q => [...document.querySelectorAll(q)];
+  const run = draft => scenario(draft.bets, draft.bankroll, draft.pace);
+  const cash = (value, digits = 2) =>
+    (value < 0 ? "−" : "") + "$" + Math.abs(value).toLocaleString("en-US", {
+      minimumFractionDigits: digits, maximumFractionDigits: digits,
+    });
+  const percent = (value, digits = 2) => (value * 100).toFixed(digits).replace("-", "−") + "%";
+  const range = bets => cash(Math.min(...bets), 0) + "–" + cash(Math.max(...bets), 0);
+  const value = (name, tag = "span") => `<${tag} class="number" data-value="${name}"></${tag}>`;
+  const stats = names => `<dl>${names.map(([label, key]) => `<div><dt>${label}</dt>${value(key, "dd")}</div>`).join("")}</dl>`;
+  const settings = () => `
+    <div class="settings" aria-label="Analysis inputs">
+      <label>Bankroll $ <input aria-label="Bankroll in dollars" type="number" min="1" max="9999999" data-setting="bankroll"></label>
+      <label>Rounds / h <input aria-label="Rounds per hour" type="number" min="1" max="500" data-setting="pace"></label>
+    </div>`;
+  const hero = () => `<section class="card hero">
+    <h3>Expected hourly win</h3>
+    <div>${value("win", "strong").replace('class="number"', 'class="number hero-value"')} <span class="hero-unit">/ hour</span></div>
+    ${stats([["Hourly standard deviation","sd"],["Risk of ruin","risk"],["Player edge","edge"]])}
+    ${settings()}
+  </section>`;
+  const rampInputs = run(state).rows;
+  const wager = (row, index, id = "") => `<input type="number" min="1" max="9999" aria-label="Wager at true count ${row.label} in dollars" data-wager="${index}" ${id ? `id="${id}"` : ""}>`;
+  const compactRamp = variant => `<section class="card horizontal">
+    <div class="card-head">
+      <h3>Wager by true count</h3>
+      <p>${value("range", "b")} · Wager ($) above hourly contribution</p>
+    </div>
+    <div class="rungs">${rampInputs.map((row, index) => {
+      const id = variant + "-wager-" + index;
+      return `<div class="rung" data-index="${index}">
+        <div class="tower" aria-hidden="true"><i data-tower="${index}"></i></div>
+        <label for="${id}">${row.label}</label>
+        ${wager(row, index, id)}
+        <small class="number" data-contribution="${index}"></small>
+      </div>`;
+    }).join("")}</div>
+  </section>`;
+  const metricRows = [
+    ["Win / h","win"], ["Std. dev. / h","sd"], ["Risk of ruin","risk"],
+    ["Player edge","edge"], ["Average bet","avg"],
+  ];
+  el("#outlook").innerHTML = `<div class="outlook-grid">
+    ${hero()}
+    <section class="card projection">
+      <div class="card-head">
+        <div><h3>Profit over time</h3><p>Estimated cumulative profit</p></div>
+        <select class="control" aria-label="Projection horizon" data-setting="hours">
+          ${[10, 50, 100, 500].map(hours => `<option value="${hours}">${hours} hours</option>`).join("")}
+        </select>
+      </div>
+      <canvas role="img" aria-label="Projected profit over time"></canvas>
+      <div class="legend"><span><i class="mean-key"></i>Expected profit</span><span><i></i>Central 90% range</span></div>
+      <div class="projection-values">
+        ${[["5th percentile","low"],["Expected","expected"],["95th percentile","high"]].map(([label, key]) =>
+          `<div><small>${label}</small>${value(key, "strong")}</div>`).join("")}
+      </div>
+    </section>
+  </div>${compactRamp("outlook")}`;
+  const canvas = el("canvas");
+  function drawProjection() {
+    if (!result) return;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (!width || !height) return;
+    const ratio = devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(ratio, ratio);
+    ctx.font = '11px "Segoe UI", sans-serif';
+    const dark = document.documentElement.dataset.theme === "dark";
+    const color = (light, night) => dark ? night : light;
+    const mid = result.win * state.hours;
+    const spread = 1.645 * result.sd * Math.sqrt(state.hours);
+    const low = Math.min(0, mid - spread, -spread * .55);
+    const high = Math.max(0, mid + spread, spread * .55);
+    const rawStep = (high - low) / 3;
+    const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+    const step = [1, 2, 5, 10].find(n => n * magnitude >= rawStep) * magnitude;
+    const min = Math.floor(low / step) * step;
+    const max = Math.ceil(high / step) * step;
+    const left = Math.max(49, Math.ceil(ctx.measureText(cash(min, 0)).width) + 9,
+      Math.ceil(ctx.measureText(cash(max, 0)).width) + 9);
+    const right = width - 12;
+    const top = 12;
+    const bottom = height - 19;
+    const x = t => left + (right - left) * t;
+    const y = v => bottom - (bottom - top) * (v - min) / (max - min);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let tick = min; tick <= max; tick += step) {
+      ctx.strokeStyle = color("#e0ebe4", "#293c35");
+      ctx.beginPath();
+      ctx.moveTo(left, y(tick));
+      ctx.lineTo(right, y(tick));
+      ctx.stroke();
+      ctx.fillStyle = color("#526860", "#a1b6ac");
+      ctx.fillText(cash(tick, 0), left - 7, y(tick));
+    }
+    const points = (direction, reverse) => {
+      for (let index = 0; index <= 80; index++) {
+        const t = reverse ? 1 - index / 80 : index / 80;
+        ctx.lineTo(x(t), y(mid * t + direction * spread * Math.sqrt(t)));
+      }
+    };
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(0));
+    points(1, false);
+    points(-1, true);
+    ctx.closePath();
+    ctx.fillStyle = color("#dcefe4", "#24483b");
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(left, y(0));
+    ctx.lineTo(right, y(0));
+    ctx.strokeStyle = color("#8dac9c", "#6f9484");
+    ctx.setLineDash([3, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(left, y(0));
+    ctx.lineTo(right, y(mid));
+    ctx.strokeStyle = color("#006b53", "#66d1ac");
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = color("#006b53", "#66d1ac");
+    ctx.beginPath();
+    ctx.arc(right, y(mid), 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = color("#526860", "#a1b6ac");
+    ctx.textBaseline = "top";
+    [0, .5, 1].forEach((t, index) => {
+      ctx.textAlign = ["left", "center", "right"][index];
+      ctx.fillText((state.hours * t) + " h", x(t), bottom + 6);
+    });
+  }
+  new ResizeObserver(drawProjection).observe(canvas);
+  addEventListener("themechange", drawProjection);
+
+  const percentages = ["risk", "edge"];
+  const forecast = () => {
+    const expected = result.win * state.hours;
+    const spread = 1.645 * result.sd * Math.sqrt(state.hours);
+    return { low: expected - spread, expected, high: expected + spread };
+  };
+  const format = (key, data) => percentages.includes(key) ? percent(data[key]) : cash(data[key]);
+  function setTone(node, value) {
+    node.classList.toggle("plus", value > 0);
+    node.classList.toggle("minus", value < 0);
+  }
+  function refresh() {
+    result = run(state);
+    const projection = forecast();
+    const values = {
+      ...Object.fromEntries(metricRows.map(([, key]) => [key, format(key, result)])),
+      range: range(state.bets),
+      ...Object.fromEntries(Object.entries(projection).map(([key, total]) => [key, cash(total, 0)])),
+    };
+    all("[data-value]").forEach(node => {
+      const key = node.dataset.value;
+      node.textContent = values[key];
+      if (["win", "edge"].includes(key)) setTone(node, result[key]);
+    });
+    all("[data-setting]").forEach(input => {
+      const desired = state[input.dataset.setting];
+      if (Number(input.value) !== desired) input.value = desired;
+    });
+    all("[data-wager]").forEach(input => {
+      const desired = state.bets[input.dataset.wager];
+      if (Number(input.value) !== desired) input.value = desired;
+    });
+    all("[data-contribution]").forEach(node => {
+      const contribution = result.rows[node.dataset.contribution].win;
+      node.textContent = cash(contribution);
+      setTone(node, contribution);
+    });
+    const maxBet = Math.max(...state.bets);
+    all("[data-tower]").forEach(node => { node.style.height = state.bets[node.dataset.tower] / maxBet * 100 + "%"; });
+    canvas.setAttribute("aria-label", `Projected profit over ${state.hours} hours. Expected profit ${values.expected}, central 90% range from ${values.low} to ${values.high}.`);
+    drawProjection();
+  }
+
+  function announce(message) { el("#status").textContent = message; }
+  el(".workspace").addEventListener("click", event => {
+    const action = event.target.closest("[data-action]")?.dataset.action;
+    if (action !== "reset") return;
+    state = snapshot(defaults);
+    announce("Example wagers and analysis inputs restored.");
+    refresh();
+  });
+  el(".workspace").addEventListener("input", event => {
+    const input = event.target;
+    const { wager, setting } = input.dataset;
+    if (wager === undefined && setting === undefined) return;
+    if (!input.value || !input.validity.valid) return;
+    const next = Number(input.value);
+    if (wager === undefined) state[setting] = next;
+    else state.bets[wager] = next;
+    refresh();
+  });
+  el(".workspace").addEventListener("focusout", event => {
+    const input = event.target;
+    const { wager, setting } = input.dataset;
+    if (wager === undefined && setting === undefined) return;
+    if (input.value && input.validity.valid) return;
+    input.value = wager === undefined ? state[setting] : state.bets[wager];
+    announce("Value restored to the last valid input.");
+  });
+  refresh();
+})();
+</script>
+</html>
+

@@ -1,0 +1,65 @@
+/* Proposed dark colors for Game setup and Results. Light mode is unchanged. */
+.theme-btn { border: 1px solid #ffffff40; border-radius: 6px; background: transparent; color: #e4eee9; font-size: 13px; font-weight: 640; padding: 4px 12px; min-height: 29px; }
+.theme-btn:hover { background: #24483f; }
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --page: #0e1714; --paper: #15211d; --soft: #101a17; --raised: #20302a; --field: #0f1916;
+  --ink: #e6f0eb; --muted: #a1b6ac; --line: #293c35; --edge: #456055;
+  --fill: #0b7a5f; --fill-hover: #086650; --jade: #66d1ac; --pale: #20332c;
+  --loss: #f29a8a; --warn: #f0c96d; --warn-bg: #322a12; --warn-line: #665321;
+  --err-bg: #3a1f1a; --err-line: #74392f; --err: #f7b9ad;
+}
+:root[data-theme=dark] body { background: var(--page); }
+:root[data-theme=dark] .mast { background: #0a1210; border-bottom: 1px solid var(--line); }
+:root[data-theme=dark] .mast nav button[aria-current=page] { background: #24483f; color: #f2faf4; }
+/* Text and lines use the lighter green. Filled controls use the darker one. */
+:root[data-theme=dark] :is(.btn.primary, .btn[aria-pressed=true], .chip.ana, .primary) { background: var(--fill); border-color: var(--fill); color: #fff; }
+:root[data-theme=dark] :is(.btn.primary, .primary):hover { background: var(--fill-hover); }
+:root[data-theme=dark] :is(input[type=checkbox], input[type=radio], progress) { accent-color: var(--jade); }
+:root[data-theme=dark] input[type=checkbox][role=switch] { background: #5d7d72; }
+:root[data-theme=dark] input[type=checkbox][role=switch]:checked { background: var(--fill); }
+:root[data-theme=dark] :is(input[type=number], input[type=text], select) { background: var(--field); border-color: var(--edge); color: var(--ink); }
+:root[data-theme=dark] .btn:not(.primary, .quiet, [aria-pressed=true]) { background: var(--raised); }
+:root[data-theme=dark] .btn:not(.primary, [aria-pressed=true]):hover { background: #2a3f37; }
+:root[data-theme=dark] .seg { background: var(--field); }
+:root[data-theme=dark] :is(.seg input:checked + span, .seg button[aria-selected=true], .seg button[aria-pressed=true], .sections button[aria-current=page]) { background: #2a4038; color: var(--jade); }
+:root[data-theme=dark] .chip { background: var(--raised); }
+:root[data-theme=dark] .chip.mod { background: var(--warn-bg); }
+:root[data-theme=dark] .chip.rec { background: var(--pale); border-color: var(--edge); }
+:root[data-theme=dark] :is(.note.error, .count-btn.error) { background: var(--err-bg); color: var(--err); }
+:root[data-theme=dark] .btn.count-btn.error { background: var(--err-bg); }
+:root[data-theme=dark] .btn.count-btn.warn { background: var(--warn-bg); }
+:root[data-theme=dark] .badge { background: var(--raised); }
+:root[data-theme=dark] .badge.error { background: #a74234; }
+:root[data-theme=dark] .badge.warn { background: #665321; color: #ffe6a8; }
+:root[data-theme=dark] .bar { border-color: var(--line); }
+:root[data-theme=dark] .tray-item { background: var(--raised); }
+:root[data-theme=dark] .tray-item.default { background: transparent; border-color: var(--edge); }
+:root[data-theme=dark] .panel:not([aria-label=Results]) { background: var(--paper); border-color: var(--edge); }
+:root[data-theme=dark] :is(.pop, dialog) { background: #1a2924; border-color: var(--edge); box-shadow: 0 14px 38px -8px #000c; }
+:root[data-theme=dark] #toast { background: #e6f0eb; color: #15322b; }
+/* The felt keeps its colors and gains an edge against the dark page. */
+:root[data-theme=dark] :is(.stage-wrap, .ed-body) { box-shadow: inset 0 0 0 1px #3d6153; }
+:root[data-theme=dark] .ed-body .btn:not(.primary) { background: transparent; }
+:root[data-theme=dark] .ed-body .btn:not(.primary):hover:not(:disabled) { background: #ffffff1c; }
+:root[data-theme=dark] .ed-body .seg { background: #00000038; }
+:root[data-theme=dark] .ed-body .seg :is(input:checked + span, button[aria-selected=true], button[aria-pressed=true]) { background: #f0d999; color: #2a2208; }
+:root[data-theme=dark] .ed-body input[type=checkbox][role=switch]:checked { background: #e2c46f; }
+:root[data-theme=dark] .ed-body :is(input[type=number], select) { background: #06211a; border-color: #7f9d91; }
+:root[data-theme=dark] .seat .chip.mod { background: #e9b9543d; color: #ffdf9c; }
+:root[data-theme=dark] .seat .chip.ana { background: #f0d999; color: #2a2208; }
+:root[data-theme=dark] .seat .chip:not(.mod, .ana) { background: #ffffff1f; }
+:root[data-theme=dark] .seat .btn.menu-btn { background: transparent; }
+
+/* Results */
+:root[data-theme=dark] .welcome { background: #172c24; border-color: var(--edge); }
+:root[data-theme=dark] .workspace { border-color: var(--line); }
+:root[data-theme=dark] .hero { background: linear-gradient(145deg, #1b352b, #15211d 90%); }
+:root[data-theme=dark] .hero h3 { color: #b7d3c6; }
+:root[data-theme=dark] .control:not(.primary) { background: var(--raised); border-color: var(--edge); }
+:root[data-theme=dark] .legend i:not(.mean-key, [class^=a-], .corner-key) { background: #24483b; border-color: #3d6b59; }
+:root[data-theme=dark] .tower { background: var(--field); }
+:root[data-theme=dark] .tower i { background: #3f7d66; }
+:root[data-theme=dark] [data-index="6"] .tower i { background: var(--jade); }
+:root[data-theme=dark] [data-index="6"] input { background: #1b352b; border-color: var(--jade); }
