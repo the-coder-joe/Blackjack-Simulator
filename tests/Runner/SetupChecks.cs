@@ -15,6 +15,8 @@ internal static class SetupChecks
         NativeContract();
         Resolution();
         EditorHelpers();
+        StripAgreesWithPlan();
+        CountEdits();
         Library();
     }
 
@@ -167,24 +169,107 @@ internal static class SetupChecks
             new(Sixteen, PlayAction.Hit, -2, true), new(Sixteen, PlayAction.Surrender, -4, true),
             new(Sixteen, PlayAction.Double, 2), new(Sixteen, PlayAction.Hit, 4),
             new(Sixteen, PlayAction.Surrender, 1, When: Soft17.DealerHits)] };
-        var plays = StrategyPlays.AtCounts(Sixteen, chart, count, false, -5, 5)!;
+        var plays = StrategyPlays.AtCounts(Sixteen, chart, count, false, Enumerable.Range(-5, 11))!;
         Check(plays.SequenceEqual(new PlayAction?[] { PlayAction.Surrender, PlayAction.Surrender, PlayAction.Hit,
             PlayAction.Hit, PlayAction.Stand, PlayAction.Stand, PlayAction.Stand, PlayAction.Double,
             PlayAction.Double, PlayAction.Hit, PlayAction.Hit }), "count strip boundaries and ordering");
-        Check(StrategyPlays.AtCounts(Sixteen, chart, count, true, 1, 1)![0] == PlayAction.Surrender &&
-            StrategyPlays.AtCounts(Sixteen, chart, count, false, 1, 1)![0] == PlayAction.Stand &&
-            StrategyPlays.AtCounts(Sixteen, chart, count, true, 1, 1, false)![0] == PlayAction.Stand, "rule and deviations off");
+        Check(StrategyPlays.AtCounts(Sixteen, chart, count, true, [1])![0] == PlayAction.Surrender &&
+            StrategyPlays.AtCounts(Sixteen, chart, count, false, [1])![0] == PlayAction.Stand &&
+            StrategyPlays.AtCounts(Sixteen, chart, count, true, [1], false)![0] == PlayAction.Stand, "rule and deviations off");
         var pair = new StrategySquare(HandKind.Pair, 10, 6);
-        Check(StrategyPlays.AtCounts(pair, chart, count, false, 0, 0)![0] == null, "pair as total");
+        Check(StrategyPlays.AtCounts(pair, chart, count, false, [0])![0] == null, "pair as total");
         Check(StrategyPlays.ValidActions(pair, []) && !StrategyPlays.ValidActions(Sixteen, [PlayAction.Split, PlayAction.Hit]) &&
             !StrategyPlays.ValidDeviation(Sixteen, PlayAction.Split), "allowed plays");
-        Check(StrategyPlays.AtCounts(Sixteen, chart, count with { Deviations = [new(Sixteen, PlayAction.Hit, 0),
-            new(Sixteen, PlayAction.Stand, 0, true)] }, false, -1, 1) == null &&
-            StrategyPlays.AtCounts(Sixteen, chart, count with { Deviations = [new(Sixteen, PlayAction.Hit, 0),
-            new(Sixteen, PlayAction.Stand, 0)] }, false, -1, 1) == null, "invalid overlap and duplicates");
+        Check(StrategyPlays.Overlap([new(Sixteen, PlayAction.Hit, 0), new(Sixteen, PlayAction.Stand, 0, true)]) &&
+            StrategyPlays.Overlap([new(Sixteen, PlayAction.Hit, 0), new(Sixteen, PlayAction.Stand, 0)]) &&
+            !StrategyPlays.Overlap([new(Sixteen, PlayAction.Hit, 1), new(Sixteen, PlayAction.Stand, 0, true)]),
+            "overlap and duplicates");
         var nativeCount = count with { Deviations = [new(Sixteen, PlayAction.Double, -1)] };
-        Check(StrategyPlays.AtCounts(Sixteen, chart, nativeCount, false, -1, -1)![0] == PlayAction.Double &&
+        Check(StrategyPlays.AtCounts(Sixteen, chart, nativeCount, false, [-1])![0] == PlayAction.Double &&
             Play(new(Strategy: "= H 16 10 S\n+ H 16 10 D >=-1")).Double == 1, "count strip matches scripted decision");
+    }
+
+    // The strip and the resolved, compiled plan must pick the same play on both sides of every threshold. All tags
+    // are zero, so the count at the decision is the starting count.
+    private static void StripAgreesWithPlan()
+    {
+        var strategy = new BasicStrategy(Guid.NewGuid(), "Stand on 16")
+            { Edits = [new(Sixteen, [PlayAction.Stand])] };
+        // T,6 against T with a 9 underneath, then a 5 for a hit or double.
+        byte[] cards = [36, 37, 20, 32, 16];
+        foreach (var deviations in new ImmutableList<Deviation>[]
+        {
+            [new(Sixteen, PlayAction.Surrender, 5), new(Sixteen, PlayAction.Double, 2)],
+            [new(Sixteen, PlayAction.Hit, -2, true), new(Sixteen, PlayAction.Surrender, 3)]
+        })
+        {
+            var seen = new HashSet<PlayAction>();
+            foreach (var value in StrategyPlays.StripCounts(deviations))
+            {
+                var count = new CountingSystem(Guid.NewGuid(), "Fixed count")
+                {
+                    Tags = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], Mode = CountMode.RunningCount,
+                    StartingCounts = ImmutableDictionary<int, int>.Empty.Add(6, value), Deviations = deviations
+                };
+                var library = new SetupLibrary().Save(strategy).Save(count);
+                var player = new TablePlayer(Guid.NewGuid(), "Player", Overrides: new(strategy.Id, count.Id))
+                    { Record = CollectionFlags.Standard };
+                var setup = new GameSetup
+                {
+                    Game = new() { FixedRounds = 1 }, Players = [player], Seats = [new(1, player.Id)],
+                    FocalPlayerId = player.Id
+                };
+                var chart = StrategyChart.BuiltIn(6, false, true).With(strategy, false);
+                var shown = StrategyPlays.AtCounts(Sixteen, chart, count, false, [value])![0]!.Value;
+                using var plan = new NativePlan(Resolved(setup, library));
+                var profit = plan.Scripted(Request, cards).Players[0].Rows.Single().Moments[0];
+                // In half bets: 16 loses to 19 when it stands, and the 5 makes 21.
+                var expected = shown switch
+                {
+                    PlayAction.Surrender => -1, PlayAction.Stand => -2, PlayAction.Hit => 2, _ => 4
+                };
+                Check(profit == expected, $"strip shows {shown} at {value}, the plan paid {profit}");
+                seen.Add(shown);
+            }
+            Check(seen.Count == 3, "the basic change and both deviations each play somewhere on the strip");
+        }
+    }
+
+    private static void CountEdits()
+    {
+        Check(StrategyPlays.StripCounts([]).SequenceEqual(Enumerable.Range(-5, 12)) &&
+            StrategyPlays.StripCounts([new(Sixteen, PlayAction.Stand, 20), new(Sixteen, PlayAction.Hit, -8, true)])
+                .SequenceEqual(new[] { -9, -8, -7 }.Concat(Enumerable.Range(-5, 12)).Concat([19, 20, 21])), "strip counts");
+        var stand = new Deviation(Sixteen, PlayAction.Stand, 2);
+        ImmutableList<PlayAction> basic = [PlayAction.Stand];
+        Check(StrategyPlays.NoEffect(stand, [stand], basic) && !StrategyPlays.NoEffect(stand, [stand], [PlayAction.Hit]) &&
+            StrategyPlays.NoEffect(stand, [stand, new(Sixteen, PlayAction.Hit, 5)], basic) &&
+            !StrategyPlays.NoEffect(stand, [stand, new(Sixteen, PlayAction.Hit, 1, true), new(Sixteen, PlayAction.Hit, -1)], basic),
+            "a deviation that changes no play");
+
+        var count = SetupLibrary.HiLo with { Id = Guid.NewGuid() };
+        var both = SetupEditing.PutDeviation(count, stand);
+        Check(ReferenceEquals(SetupEditing.PutDeviation(both, stand), both) &&
+            ReferenceEquals(SetupEditing.PutDeviation(both, stand with { When = Soft17.DealerHits }), both),
+            "adding what is there changes nothing");
+        var split = SetupEditing.PutDeviation(both, stand with { Action = PlayAction.Hit, When = Soft17.DealerHits });
+        Check(split.Deviations.SequenceEqual([stand with { When = Soft17.DealerStands },
+            stand with { Action = PlayAction.Hit, When = Soft17.DealerHits }]), "one rule replaces its half of a shared deviation");
+        Check(SetupEditing.PutDeviation(split, stand).Deviations.SequenceEqual([stand]) &&
+            SetupEditing.EraseDeviations(both, [Sixteen], Soft17.Any).Deviations.IsEmpty &&
+            SetupEditing.EraseDeviations(both, [Sixteen], Soft17.DealerStands).Deviations
+                .SequenceEqual([stand with { When = Soft17.DealerHits }]), "replace and erase");
+        Check(SetupEditing.SameCount(split, split with { Deviations = split.Deviations.Reverse() }) &&
+            SetupEditing.SameCount(count, count with { StartingCounts = count.StartingCounts.Add(6, 0) }) &&
+            !SetupEditing.SameCount(count, count with { InsuranceAt = null }) && !SetupEditing.SameCount(count, both),
+            "same counting system");
+        var retagged = both with { Tags = both.Tags.SetItem(0, 0) };
+        Check(SetupEditing.NumbersInDoubt(both, retagged) && !SetupEditing.NumbersInDoubt(retagged, retagged) &&
+            SetupEditing.NumbersInDoubt(both, both with { Mode = CountMode.RunningCount }) &&
+            !SetupEditing.NumbersInDoubt(both, both with { InsuranceAt = 9 }) &&
+            !SetupEditing.NumbersInDoubt(count, count with { Mode = CountMode.RunningCount }), "numbers in doubt");
+        Check(SetupEditing.DeckSum(count) == 0 && SetupEditing.DeckSum(SetupLibrary.KnockOut) == 4 &&
+            SetupEditing.DeckSum(retagged) == 4, "deck sum");
     }
 
     private static void Library()

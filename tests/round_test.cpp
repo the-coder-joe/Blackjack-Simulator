@@ -209,6 +209,14 @@ void natural_and_surrender() {
                                          {{Action::accept, 0, heads_up[0], Phase::early}});
     check(no_pending_natural.spots[0].net_ticks == -1 && delayed_early.dealt() == 3,
           "Delayed dealer skips the second card when early surrender settles every stake");
+    auto delayed_bust = script({10, 1, 6, 10});
+    run(delayed_bust, {.dealer_sequence = DealerSequence::delayed}, {{Action::hit}});
+    check(delayed_bust.dealt() == 4, "Delayed dealer skips the second card when a bust loses all bets either way");
+    // A doubled 12 busts. Only an original-bet rule makes a dealer blackjack worth knowing about.
+    auto delayed_double = script({10, 1, 2, 10, 10});
+    check(run(delayed_double, {.dealer_sequence = DealerSequence::delayed, .liability = Liability::original},
+              {{Action::double_down}}).spots[0].net_ticks == -2 && delayed_double.dealt() == 5,
+          "Delayed dealer draws when a blackjack would save a doubled bet");
 
     auto three_cards = script({10, 6, 2, 10, 4});
     check(run(three_cards, {.late_upcards = 1u << 6, .surrender_multi = true}, {{Action::hit}, {Action::surrender}})

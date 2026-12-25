@@ -50,7 +50,9 @@ async Task Edges()
         for (int i = 0; i < 4; i++)
         {
             var game = Fresh(baseline with { Decks = decks, HitSoft17 = i < 2, DoubleAfterSplit = i % 2 == 1 });
-            var sample = await Run(game, stream++ << 40);
+            // The usual six-deck game always plays enough rounds to notice an error the size of one rule.
+            // Late surrender, the smallest here, is worth about 0.06%.
+            var sample = await Run(game, stream++ << 40, least: decks == 6 && i == 3 ? 100_000_000UL : 0);
             if (sample.Counts.Count != 1 || !sample.Counts.ContainsKey(0)) throw new InvalidOperationException("Fresh shoe count must be zero.");
             double gap = -100 * sample.Mean - edges[i], z = gap / (100 * sample.Error);
             // Allow for rounding and small strategy differences as well as chance.
@@ -146,11 +148,11 @@ static string Name(SimulationConfig game) =>
 
 // Each stream is an independent group of freshly shuffled shoes. The ratio estimator uses group
 // residuals, allowing both group sizes and returns to vary.
-async Task<Sample> Run(SimulationConfig config, ulong stream)
+async Task<Sample> Run(SimulationConfig config, ulong stream, ulong least = 0)
 {
     var counts = new SortedDictionary<int, (double N, double Sum)>();
     var groups = new List<(double N, double Sum)>();
-    var scenario = new SimulationScenario("validation", config, seed, stream, new(SimulationTargetKind.MinimumDealerRounds, target));
+    var scenario = new SimulationScenario("validation", config, seed, stream, new(SimulationTargetKind.MinimumDealerRounds, Math.Max(target, least)));
     var result = (await new SimulationRunner().RunAsync([scenario], new(null, config.MaxShoes), (_, batch) => {
         double sum = 0; ulong count = 0;
         foreach (var row in batch.Players.Single().Rows)

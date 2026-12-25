@@ -12,7 +12,7 @@ The short-deck variants use selected total-dependent adjustments from the [singl
 
 [ReplayOracle](tests/Runner/ReplayOracle.cs) deals, plays, counts and settles a known shoe with rules written separately from the engine. It takes only the count-free strategy chart from the engine. [ReplayChecks](tests/Runner/ReplayChecks.cs) shuffles shoes in C#, plays them through both, and compares every round's opening count, net result, splits, actions and insurance exactly. It runs with the ordinary Runner suite.
 
-All 828,914 rounds matched in 98 rule profiles, 250 shoes each. They cover the 16 combinations of soft 17, double after split, late surrender and resplit aces with 1, 2, 6 and 8 decks. The rest cover restricted doubling, early surrender, extended late surrender, hand limits, mixed tens, hit split aces, insurance choices, 6:5 and all four delayed-dealer loss rules. Replaying with one rule deliberately wrong was detected for each of the four common rules and each delayed-dealer rule. This does not show that the strategy chart is optimal, or test extra seats, participation or custom counts.
+All 832,266 rounds matched in 98 rule profiles, 250 shoes each. They cover the 16 combinations of soft 17, double after split, late surrender and resplit aces with 1, 2, 6 and 8 decks. The rest cover restricted doubling, early surrender, extended late surrender, hand limits, mixed tens, hit split aces, insurance choices, 6:5 and all four delayed-dealer loss rules. Replaying with one rule deliberately wrong was detected for each of the four common rules and each delayed-dealer rule. This does not show that the strategy chart is optimal, or test extra seats, participation or custom counts. The first version copied two engine faults instead of catching them: the early surrender choices and an unnecessary dealer draw without a hole card. The [second simulator](#comparison-with-a-second-simulator) found both.
 
 ### All 16 rule combinations
 
@@ -102,6 +102,10 @@ The reference does not state its number of players, how half decks are rounded, 
 
 **The unseen hole card matters when playing alone.** Under the [current reveal rule](Round-Execution.md) the hole card stays uncounted if the player has already busted, surrendered or had a natural. After a negative peek an unseen card under an ace or ten tends to be low, so the observed count runs low. In a separate one-player replay of 23 million rounds with exact counts and the same 4.81 decks dealt, always turning the card over raised +3 from 3.46% to 3.81% of rounds and +5 from 1.19% to 1.34%. A dealer who always shows the card would therefore give a solo player more high counts than we report. There is no setting for this yet.
 
+## Comparison with a second simulator
+
+The [reference simulator](tests/Reference/README.md) is a separate implementation of the rules. It deals the same shoes as the engine and compares every round, then compares long-run averages with its own shuffles. Its notes record results, the engine faults it found and what it does not cover.
+
 ## Phase 11B — count audit and production runner scaling
 
 [count_oracle_test](tests/count_oracle_test.cpp) is part of CTest. It replays 32 six-deck shoes with seed 42 and stream 54. Its own tag arithmetic uses only public reveals. The denominator uses all dealt cards, including unseen cards. It floors negative fractions using integer division and a remainder correction. Across 1,383 rounds and 19 occupied buckets it matched frequencies, total net ticks and squared ticks exactly, including +3. This checks the count and aggregation against a separate calculation using the same engine settlements. A second engine or a published, rule-matched per-count distribution would provide additional independent evidence.
@@ -158,9 +162,9 @@ Seed 20261223, first stream 54, one spot, 3:2, US peek, double on any two, up to
 | Disable double after split | 100,001,155 | 0.5641% | 0.0114 |
 | Allow late surrender | 100,002,544 | 0.3560% | 0.0114 |
 | Allow resplitting aces | 100,000,780 | 0.3487% | 0.0116 |
-| Baseline, first round only | 5,000,192 | 0.4670% | 0.0525 |
+| Baseline, first round only | 100,000,768 | 0.4215% | 0.0116 |
 
-The first-round check isolates the [cut-card effect](https://wizardofodds.com/games/blackjack/cut-card-effect/) by reshuffling every round. It caps the target at five million rounds, finishes the last 1,024-shoe group and checks that every prebet count is zero. The estimate was 1.16 SE from the [six-deck total-dependent reference of 0.4062%](https://wizardofodds.com/games/blackjack/appendix/15/). A deviation above five SE fails this smoke test. The other scenarios are diagnostics. At that time the H17 and no-DAS variants retained the baseline strategy, so exact agreement with rule-optimized tables is not expected.
+The first-round check isolates the [cut-card effect](https://wizardofodds.com/games/blackjack/cut-card-effect/) by reshuffling every round. The program always targets at least 100 million rounds for this game, finishes the last 1,024-shoe group and checks that every prebet count is zero. The estimate was 1.32 SE from the [six-deck total-dependent reference of 0.4062%](https://wizardofodds.com/games/blackjack/appendix/15/). A deviation above four SE, about 0.046 percentage points, fails this smoke test. The other scenarios are diagnostics. At that time the H17 and no-DAS variants retained the baseline strategy, so exact agreement with rule-optimized tables is not expected.
 
 The CLI prints all floored Hi-Lo count frequencies and conditional player returns. At TC 0 the baseline observed 26.2502% of rounds with −0.1793% player EV. At +3 it observed 3.3729% with +1.2594% EV. See [Phase 19](#hi-lo-results-by-count) for the outside comparison. The analysis checks separately verify an eight-opportunity ledger with two correlated spots, unequal wager repricing, paired differences, DI, comparative score and modeled ruin. A benchmark stake scaling check verifies standardized SCORE at 13.5% modeled ruin on $10,000.
 

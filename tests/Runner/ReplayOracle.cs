@@ -75,7 +75,7 @@ internal sealed class ReplayOracle(SimulationConfig game, StrategyChart chart, i
             if (!natural && !early) PlayAll();
             bool compare = boxes.Any(box => box.End == End.Standing);
             if (peeks) { if (compare) See(dealer[1]); }
-            else if (compare || up is 1 or 10 && (insured || !early))
+            else if (compare || up is 1 or 10 && (insured || natural || !early && LostToNatural(boxes) != boxes.Sum(Loss)))
             {
                 dealer.Add(TakeSeen());
                 dealerNatural = Natural(dealer);
@@ -91,8 +91,7 @@ internal sealed class ReplayOracle(SimulationConfig game, StrategyChart chart, i
         else if (dealerNatural) net -= LostToNatural(boxes);
         else net += boxes.Sum(box => box.End switch
         {
-            End.GaveUp => -0.5m,
-            End.Bust => -box.Bet,
+            End.GaveUp or End.Bust => -Loss(box),
             _ => box.Bet * Compare(Value(box.Ranks).Total, Value(dealer).Total)
         });
         return new(dealt, count, net, splits, hits, stands, doubles, gaveUp, insured ? 1 : 0);
@@ -159,15 +158,18 @@ internal sealed class ReplayOracle(SimulationConfig game, StrategyChart chart, i
         return pair.Concat(chart[new(soft ? HandKind.Soft : HandKind.Hard, total, up)]).First(allowed.Contains);
     }
 
-    /// <summary>The engine's stated early policy: hard 16 against 9, ten and ace, hard 15 against ten,
-    /// and also hard 15 and 17 against an ace when the dealer hits soft 17.</summary>
+    /// <summary>What a busted or surrendered hand costs when the dealer has no blackjack.</summary>
+    private static decimal Loss(Box box) => box.End == End.GaveUp ? 0.5m : box.Bet;
+
+    /// <summary>Early choices from https://wizardofodds.com/games/blackjack/surrender/ for four to eight decks.</summary>
     private bool EarlySurrender(List<int> ranks, int up)
     {
         var (total, soft) = Value(ranks);
-        return !soft && (total, up) switch
+        return !soft && up switch
         {
-            (16, 9 or 10 or 1) or (15, 10) => true,
-            (15 or 17, 1) => game.HitSoft17,
+            1 => total is 5 or 6 or 7 or (>= 12 and <= 17) || total == 4 && game.HitSoft17,
+            10 => total is 14 or 15 or 16,
+            9 => total == 16 && !(ranks[0] == 8 && ranks[1] == 8 && game.MaxHands > 1),
             _ => false
         };
     }

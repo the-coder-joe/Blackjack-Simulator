@@ -172,7 +172,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | LINK-03 | Partial | Imported archive model exists; advanced 1–7 hand formats unsupported. |
 | LINK-04 | External | Authorized casino data source and integration unavailable. |
 | QA-01 | Partial | Trace events and native fixtures exist; user-facing complete trace needs verification. |
-| QA-02 | Partial | ReplayChecks matches a separate rules implementation. Published house edges and Hi-Lo results by count agree. No second commercial simulator has been compared directly. |
+| QA-02 | Partial | ReplayChecks and a [second simulator](tests/Reference/README.md) match round for round in the settings they cover. Published house edges and Hi-Lo results by count agree. No outside simulator has been compared directly. |
 | QA-03 | Partial | PricingChecks and CalculatorChecks cover arithmetic; confirm complete scale/time suite. |
 | QA-04 | Supported | CalculatorChecks and pricing validation handle limiting cases. |
 | QA-05 | Partial | Benchmark files exist; production UI p95 on reference hardware outstanding. |

@@ -6,5 +6,7 @@
         <FluentTheme />
         <Style Selector="Button.primary"><Setter Property="Background" Value="#08766C"/><Setter Property="Foreground" Value="White"/></Style>
         <StyleInclude Source="avares://Blackjack.Desktop/Views/Setup/SetupStyles.axaml"/>
+        <StyleInclude Source="avares://Blackjack.Desktop/Views/Setup/EditorStyles.axaml"/>
+        <StyleInclude Source="avares://Blackjack.Desktop/Views/Setup/PlayerStyles.axaml"/>
     </Application.Styles>
 </Application>

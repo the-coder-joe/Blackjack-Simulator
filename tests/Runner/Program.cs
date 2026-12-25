@@ -115,6 +115,13 @@ using (var declined = new NativePlan(oneRound with { Players = [new(InsuranceThr
 }
 using (var early = new NativePlan(oneRound with { EarlyUpcards = 1u << 10, LateUpcards = 0, Coverage = [new(Flags: CollectionFlags.Actions)] }))
     Check(early.Scripted(request, hard16).Players[0].Rows.Single().Extras?.Surrender == 1, "early surrender policy");
+// Early surrender gives up hard 5 against an ace, and splits eights against a 9.
+using (var early = new NativePlan(oneRound with { EarlyUpcards = (1u << 1) | (1u << 9), LateUpcards = 0, Coverage = [new(Flags: CollectionFlags.Actions)] }))
+{
+    var hardFive = early.Scripted(request, [4, 0, 8, 32]).Players[0].Rows.Single().Extras!.Value;
+    var eights = early.Scripted(request, [28, 32, 29, 36, 37, 38]).Players[0].Rows.Single().Extras!.Value;
+    Check(hardFive.Surrender == 1 && eights.Surrender == 0 && eights.Split == 1, "published early surrender list");
+}
 using (var delayed = new NativePlan(oneRound with { DealerSequence = DealerSequence.Delayed, Liability = Liability.Original }))
     Check(delayed.Scripted(request, hard16).DealerRounds == 1, "delayed dealer and liability rules");
 

@@ -13,9 +13,18 @@ public static class SetupEditing
     {
         var names = setup.Players.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!names.Contains(name)) return name;
+        // A copy of "Player 1" is "Player 2", not "Player 1 2".
+        var space = name.LastIndexOf(' ');
+        var stem = space > 0 && int.TryParse(name.AsSpan(space + 1), out _) ? name[..space] : name;
         var n = 2;
-        while (names.Contains($"{name} {n}")) n++;
-        return $"{name} {n}";
+        while (names.Contains($"{stem} {n}")) n++;
+        return $"{stem} {n}";
+    }
+    private static string DefaultName(GameSetup setup)
+    {
+        var n = 1;
+        while (setup.Players.Any(p => p.Name.Equals($"Player {n}", StringComparison.OrdinalIgnoreCase))) n++;
+        return $"Player {n}";
     }
     private static void Empty(GameSetup setup, int position)
     {
@@ -25,7 +34,7 @@ public static class SetupEditing
     {
         Empty(setup, position);
         var saved = savedPlayerId is Guid id ? library.Player(id) ?? throw new ArgumentException("Saved player not found.") : null;
-        var player = new TablePlayer(Guid.NewGuid(), Name(setup, saved?.Name ?? "Player"), saved?.Id,
+        var player = new TablePlayer(Guid.NewGuid(), saved == null ? DefaultName(setup) : Name(setup, saved.Name), saved?.Id,
             saved == null ? new(SetupLibrary.BasicId, SetupLibrary.HiLoId) : null);
         return Place(setup, player, position, saved?.Settings.SecondSpotAt != null);
     }
@@ -46,15 +55,35 @@ public static class SetupEditing
     }
     private static GameSetup Place(GameSetup setup, TablePlayer player, int position, bool secondSpot)
     {
-        var seats = setup.Seats.Add(new(position, player.Id));
-        if (secondSpot)
-        {
-            var next = Enumerable.Range(1, 6).Select(offset => (position - 1 + offset) % 7 + 1)
-                .FirstOrDefault(candidate => !seats.Any(seat => seat.Position == candidate));
-            if (next != 0) seats = seats.Add(new(next, player.Id, 2));
-        }
-        return setup with { Players = setup.Players.Add(player), Seats = seats };
+        setup = setup with { Players = setup.Players.Add(player), Seats = setup.Seats.Add(new(position, player.Id)) };
+        return secondSpot && NextFreeSeat(setup, position) is int next
+            ? setup with { Seats = setup.Seats.Add(new(next, player.Id, 2)) } : setup;
     }
+    /// <summary>The first empty seat after this one, going round the table. Null when the table is full.</summary>
+    public static int? NextFreeSeat(GameSetup setup, int after) => Enumerable.Range(1, 6)
+        .Select(offset => (int?)((after - 1 + offset) % 7 + 1))
+        .FirstOrDefault(position => !setup.Seats.Any(seat => seat.Position == position));
+    public static GameSetup Rename(GameSetup setup, Guid id, string name) => string.IsNullOrWhiteSpace(name)
+        ? setup : Put(setup, Player(setup, id) with { Name = name.Trim() });
+    /// <summary>
+    /// One spot, or two with the second played always or at a count. A new second spot takes the next empty seat;
+    /// the setup is returned unchanged when there is none.
+    /// </summary>
+    public static GameSetup SetSpots(GameSetup setup, SetupLibrary library, Guid id, bool two, int? secondAt = null)
+    {
+        var player = Player(setup, id);
+        if (!two) setup = RemoveSecondSpot(setup, id);
+        else if (!setup.Seats.Any(seat => seat.PlayerId == id && seat.Slot == 2))
+        {
+            if (NextFreeSeat(setup, setup.Seats.First(seat => seat.PlayerId == id).Position) is not int free) return setup;
+            setup = AddSecondSpot(setup, id, free);
+        }
+        return library.Settings(player) is { } settings
+            ? SetSettings(setup, library, id, settings with { SecondSpotAt = two ? secondAt : null }) : setup;
+    }
+    /// <summary>Puts a player's own settings back exactly as they were, for undo.</summary>
+    public static GameSetup SetOverrides(GameSetup setup, Guid id, PlayerSettings? overrides) =>
+        Put(setup, Player(setup, id) with { Overrides = overrides });
     public static SetupLibrary MoveSavedPlayer(SetupLibrary library, Guid id, int index)
     {
         var player = library.Player(id) ?? throw new ArgumentException("Saved player not found.");
@@ -193,8 +222,40 @@ public static class SetupEditing
         }
         return strategy with { Edits = edits };
     }
-    public static BasicStrategy ResetSquares(BasicStrategy strategy, IEnumerable<StrategySquare> squares)
-    { var set = squares.ToHashSet(); return strategy with { Edits = strategy.Edits.RemoveAll(e => set.Contains(e.Square)) }; }
+    /// <summary>Sets a square's plays for one or both soft 17 rules, keeping only what differs from the built-in charts.
+    /// Returns the same strategy when the square already plays that way.</summary>
+    public static BasicStrategy SetPlays(BasicStrategy strategy, StrategySquare square, ImmutableList<PlayAction> actions,
+        Soft17 when, StrategyChart standsBuiltIn, StrategyChart hitsBuiltIn)
+    {
+        if (!StrategyPlays.ValidActions(square, actions)) throw new ArgumentException("Invalid plays.");
+        bool Plays(StrategyChart builtIn, bool hitSoft17) => !StrategyChart.Applies(when, hitSoft17) ||
+            builtIn.With(strategy, hitSoft17)[square].SequenceEqual(actions);
+        if (Plays(standsBuiltIn, false) && Plays(hitsBuiltIn, true)) return strategy;
+        var result = SetActions(strategy, [square], actions, when);
+        return result with { Edits = result.Edits.RemoveAll(e => e.Square == square &&
+            (e.When == Soft17.DealerHits || e.Actions.SequenceEqual(standsBuiltIn[square])) &&
+            (e.When == Soft17.DealerStands || e.Actions.SequenceEqual(hitsBuiltIn[square]))) };
+    }
+    /// <summary>Returns squares to the built-in play for one or both soft 17 rules.</summary>
+    public static BasicStrategy ResetSquares(BasicStrategy strategy, IEnumerable<StrategySquare> squares, Soft17 when = Soft17.Any)
+    {
+        var set = squares.ToHashSet();
+        if (when == Soft17.Any) return strategy with { Edits = strategy.Edits.RemoveAll(e => set.Contains(e.Square)) };
+        var other = when == Soft17.DealerHits ? Soft17.DealerStands : Soft17.DealerHits;
+        var edits = strategy.Edits.RemoveAll(e => set.Contains(e.Square) && e.When == when);
+        // An edit for both rules stays for the other one, unless that rule already has its own.
+        foreach (var edit in edits.Where(e => set.Contains(e.Square) && e.When == Soft17.Any).ToArray())
+            edits = edits.Any(e => e.Square == edit.Square && e.When == other)
+                ? edits.Remove(edit) : edits.Replace(edit, edit with { When = other });
+        return strategy with { Edits = edits };
+    }
+    /// <summary>Whether two versions of a strategy would save the same thing.</summary>
+    public static bool SameStrategy(BasicStrategy a, BasicStrategy b)
+    {
+        static IEnumerable<string> Keys(BasicStrategy strategy) => strategy.Edits
+            .Select(e => $"{e.Square} {e.When} {string.Join(',', e.Actions)}").Order(StringComparer.Ordinal);
+        return a.Name == b.Name && Keys(a).SequenceEqual(Keys(b));
+    }
     public static BasicStrategy ResetAll(BasicStrategy strategy) => strategy with { Edits = [] };
     public static CountingSystem AddDeviation(CountingSystem count, Deviation deviation) => count.Deviations.Contains(deviation)
         ? throw new ArgumentException("Duplicate deviation.") : count with { Deviations = count.Deviations.Add(deviation) };
@@ -204,7 +265,45 @@ public static class SetupEditing
         if (!count.Deviations.Contains(old)) throw new ArgumentException("Deviation not found.");
         return AddDeviation(RemoveDeviation(count, old), replacement);
     }
-    public static bool TagsBalanced(CountingSystem count) => count.Tags.Count == 10 && count.Tags.Take(9).Sum() + 4 * count.Tags[9] == 0;
+    /// <summary>Adds a deviation, replacing any at the same count and direction on that square for the rules it covers.
+    /// Returns the same system when the square already has it.</summary>
+    public static CountingSystem PutDeviation(CountingSystem count, Deviation deviation)
+    {
+        bool Hit(Deviation other) => other.Square == deviation.Square && other.Threshold == deviation.Threshold &&
+            other.AtMost == deviation.AtMost;
+        if (count.Deviations.Any(other => Hit(other) && other.Action == deviation.Action &&
+                (other.When == deviation.When || other.When == Soft17.Any)) &&
+            !count.Deviations.Any(other => Hit(other) && other.Action != deviation.Action &&
+                (deviation.When == Soft17.Any || other.When == deviation.When))) return count;
+        return count with { Deviations = count.Deviations
+            .SelectMany(other => Hit(other) ? Outside(other, deviation.When) : [other]).Append(deviation).ToImmutableList() };
+    }
+    /// <summary>Removes the deviations on these squares for one or both soft 17 rules.</summary>
+    public static CountingSystem EraseDeviations(CountingSystem count, IEnumerable<StrategySquare> squares, Soft17 when)
+    {
+        var set = squares.ToHashSet();
+        return count with { Deviations = count.Deviations
+            .SelectMany(item => set.Contains(item.Square) ? Outside(item, when) : [item]).ToImmutableList() };
+    }
+    // What is left of a deviation outside one rule, or outside both.
+    private static IEnumerable<Deviation> Outside(Deviation item, Soft17 when) =>
+        when == Soft17.Any || item.When == when ? [] : item.When != Soft17.Any ? [item] :
+        [item with { When = when == Soft17.DealerHits ? Soft17.DealerStands : Soft17.DealerHits }];
+    /// <summary>Whether two versions of a counting system would save the same thing.</summary>
+    public static bool SameCount(CountingSystem a, CountingSystem b)
+    {
+        static IEnumerable<string> Deviations(CountingSystem count) =>
+            count.Deviations.Select(item => item.ToString()).Order(StringComparer.Ordinal);
+        return a.Name == b.Name && a.Tags.SequenceEqual(b.Tags) && a.Mode == b.Mode && a.Rounding == b.Rounding &&
+            a.EstimateCards == b.EstimateCards && a.InsuranceAt == b.InsuranceAt &&
+            a.StartingCounts.Keys.Union(b.StartingCounts.Keys)
+                .All(decks => a.StartingCounts.GetValueOrDefault(decks) == b.StartingCounts.GetValueOrDefault(decks)) &&
+            Deviations(a).SequenceEqual(Deviations(b));
+    }
+    /// <summary>The card tags or count type differ from those the deviation numbers were accepted under.</summary>
+    public static bool NumbersInDoubt(CountingSystem accepted, CountingSystem draft) =>
+        !draft.Deviations.IsEmpty && (accepted.Mode != draft.Mode || !accepted.Tags.SequenceEqual(draft.Tags));
+    /// <summary>What the tags of one whole deck add to. Zero is a balanced count.</summary>
+    public static long DeckSum(CountingSystem count) => 4 * (count.Tags.Take(9).Sum(tag => (long)tag) + 4L * count.Tags[9]);
+    public static bool TagsBalanced(CountingSystem count) => count.Tags.Count == 10 && DeckSum(count) == 0;
 }
-
-

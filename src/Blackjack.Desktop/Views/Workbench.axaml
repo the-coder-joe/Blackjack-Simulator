@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- x:Class="Blackjack.Desktop.Views.Workbench" Title="Blackjack Simulator" Width="1210" Height="830" MinWidth="1010" MinHeight="680"
+ x:Class="Blackjack.Desktop.Views.Workbench" Title="Blackjack Simulator" Width="1210" Height="830" MinWidth="1010" MinHeight="600"
  WindowStartupLocation="CenterScreen" RequestedThemeVariant="Light" Background="#EFF3F8" Foreground="#142E48">
  <Grid RowDefinitions="46,*,Auto">
   <Grid Background="#173730" ColumnDefinitions="Auto,*,Auto">
