@@ -41,7 +41,12 @@ public partial class Workbench : Window
         if (verify && verificationRoot == null) Opened += async (_, _) =>
         {
             int code = 0;
-            try { if (setupIndex >= 0) await WalkthroughSetup(); else await WalkthroughOutlook(args[index + 2]); }
+            try
+            {
+                // --players-only runs just the Players part of the setup walkthrough.
+                if (setupIndex >= 0) await (args.Contains("--players-only") ? WalkthroughPlayers() : WalkthroughSetup());
+                else await WalkthroughOutlook(args[index + 2]);
+            }
             catch (Exception ex) { code = 1; File.WriteAllText(Path.Combine(root, "failure.txt"), ex.ToString()); }
             finally
             {

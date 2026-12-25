@@ -363,7 +363,7 @@ public sealed partial class SetupView
         Guid? replacement = null;
         bool confirmed;
         if (users.IsEmpty)
-            confirmed = await Ask($"Delete “{saved.Name}”?", DialogText("No seat uses this saved player."), "Delete");
+            confirmed = await Confirm("Delete saved player", $"Delete “{saved.Name}”? No seat uses it.", "Delete").Answer == 1;
         else
         {
             var body = new StackPanel { Spacing = 8 };
@@ -389,7 +389,8 @@ public sealed partial class SetupView
                 body.Children.Add(choice);
                 body.Children.Add(Small("Modified seats keep their changes."));
             }
-            confirmed = await Ask($"“{saved.Name}” is in use", body, others.Length == 0 ? null : "Replace and delete");
+            confirmed = await Confirm("Delete saved player", $"“{saved.Name}” is in use.",
+                others.Length == 0 ? null : "Replace and delete", body).Answer == 1;
             if (confirmed) replacement = others[choice.SelectedIndex].Id;
         }
         if (!confirmed)
@@ -408,52 +409,29 @@ public sealed partial class SetupView
 
     static TextBlock DialogText(string text) => new() { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap };
 
-    async Task<bool> Ask(string title, Control body, string? action)
-    {
-        var dialog = new Window
-        {
-            Title = title, Width = 430, SizeToContent = SizeToContent.Height, CanResize = false, ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right
-        };
-        var cancel = ActionButton("Cancel");
-        cancel.IsCancel = true;
-        cancel.Click += (_, _) => dialog.Close(false);
-        buttons.Children.Add(cancel);
-        if (action != null)
-        {
-            var confirm = ActionButton(action, style: "primary");
-            confirm.IsDefault = true;
-            confirm.Click += (_, _) => dialog.Close(true);
-            buttons.Children.Add(confirm);
-        }
-        var heading = Heading(title);
-        heading.FontSize = 17;
-        heading.TextWrapping = TextWrapping.Wrap;
-        dialog.Content = new UserControl
-        {
-            Classes = { "setup" }, FontFamily = FontFamily, Foreground = Foreground,
-            Content = new StackPanel { Margin = new(18), Spacing = 14, Children = { heading, body, buttons } }
-        };
-        dialog.Opened += (_, _) =>
-        {
-            var first = dialog.GetVisualDescendants().OfType<Control>()
-                .FirstOrDefault(control => control is TextBox or ComboBox) ?? cancel;
-            first.Focus(NavigationMethod.Tab);
-            (first as TextBox)?.SelectAll();
-        };
-        return await dialog.ShowDialog<bool>((Window)TopLevel.GetTopLevel(this)!);
-    }
+    /// <summary>The app's dialog. A null action leaves only Cancel.</summary>
+    (Window Dialog, Task<int> Answer) Confirm(string title, string question, string? action, Control? details = null) =>
+        ((Workbench)TopLevel.GetTopLevel(this)!).Ask(title, question,
+            action == null ? [("Cancel", 0)] : [(action, 1), ("Cancel", 0)], details);
 
     async Task<string?> AskName(string title, string suggestion, string action)
     {
         var box = new TextBox { Text = suggestion, MaxLength = 40, Classes = { "name" } };
         AutomationProperties.SetName(box, "Name");
-        var body = new StackPanel { Spacing = 3, Children = { Small("Name"), box } };
-        var name = await Ask(title, body, action) ? box.Text?.Trim() : null;
+        var (dialog, answer) = Confirm(title, "Name", action, box);
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            dialog.Close(1);
+            e.Handled = true;
+        };
+        // The dialog gives Cancel the focus, but here the name is what gets typed.
+        Dispatcher.UIThread.Post(() =>
+        {
+            box.Focus(NavigationMethod.Tab);
+            box.SelectAll();
+        }, DispatcherPriority.Loaded);
+        var name = await answer == 1 ? box.Text?.Trim() : null;
         return string.IsNullOrEmpty(name) ? null : name;
     }
 

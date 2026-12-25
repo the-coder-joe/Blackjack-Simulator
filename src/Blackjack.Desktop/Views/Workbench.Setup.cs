@@ -73,7 +73,8 @@ public partial class Workbench
     }
 
     /// <summary>The last choice is the safe one: it has the focus, and Escape or closing the dialog chooses it.</summary>
-    (Window Dialog, Task<int> Answer) Ask(string title, string question, (string Label, int Result)[] choices)
+    internal (Window Dialog, Task<int> Answer) Ask(string title, string question, (string Label, int Result)[] choices,
+        Control? details = null)
     {
         var dialog = new Window
         {
@@ -82,6 +83,7 @@ public partial class Workbench
         };
         var panel = new StackPanel { Margin = new Avalonia.Thickness(18), Spacing = 16 };
         panel.Children.Add(new TextBlock { Text = question, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        if (details != null) panel.Children.Add(details);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (var (label, result) in choices)
         {

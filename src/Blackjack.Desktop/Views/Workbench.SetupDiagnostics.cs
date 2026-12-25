@@ -81,6 +81,7 @@ public partial class Workbench
 
         await SetupStateChecks.RunAsync(Path.Combine(root, "state-checks"));
         Check(true, "Setup state checks passed");
+        await WalkthroughPlayers();
         Click("Game setup");
         await Both("players");
         Click("Table");

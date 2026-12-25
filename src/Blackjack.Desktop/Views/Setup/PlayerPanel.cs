@@ -191,12 +191,7 @@ public sealed partial class SetupView
                 view.FocusSoon(count);
             };
 
-            oneSpot.Click += (_, _) =>
-            {
-                view.SetSpots(id, two: false);
-                view.openSeat = view.MainSeat(id);
-                view.RefreshPlayers();
-            };
+            oneSpot.Click += (_, _) => view.SetSpots(id, two: false);
             twoSpots.Click += (_, _) => view.SetSpots(id, two: true);
             countSpot.Click += (_, _) => view.SetSpots(id, two: true, Settings()?.SecondSpotAt ?? 2);
             secondSeat.SelectionChanged += (_, _) =>
@@ -416,9 +411,9 @@ public sealed partial class SetupView
             editChart.IsEnabled = library.Strategy(settings.StrategyId) != null;
 
             var atCount = second != null && settings.SecondSpotAt != null;
-            oneSpot.Classes.Set("selected", second == null);
-            twoSpots.Classes.Set("selected", second != null && !atCount);
-            countSpot.Classes.Set("selected", atCount);
+            SetSelected(oneSpot, second == null);
+            SetSelected(twoSpots, second != null && !atCount);
+            SetSelected(countSpot, atCount);
             countSpot.IsVisible = counting;
             secondLine.IsVisible = second != null;
             secondWhen.IsVisible = atCount && counting;
@@ -435,16 +430,16 @@ public sealed partial class SetupView
             var showCounts = counting && (byCounts || entryByCount || drafted);
             entry.IsVisible = counting;
             always.IsVisible = !counting;
-            every.Classes.Set("selected", !showCounts);
-            byCount.Classes.Set("selected", showCounts);
+            SetSelected(every, !showCounts);
+            SetSelected(byCount, showCounts);
             entryCounts.IsVisible = showCounts;
-            startIn.Classes.Set("selected", settings.StartsPlaying);
-            startOut.Classes.Set("selected", !settings.StartsPlaying);
+            SetSelected(startIn, settings.StartsPlaying);
+            SetSelected(startOut, !settings.StartsPlaying);
             CountText(enterAt, enterError, PlayerInput.EnterAt, settings.EnterAt, switched);
             CountText(leaveAt, leaveError, PlayerInput.LeaveAt, settings.LeaveAt, switched);
 
-            recordOff.Classes.Set("selected", player.Record == null);
-            recordOn.Classes.Set("selected", player.Record != null);
+            SetSelected(recordOff, player.Record == null);
+            SetSelected(recordOn, player.Record != null);
             recorded.IsVisible = player.Record != null;
             foreach (var (flag, box) in flags) box.IsChecked = player.Record?.HasFlag(flag) == true;
             outlookLimit.IsVisible = analyzed && (second != null || !counting);

@@ -129,7 +129,7 @@
  <Style Selector=".setup CheckBox.switch">
   <Setter Property="Template">
    <ControlTemplate>
-    <StackPanel Orientation="Horizontal" Spacing="7">
+    <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
      <Border Name="Mark" Width="30" Height="17" CornerRadius="9" Background="#8FA69B" VerticalAlignment="Center">
       <Border Name="Knob" Width="13" Height="13" CornerRadius="7" Background="White" HorizontalAlignment="Left" Margin="2,0"/>
      </Border>
