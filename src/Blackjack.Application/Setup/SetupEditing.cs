@@ -27,7 +27,39 @@ public static class SetupEditing
         var saved = savedPlayerId is Guid id ? library.Player(id) ?? throw new ArgumentException("Saved player not found.") : null;
         var player = new TablePlayer(Guid.NewGuid(), Name(setup, saved?.Name ?? "Player"), saved?.Id,
             saved == null ? new(SetupLibrary.BasicId, SetupLibrary.HiLoId) : null);
-        return setup with { Players = setup.Players.Add(player), Seats = setup.Seats.Add(new(position, player.Id)) };
+        return Place(setup, player, position, saved?.Settings.SecondSpotAt != null);
+    }
+    public static GameSetup AddPlayer(GameSetup setup, SetupLibrary library, int position, Guid? savedPlayerId,
+        out bool secondSpotUnavailable)
+    {
+        var result = AddPlayer(setup, library, position, savedPlayerId);
+        secondSpotUnavailable = savedPlayerId is Guid id && library.Player(id)!.Settings.SecondSpotAt != null &&
+            !result.Seats.Any(seat => seat.PlayerId == result.Players[^1].Id && seat.Slot == 2);
+        return result;
+    }
+    public static GameSetup DuplicatePlayer(GameSetup setup, Guid id, int position, out bool secondSpotUnavailable)
+    {
+        var result = DuplicatePlayer(setup, id, position);
+        secondSpotUnavailable = setup.Seats.Any(seat => seat.PlayerId == id && seat.Slot == 2) &&
+            !result.Seats.Any(seat => seat.PlayerId == result.Players[^1].Id && seat.Slot == 2);
+        return result;
+    }
+    private static GameSetup Place(GameSetup setup, TablePlayer player, int position, bool secondSpot)
+    {
+        var seats = setup.Seats.Add(new(position, player.Id));
+        if (secondSpot)
+        {
+            var next = Enumerable.Range(1, 6).Select(offset => (position - 1 + offset) % 7 + 1)
+                .FirstOrDefault(candidate => !seats.Any(seat => seat.Position == candidate));
+            if (next != 0) seats = seats.Add(new(next, player.Id, 2));
+        }
+        return setup with { Players = setup.Players.Add(player), Seats = seats };
+    }
+    public static SetupLibrary MoveSavedPlayer(SetupLibrary library, Guid id, int index)
+    {
+        var player = library.Player(id) ?? throw new ArgumentException("Saved player not found.");
+        if (index < 0 || index >= library.Players.Count) throw new ArgumentOutOfRangeException(nameof(index));
+        return library with { Players = library.Players.Remove(player).Insert(index, player) };
     }
     public static GameSetup MoveSeat(GameSetup setup, int from, int to)
     {
@@ -48,7 +80,7 @@ public static class SetupEditing
     {
         Empty(setup, position);
         var copy = Player(setup, id) with { Id = Guid.NewGuid(), Name = Name(setup, Player(setup, id).Name), Record = null };
-        return setup with { Players = setup.Players.Add(copy), Seats = setup.Seats.Add(new(position, copy.Id)) };
+        return Place(setup, copy, position, setup.Seats.Any(s => s.PlayerId == id && s.Slot == 2));
     }
     public static GameSetup RemovePlayer(GameSetup setup, Guid id)
     {

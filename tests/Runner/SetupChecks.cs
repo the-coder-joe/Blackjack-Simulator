@@ -146,6 +146,7 @@ internal static class SetupChecks
         var pointless = SetupResolver.Resolve(custom, library.Save(count with { Deviations = [new(Sixteen, PlayAction.Stand, 0)] }));
         Check(pointless.Config != null && pointless.Issues.Any(issue => issue.Square == Sixteen && issue.Severity == SetupSeverity.Note),
             "deviation without effect");
+        Check(pointless.Issues.All(issue => issue.Field != null) && pointless.Issues.Any(issue => issue.ItemId == count.Id), "deviation identifies count and control");
         Check(Resolved(setup with { Game = setup.Game with { NaturalNumerator = 6, NaturalDenominator = 4 } }, library)
             is { NaturalNumerator: 3, NaturalDenominator: 2 }, "reduced payout");
     }
@@ -182,12 +183,14 @@ internal static class SetupChecks
     private static SimulationConfig Resolved(GameSetup setup, SetupLibrary library)
     {
         var result = SetupResolver.Resolve(setup, library);
+        Check(result.Issues.All(issue => issue.Field != null), "all issues identify a control");
         return result.Config ?? throw new InvalidOperationException(string.Join(' ', result.Issues.Select(issue => issue.Message)));
     }
 
     private static void HasError(GameSetup setup, SetupLibrary library, string text)
     {
         var result = SetupResolver.Resolve(setup, library);
+        Check(result.Issues.All(issue => issue.Field != null), "all issues identify a control");
         Check(result.Config == null && result.Issues.Any(issue => issue.Severity == SetupSeverity.Error &&
             issue.Message.Contains(text)), $"expected error about {text}");
     }

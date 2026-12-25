@@ -66,6 +66,17 @@ internal static class SetupRunChecks
                 queued.Queue[1].Players.SequenceEqual(run.Config.Players) &&
                 !queued.Queue[1].Players.SequenceEqual(SetupResolver.Resolve(setup, edited).Config!.Players) &&
                 queued.QueueMetadata!.SequenceEqual([null, new("Knock-Out", 99, setup.Target)]), "frozen queue and legacy defaults");
+            var direct99 = await SetupRun.Start(repository, setup, library, 99, Options).Completion;
+            var queued99 = await SetupRun.Start(repository, queued.Queue[1], queued.QueueMetadata![1]!, Options).Completion;
+            var directSaved = await repository.OpenAsync(direct99.RunId!.Value);
+            var queuedSaved = await repository.OpenAsync(queued99.RunId!.Value);
+            Check(directSaved.Summary.Replay.Select(batch => batch.Identity).SequenceEqual(queuedSaved.Summary.Replay.Select(batch => batch.Identity)) &&
+                System.Text.Json.JsonSerializer.Serialize(directSaved.Data) == System.Text.Json.JsonSerializer.Serialize(queuedSaved.Data),
+                "queued and direct runs have identical counters and replay identities after edits");
+            var legacyRun = await SetupRun.Start(repository, queued.Queue[1], null, 99, setup.Target, Options).Completion;
+            var legacySaved = await repository.OpenAsync(legacyRun.RunId!.Value);
+            Check(legacySaved.Summary.Replay.Select(batch => batch.Identity).SequenceEqual(directSaved.Summary.Replay.Select(batch => batch.Identity)),
+                "legacy queue uses caller seed and target");
             var shorter = SetupRun.RemoveFromQueue(queued, 0);
             Check(shorter.Queue.Count == 1 && shorter.QueueMetadata!.Single()?.Name == "Knock-Out", "queue removal keeps names aligned");
             var workspaces = new WorkspaceStore(Path.Combine(path, "workspaces"));
@@ -110,7 +121,7 @@ internal static class SetupRunChecks
                 Players = [longSetup.Players[0] with { Record = CollectionFlags.Distribution }] };
             var discarded = await StopAfterProgress(repository, spillSetup, library, path);
             Check(discarded is { Status: SimulationStatus.Discarded, RunId: null } &&
-                (await repository.FindAsync()).Count == 3 && !Directory.EnumerateFiles(path, "*.tmp").Any(),
+                (await repository.FindAsync()).Count == 6 && !Directory.EnumerateFiles(path, "*.tmp").Any(),
                 "discard publishes nothing and cleans staging");
 
             var exhausted = setup with { Game = setup.Game with { Decks = 1, Burns = 47, Cut = 0 } };

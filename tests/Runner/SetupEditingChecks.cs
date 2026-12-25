@@ -81,6 +81,26 @@ internal static class SetupEditingChecks
         Reject(() => SetupEditing.AddDeviation(count, deviation));
         count = SetupEditing.ReplaceDeviation(count, deviation, deviation with { Threshold = 5 });
         Check(SetupEditing.RemoveDeviation(count, count.Deviations[0]).Deviations.IsEmpty && SetupEditing.TagsBalanced(SetupLibrary.HiLo) && !SetupEditing.TagsBalanced(SetupLibrary.KnockOut), "deviations and tags");
+        var two = saved with { Id = Guid.NewGuid(), Settings = saved.Settings with { SecondSpotAt = 2 } };
+        var ordered = library.Save(two);
+        var moved = SetupEditing.MoveSavedPlayer(ordered, two.Id, 0);
+        Check(moved.Players[0] == ordered.Player(two.Id) && moved.Player(two.Id)!.Revision == ordered.Player(two.Id)!.Revision,
+            "reorder preserves saved player identity and revision");
+        var wrap = SetupEditing.AddPlayer(new(), ordered, 7, two.Id, out var unavailable);
+        Check(!unavailable && wrap.Seats.Any(seat => seat.Position == 1 && seat.Slot == 2), "second spot wraps");
+        wrap = SetupEditing.DuplicatePlayer(wrap, wrap.Players[0].Id, 6, out unavailable);
+        Check(!unavailable && wrap.Seats.Any(seat => seat.Position == 2 && seat.PlayerId == wrap.Players[^1].Id && seat.Slot == 2),
+            "duplicated second spot wraps past occupied seats");
+        var full = new GameSetup();
+        for (var i = 1; i <= 6; i++) full = SetupEditing.AddPlayer(full, ordered, i);
+        full = SetupEditing.AddPlayer(full, ordered, 7, two.Id, out unavailable);
+        Check(unavailable && full.Seats.Count == 7 && full.Seats.Count(seat => seat.PlayerId == full.Players[^1].Id) == 1,
+            "full table reports unavailable second spot");
+        var almostFull = new GameSetup();
+        almostFull = SetupEditing.AddPlayer(almostFull, ordered, 1, two.Id);
+        for (var i = 3; i <= 6; i++) almostFull = SetupEditing.AddPlayer(almostFull, ordered, i);
+        almostFull = SetupEditing.DuplicatePlayer(almostFull, almostFull.Players[0].Id, 7, out unavailable);
+        Check(unavailable && almostFull.Seats.Count == 7, "duplicate reports unavailable second spot");
         var workspace = new GameSetup(); workspace = SetupEditing.AddPlayer(workspace, library, 6, saved.Id);
         Check(library.Settings(workspace.Players[0]) == library.Player(saved.Id)!.Settings && workspace.Players[0].Record == null && workspace.FocalPlayerId == Guid.Empty && workspace.Seats[0].Position == 6, "saved player travels without seat and coverage");
     }

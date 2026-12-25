@@ -23,7 +23,11 @@ public sealed class SetupRun
 
     private SetupRun(RunRepository repository, GameSetup setup, SetupLibrary library, ulong seed,
         SimulationRunOptions options)
-        => Completion = Task.Run(() => ExecuteAsync(repository, setup, library, seed, options));
+        => Completion = Task.Run(() => ExecuteAsync(repository, () => Resolve(setup, library), seed, setup.Target, options));
+
+    private SetupRun(RunRepository repository, SimulationConfig config, ulong seed, SimulationTarget target,
+        SimulationRunOptions options)
+        => Completion = Task.Run(() => ExecuteAsync(repository, () => config, seed, target, options));
 
     public Task<SetupRunResult> Completion { get; }
 
@@ -33,6 +37,13 @@ public sealed class SetupRun
 
     public static SetupRun Start(RunRepository repository, GameSetup setup, SetupLibrary library, ulong seed,
         SimulationRunOptions options) => new(repository, setup, library, seed, options);
+
+    public static SetupRun Start(RunRepository repository, SimulationConfig config, SetupQueueEntry? entry,
+        ulong legacySeed, SimulationTarget legacyTarget, SimulationRunOptions options)
+        => new(repository, config, entry?.Seed ?? legacySeed, entry?.Target ?? legacyTarget, options);
+
+    public static SetupRun Start(RunRepository repository, SimulationConfig config, SetupQueueEntry entry,
+        SimulationRunOptions options) => new(repository, config, entry.Seed, entry.Target, options);
 
     public void StopAndSave() => stop.Request(SimulationStopMode.StopAndSave);
     public void CancelAndDiscard() => stop.Request(SimulationStopMode.CancelAndDiscard);
@@ -73,23 +84,23 @@ public sealed class SetupRun
         return new(wagers, wagers.ToArray()) { Signal = coverage.Signal, Rounding = coverage.Rounding };
     }
 
-    private async Task<SetupRunResult> ExecuteAsync(RunRepository repository, GameSetup setup, SetupLibrary library,
-        ulong seed, SimulationRunOptions options)
+    private async Task<SetupRunResult> ExecuteAsync(RunRepository repository, Func<SimulationConfig> resolve,
+        ulong seed, SimulationTarget target, SimulationRunOptions options)
     {
         SetupRunResult outcome;
         SimulationProgress? last = null;
         try
         {
-            var config = Resolve(setup, library);
+            var config = resolve();
             if (options.ShoesPerBatch == null)
             {
-                var shoes = BatchShoes(config, setup.Target);
+                var shoes = BatchShoes(config, target);
                 options = options with { ShoesPerBatch = shoes };
                 config = config with { MaxShoes = Math.Max(config.MaxShoes, shoes) };
             }
 
             var jobId = Guid.NewGuid();
-            var scenario = new SimulationScenario(jobId.ToString("N"), config, seed, FirstStream, setup.Target, stop);
+            var scenario = new SimulationScenario(jobId.ToString("N"), config, seed, FirstStream, target, stop);
             var saved = await repository.RunAndSaveAsync(scenario, options, jobId, progress =>
             {
                 last = progress;
