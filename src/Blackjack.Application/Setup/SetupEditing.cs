@@ -265,7 +265,45 @@ public static class SetupEditing
         if (!count.Deviations.Contains(old)) throw new ArgumentException("Deviation not found.");
         return AddDeviation(RemoveDeviation(count, old), replacement);
     }
-    public static bool TagsBalanced(CountingSystem count) => count.Tags.Count == 10 && count.Tags.Take(9).Sum() + 4 * count.Tags[9] == 0;
+    /// <summary>Adds a deviation, replacing any at the same count and direction on that square for the rules it covers.
+    /// Returns the same system when the square already has it.</summary>
+    public static CountingSystem PutDeviation(CountingSystem count, Deviation deviation)
+    {
+        bool Hit(Deviation other) => other.Square == deviation.Square && other.Threshold == deviation.Threshold &&
+            other.AtMost == deviation.AtMost;
+        if (count.Deviations.Any(other => Hit(other) && other.Action == deviation.Action &&
+                (other.When == deviation.When || other.When == Soft17.Any)) &&
+            !count.Deviations.Any(other => Hit(other) && other.Action != deviation.Action &&
+                (deviation.When == Soft17.Any || other.When == deviation.When))) return count;
+        return count with { Deviations = count.Deviations
+            .SelectMany(other => Hit(other) ? Outside(other, deviation.When) : [other]).Append(deviation).ToImmutableList() };
+    }
+    /// <summary>Removes the deviations on these squares for one or both soft 17 rules.</summary>
+    public static CountingSystem EraseDeviations(CountingSystem count, IEnumerable<StrategySquare> squares, Soft17 when)
+    {
+        var set = squares.ToHashSet();
+        return count with { Deviations = count.Deviations
+            .SelectMany(item => set.Contains(item.Square) ? Outside(item, when) : [item]).ToImmutableList() };
+    }
+    // What is left of a deviation outside one rule, or outside both.
+    private static IEnumerable<Deviation> Outside(Deviation item, Soft17 when) =>
+        when == Soft17.Any || item.When == when ? [] : item.When != Soft17.Any ? [item] :
+        [item with { When = when == Soft17.DealerHits ? Soft17.DealerStands : Soft17.DealerHits }];
+    /// <summary>Whether two versions of a counting system would save the same thing.</summary>
+    public static bool SameCount(CountingSystem a, CountingSystem b)
+    {
+        static IEnumerable<string> Deviations(CountingSystem count) =>
+            count.Deviations.Select(item => item.ToString()).Order(StringComparer.Ordinal);
+        return a.Name == b.Name && a.Tags.SequenceEqual(b.Tags) && a.Mode == b.Mode && a.Rounding == b.Rounding &&
+            a.EstimateCards == b.EstimateCards && a.InsuranceAt == b.InsuranceAt &&
+            a.StartingCounts.Keys.Union(b.StartingCounts.Keys)
+                .All(decks => a.StartingCounts.GetValueOrDefault(decks) == b.StartingCounts.GetValueOrDefault(decks)) &&
+            Deviations(a).SequenceEqual(Deviations(b));
+    }
+    /// <summary>The card tags or count type differ from those the deviation numbers were accepted under.</summary>
+    public static bool NumbersInDoubt(CountingSystem accepted, CountingSystem draft) =>
+        !draft.Deviations.IsEmpty && (accepted.Mode != draft.Mode || !accepted.Tags.SequenceEqual(draft.Tags));
+    /// <summary>What the tags of one whole deck add to. Zero is a balanced count.</summary>
+    public static long DeckSum(CountingSystem count) => 4 * (count.Tags.Take(9).Sum(tag => (long)tag) + 4L * count.Tags[9]);
+    public static bool TagsBalanced(CountingSystem count) => count.Tags.Count == 10 && DeckSum(count) == 0;
 }
-
-

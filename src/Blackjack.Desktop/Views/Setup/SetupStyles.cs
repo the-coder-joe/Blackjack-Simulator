@@ -32,7 +32,7 @@ public sealed partial class SetupView
         return button;
     }
 
-    static void SetSelected(Button button, bool selected)
+    internal static void SetSelected(Button button, bool selected)
     {
         button.Classes.Set("selected", selected);
         AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");

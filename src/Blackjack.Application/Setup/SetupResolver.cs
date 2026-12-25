@@ -205,15 +205,13 @@ public static class SetupResolver
                     Error(SetupSection.Counting, $"{count.Name} has a deviation that cannot be played.", square);
                     continue;
                 }
-                // The most extreme threshold that is met wins in each direction.
-                var high = group.Where(item => !item.AtMost).OrderByDescending(item => item.Threshold).ToArray();
-                var low = group.Where(item => item.AtMost).OrderBy(item => item.Threshold).ToArray();
                 if (StrategyPlays.Overlap(group))
                     Error(SetupSection.Counting, $"{count.Name} has deviations that overlap on one square.", square);
                 var basic = chart[square];
-                if (group.All(item => basic.Count > 0 && basic[0] == item.Action))
+                var on = group.ToArray();
+                if (on.Any(item => StrategyPlays.NoEffect(item, on, basic)))
                     add(SetupSeverity.Note, SetupSection.Counting, "This deviation has no effect with this strategy.", player.Id, square, count.Id, SetupField.Deviations);
-                lines.AddRange(high.Concat(low).Select(item =>
+                lines.AddRange(StrategyPlays.InPriority(group).Select(item =>
                     $"+ {Cell(square)} {Letter(item.Action)} {(item.AtMost ? "<=" : ">=")}{item.Threshold}"));
             }
         }

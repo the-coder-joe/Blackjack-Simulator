@@ -10,7 +10,6 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -78,18 +77,11 @@ public partial class Workbench
 
     async Task WalkthroughStrategy()
     {
-        var log = Path.Combine(root, "strategy-walkthrough.txt");
-        File.WriteAllText(log, "");
-        var failures = 0;
-        void Note(string line) => File.AppendAllText(log, line + Environment.NewLine);
-        void Check(bool ok, string message)
-        {
-            Note((ok ? "PASS " : "FAIL ") + message);
-            if (!ok) failures++;
-        }
-        if (Avalonia.Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime lifetime)
-            throw new InvalidOperationException("The walkthrough needs the desktop application.");
-        Window? Dialog(Window owner) => lifetime.Windows.FirstOrDefault(w => w.Owner == owner);
+        var driver = new EditorDriver(this, "strategy");
+        var lifetime = driver.Lifetime;
+        void Note(string line) => driver.Note(line);
+        void Check(bool ok, string message) => driver.Check(ok, message);
+        Window? Dialog(Window owner) => driver.Dialog(owner);
 
         // ---- Fixture ----
         var mine = new BasicStrategy(Guid.NewGuid(), "My basic strategy")
@@ -115,58 +107,23 @@ public partial class Workbench
         ChartSquare Square(int row, int up, HandKind hand = HandKind.Hard) => Editor().ChartView.SquareFor(new(hand, row, up));
         string Name(int row, int up, HandKind hand = HandKind.Hard) => AutomationProperties.GetName(Square(row, up, hand))!;
         int Selected() => Editor().ChartView.Selection.Count;
-        Control Named(string name, Window? window = null) => Find<Control>(window ?? this, name);
-        bool Shown(string name) => this.GetVisualDescendants().OfType<Control>()
-            .Any(c => c.IsEffectivelyVisible && AutomationProperties.GetName(c) == name);
-        bool Says(string text, Window? window = null) => (window ?? this).GetVisualDescendants().OfType<TextBlock>()
-            .Any(t => t.IsEffectivelyVisible && t.Text == text);
-        bool Checked(string name) => ((ToggleButton)Named(name)).IsChecked == true;
-        Control? Focused() => FocusManager?.GetFocusedElement() as Control;
-
-        async Task ClickOn(Control control, Window? window = null, RawInputModifiers modifiers = RawInputModifiers.None)
-        {
-            var top = window ?? this;
-            top.UpdateLayout();
-            await Rendered(top);
-            if (!control.IsEffectivelyEnabled || !control.IsEffectivelyVisible)
-                throw new InvalidOperationException($"Cannot click {AutomationProperties.GetName(control)}");
-            var at = Centre(control, top);
-            Send.Pointer(top, RawPointerEventType.Move, at, modifiers);
-            Send.Pointer(top, RawPointerEventType.LeftButtonDown, at, modifiers | Held);
-            Send.Pointer(top, RawPointerEventType.LeftButtonUp, at, modifiers);
-            await Settle();
-        }
-        async Task Click(string name, Window? window = null) => await ClickOn(Named(name, window), window);
-        async Task Key(Key key, RawInputModifiers modifiers = RawInputModifiers.None, Window? window = null)
-        {
-            Send.Key(window ?? this, key, modifiers);
-            await Settle();
-        }
-        async Task Drag(params Point[] path)
-        {
-            await Rendered(this);
-            Send.Pointer(this, RawPointerEventType.Move, path[0]);
-            Send.Pointer(this, RawPointerEventType.LeftButtonDown, path[0], Held);
-            foreach (var point in path[1..]) Send.Pointer(this, RawPointerEventType.Move, point, Held);
-            Send.Pointer(this, RawPointerEventType.LeftButtonUp, path[^1]);
-            await Settle();
-        }
+        Control Named(string name, Window? window = null) => driver.Named(name, window);
+        bool Shown(string name) => driver.Shown(name);
+        bool Says(string text, Window? window = null) => driver.Says(text, window);
+        bool Checked(string name) => driver.Checked(name);
+        Control? Focused() => driver.Focused();
+        Task ClickOn(Control control, Window? window = null, RawInputModifiers modifiers = RawInputModifiers.None) =>
+            driver.ClickOn(control, window, modifiers);
+        Task Click(string name, Window? window = null) => driver.Click(name, window);
+        Task Key(Key key, RawInputModifiers modifiers = RawInputModifiers.None, Window? window = null) =>
+            driver.Key(key, modifiers, window);
+        Task Drag(params Point[] path) => driver.Drag(path);
+        Task Answer(string choice, Window? window = null) => driver.Answer(choice, window);
+        Task Closed() => driver.Closed();
+        Task Section(string name, Func<Task> body) => driver.Section(name, body);
+        void Shoot(Window window, string state) => driver.Shoot(window, state);
+        Task Resize(int width, int height) => driver.Resize(width, height);
         Point At(int row, int up, HandKind hand = HandKind.Hard) => Centre(Square(row, up, hand), this);
-        async Task Answer(string choice, Window? window = null)
-        {
-            var owner = window ?? this;
-            await WaitForOutlook(() => Dialog(owner) != null);
-            await Settle();
-            var dialog = Dialog(owner)!;
-            await Click(choice, dialog);
-            await WaitForOutlook(() => !lifetime.Windows.Contains(dialog));
-            await Settle();
-        }
-        async Task Closed()
-        {
-            await WaitForOutlook(() => setupView.OpenedEditor == null);
-            await Settle();
-        }
         async Task Open(TablePlayer player)
         {
             if (!GameSetupHost.IsVisible) await Click("Game setup");
@@ -176,40 +133,8 @@ public partial class Workbench
             UpdateLayout();
             _ = Editor();
         }
-        async Task Section(string name, Func<Task> body)
-        {
-            Note("== " + name);
-            try { await body(); }
-            catch (Exception error) { Check(false, $"{name}: {error.Message}{Environment.NewLine}{error.StackTrace}"); }
-            // Leave nothing behind for the next section.
-            foreach (var dialog in lifetime.Windows.Where(w => w.Owner == this).ToArray()) dialog.Close(0);
-            await Settle();
-            if (setupView.OpenedEditor != null)
-            {
-                var leaving = setupView.LeaveEditorAsync();
-                await Settle();
-                if (Dialog(this) != null) await Answer("Discard changes");
-                await leaving;
-            }
-        }
 
         // ---- Screenshots and checks of what is on screen ----
-        void Shoot(Window window, string state)
-        {
-            window.UpdateLayout();
-            var size = new PixelSize((int)Math.Round(window.ClientSize.Width), (int)Math.Round(window.ClientSize.Height));
-            using var bitmap = new RenderTargetBitmap(size);
-            bitmap.Render(window);
-            bitmap.Save(Path.Combine(root, $"{size.Width}x{size.Height}-strategy-{state}.png"), PngBitmapEncoderOptions.Default);
-        }
-        async Task Resize(int width, int height)
-        {
-            Width = width;
-            Height = height;
-            await WaitForOutlook(() => Math.Abs(ClientSize.Width - width) < 1 && Math.Abs(ClientSize.Height - height) < 1);
-            await Task.Delay(80);
-            UpdateLayout();
-        }
         static double Contrast(IBrush? ink, IBrush? fill)
         {
             static double Light(Color c, Color under)
@@ -771,7 +696,6 @@ public partial class Workbench
             Check(OnDisk().Strategy(strategy.Id)!.Edits.IsEmpty, "Discard on closing saves only what was already saved");
         });
 
-        Note($"{failures} failures");
-        if (failures > 0) throw new InvalidOperationException($"{failures} strategy checks failed. See {log}");
+        driver.Finish();
     }
 }

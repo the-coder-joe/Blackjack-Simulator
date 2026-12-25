@@ -120,7 +120,7 @@
  <!-- Small enough for the three saved-player actions to share a line. -->
  <Style Selector=".setup Border.note Button"><Setter Property="FontSize" Value="11.5"/><Setter Property="Padding" Value="7,3"/></Style>
  <Style Selector=".setup TextBlock.error"><Setter Property="Foreground" Value="#A74234"/></Style>
- <Style Selector=".setup Border.segments">
+ <Style Selector=".setup Border.panel Border.segments">
   <Setter Property="Background" Value="#EDF3EF"/><Setter Property="BorderBrush" Value="#DCE7E0"/>
   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="2"/>
  </Style>
@@ -131,7 +131,7 @@
  <Style Selector=".setup TextBox.count"><Setter Property="Width" Value="62"/></Style>
  <Style Selector=".setup ComboBox.wide"><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
 
- <Style Selector=".setup CheckBox.switch">
+ <Style Selector=".setup Border.panel CheckBox.switch">
   <Setter Property="Template">
    <ControlTemplate>
     <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
@@ -143,8 +143,8 @@
    </ControlTemplate>
   </Setter>
  </Style>
- <Style Selector=".setup CheckBox.switch:checked /template/ Border#Mark"><Setter Property="Background" Value="#006B53"/></Style>
- <Style Selector=".setup CheckBox.switch:checked /template/ Border#Knob"><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+ <Style Selector=".setup Border.panel CheckBox.switch:checked /template/ Border#Mark"><Setter Property="Background" Value="#006B53"/></Style>
+ <Style Selector=".setup Border.panel CheckBox.switch:checked /template/ Border#Knob"><Setter Property="HorizontalAlignment" Value="Right"/></Style>
 
  <!-- Menus and the dragged name -->
  <Style Selector=".setup Border.menu">
