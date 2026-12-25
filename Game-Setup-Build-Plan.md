@@ -132,7 +132,7 @@ Rules stay in `Blackjack.Application`. The page never repeats a legality check, 
 ## Testing
 
 - **Rules:** extend the Runner checks for every change to the application code.
-- **Page:** add a `--verify-setup` walkthrough beside the existing `--verify-results`. It drives the real window, saves screenshots at both sizes and uses a temporary data folder. Add a step with each stage.
+- **Page:** add a `--verify-setup` walkthrough beside the existing `--verify-results`. It drives the real window, saves one screenshot per main screen and uses a temporary data folder. Keep it to one pass through each main flow, under about 30 s.
 - **Speed:** record the response targets with the chart open during a real run, starting in stage 4. Fix a miss before moving on.
 - **Review:** compare each stage with the mockup and get one independent code review before the user tries it.
 

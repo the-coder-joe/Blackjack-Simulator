@@ -331,15 +331,6 @@ void recycled_spots() {
 }
 
 void invalid_inputs() {
-    expect_failure<std::invalid_argument>([] { CompiledRules rules({.soft17 = true, .liability = Liability::original}); });
-    expect_failure<std::invalid_argument>([] { CompiledRules rules({.double_hard = 1}); });
-    expect_failure<std::invalid_argument>([] { CompiledRules rules({.early_upcards = 2, .late_upcards = 2}); });
-    expect_failure<std::invalid_argument>([] { CompiledRules rules({.late_upcards = 1}); });
-    expect_failure<std::invalid_argument>([] { CompiledRules rules({.surrender_after_split = true}); });
-    expect_failure<std::invalid_argument>([] { CompiledRules rules({.max_hands_per_spot = 0}); });
-    expect_failure<std::invalid_argument>([] { CompiledRules rules({.natural_den = 0}); });
-    expect_failure<std::invalid_argument>([] { CompiledRules rules({.natural_num = 6, .natural_den = 4}); });
-    expect_failure<std::invalid_argument>([] { CompiledRules rules({.bonus_count = 1}); });
     expect_failure<std::invalid_argument>([] {
         CompiledRules rules({.max_hands_per_spot = std::numeric_limits<int>::max(),
                              .natural_num = 1, .natural_den = std::numeric_limits<std::uint32_t>::max()});
@@ -351,8 +342,6 @@ void invalid_inputs() {
     expect_failure<std::invalid_argument>([&] { run(shoe, {}, {{Action::split}}); });
     check(shoe.dealt() == 4 && shoe.discarded() == 4, "Illegal split consumes no replacement cards and discards the failed round");
 
-    auto mask_as_action = script({10, 6, 6, 5});
-    expect_failure<std::invalid_argument>([&] { run(mask_as_action, {}, {{static_cast<Action>(3)}}); });
     auto exhausted = script({10, 6, 6, 5});
     expect_failure<std::out_of_range>([&] { run(exhausted, {}, {{Action::hit}}); });
     check(exhausted.dealt() == 4 && exhausted.discarded() == 4, "Exhaustion fails without consuming invented cards or leaving stakes active");

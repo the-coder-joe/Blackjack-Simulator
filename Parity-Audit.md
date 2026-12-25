@@ -111,7 +111,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | SIM-03 | Partial | Worker count and progress CPU are visible. Benchmark sweeps cover 1–20 workers. Automatic tuning remains open. |
 | SIM-04 | Partial | Background execution exists; OS low-priority mode unverified. |
 | SIM-05 | Partial | Runner cancellation and progress exist; verify stop/save and ETA independently. |
-| SIM-06 | Supported | SimulationRunner and RunArchive retain seeds and identities; replay_test. |
+| SIM-06 | Supported | SimulationRunner and RunArchive retain seeds and identities; count_oracle_test and Runner replay. |
 | SIM-07 | Supported | RunArchive and ZstdFrame; Storage checks. |
 | SIM-08 | Supported | histogram.cpp and aggregation.cpp; collection_test and PricingChecks. |
 | SIM-09 | Supported | Joint products in aggregation; aggregation_test. |

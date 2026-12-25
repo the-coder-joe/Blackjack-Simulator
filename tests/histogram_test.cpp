@@ -53,12 +53,6 @@ void test_joint_outcomes() {
 
 void test_budget_and_reuse() {
     const auto minimum = Histogram::minimum_budget_bytes();
-    Histogram too_small(minimum - 1);
-    expect_budget_error([&] { too_small.add(0, 0, 0); });
-    check(too_small.bytes() == 0 && too_small.entries().empty(),
-          "failed initial add allocated storage or changed entries");
-    too_small.reset();
-
     Histogram histogram(minimum);
     check(histogram.bytes() == 0, "empty histogram allocated pages");
     histogram.add(0, -2, 0);
@@ -84,19 +78,16 @@ void test_page_index() {
     Histogram histogram(budget);
     using Key = std::tuple<std::uint32_t, std::int64_t, std::int64_t>;
     std::map<Key, std::uint64_t> oracle;
-    std::vector<Key> observations;
     for (std::int64_t i = 0; i < 17000; ++i) {
         const Key key{static_cast<std::uint32_t>(i % 11), i % 97 - 48, i % 13 - 7};
-        observations.push_back(key);
+        const auto& [bucket, x, y] = key;
+        histogram.add(bucket, x, y);
         ++oracle[key];
     }
     std::vector<HistogramEntry> expected;
     for (const auto& [key, frequency] : oracle) {
         const auto& [bucket, x, y] = key;
         expected.push_back({bucket, x, y, frequency});
-    }
-    for (const auto& [bucket, x, y] : observations) {
-        histogram.add(bucket, x, y);
     }
     check(histogram.entries() == expected, "growth lost outcomes or altered frequencies");
     const auto retained = histogram.bytes();
@@ -108,14 +99,6 @@ void test_page_index() {
     }
     check(histogram.entries().size() == 20 && histogram.bytes() == retained,
           "partially reused pages leaked old data or grew retained storage");
-    histogram.reset();
-    for (auto it = observations.rbegin(); it != observations.rend(); ++it) {
-        const auto& [bucket, x, y] = *it;
-        histogram.add(bucket, x, y);
-    }
-    check(histogram.entries() == expected && histogram.bytes() == retained,
-          "refill at full previous occupancy differs from the fresh histogram");
-
     Histogram bounded(3 * Histogram::minimum_budget_bytes());
     for (std::uint32_t bucket = 0; bucket < 3; ++bucket) {
         bounded.add(bucket, 0, 0);

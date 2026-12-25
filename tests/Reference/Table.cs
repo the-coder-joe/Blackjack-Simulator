@@ -64,9 +64,6 @@ public sealed class Table(Rules rules, IReadOnlyList<Player> players, IReadOnlyL
     private Shoe shoe = null!;
     private PlayerRound[] results = [];
 
-    /// <summary>Optional play-by-play for investigating a difference.</summary>
-    public Action<string>? Log { get; init; }
-
     /// <summary>
     /// Plays until the cut card, the round limit or an empty table. Returns one array per round, indexed by player.
     /// </summary>
@@ -104,7 +101,6 @@ public sealed class Table(Rules rules, IReadOnlyList<Player> players, IReadOnlyL
             results[i] = new() { Depth = shoe.Dealt, Count = count, Played = isPlaying[i],
                 PlayedSecondSpot = isPlaying[i] && players[i].SecondSpotAt <= count };
         }
-        Log?.Invoke($"--- {shoe.Dealt} cards dealt, counts {string.Join(", ", results.Select(r => r.Count))}");
 
         var spots = new List<Spot>();
         foreach (var seat in seats)
@@ -139,8 +135,6 @@ public sealed class Table(Rules rules, IReadOnlyList<Player> players, IReadOnlyL
             decimal net = Settle(spot, dealerHasNatural, dealer);
             if (spot.Seat.Spot == 1) results[spot.Seat.Player].FirstSpot = net;
             else results[spot.Seat.Player].SecondSpot = net;
-            Log?.Invoke($"Player {spot.Seat.Player} spot {spot.Seat.Spot}: {string.Join(" | ", spot.Hands)} " +
-                $"against {dealer} nets {net}");
         }
         return results;
     }
@@ -187,8 +181,6 @@ public sealed class Table(Rules rules, IReadOnlyList<Player> players, IReadOnlyL
             var allowed = AllowedPlays(spot, hand, upcard);
             if (allowed == Play.Stand) return;                      // a split ace that gets no more cards
             var play = Choose(spot, hand, upcard, allowed);
-            Log?.Invoke($"Player {spot.Seat.Player} spot {spot.Seat.Spot} {hand} against {upcard}, " +
-                $"count {CurrentCount(spot.Seat.Player)}: {play}");
             switch (play)
             {
                 case Play.Stand:

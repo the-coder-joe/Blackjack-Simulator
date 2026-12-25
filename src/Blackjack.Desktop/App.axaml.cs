@@ -18,7 +18,7 @@ public partial class App : Avalonia.Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var args = Environment.GetCommandLineArgs();
-            if (args.Contains("--prototype") || args.Contains("--verify-prototype"))
+            if (args.Contains("--prototype"))
                 desktop.MainWindow = new MainWindow();
             else if (!args.Skip(1).Any(arg => arg.StartsWith("--verify-", StringComparison.Ordinal)) &&
                 !DataFolderLock.TryAcquire(Path.Combine(Environment.GetFolderPath(

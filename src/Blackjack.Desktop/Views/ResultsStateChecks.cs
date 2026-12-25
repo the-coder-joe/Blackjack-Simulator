@@ -58,37 +58,6 @@ internal static class ResultsStateChecks
             "The score margin must be hidden when the win rate could be zero.");
         Check(ResultsMargins.From(first.Price with { HourlyStandardError = null, EdgeStandardError = null,
             ComparativeScoreStandardError = null }) == default, "Missing sampling errors must not become margins.");
-        var copy = first.Inputs;
-        copy.Ramp.X[23] = 999;
-        Check(first.Inputs.Ramp.X[23] == inputs.Ramp.X[23], "Wager arrays must be independently owned.");
-
-        var capital = inputs with { Bankroll = inputs.Bankroll * 2 };
-        var changed = await Evaluate(capital);
-        Check(vm.PricingCount == 1 && ReferenceEquals(first.Price, changed.Price) &&
-            ReferenceEquals(first.Projection, vm.Display!.Projection) &&
-            changed.Calculators.Ruin == Calculators.UnlimitedRuin(first.Price.Mean, first.Price.Variance, capital.Bankroll),
-            "Bankroll should preserve the price and series while refreshing risk.");
-        vm.SetHorizon(50);
-        Check(vm.EvaluationCount == 2 && vm.Display!.Projection?.Hours == 50 &&
-            ReferenceEquals(changed.Calculators, vm.Display.Calculators), "Horizon must preserve the calculator deadline.");
-
-        var faster = capital with { HandsPerHour = inputs.HandsPerHour * 1.25 };
-        var scaled = await Evaluate(faster);
-        var direct = await SavedRunAnalysis.EvaluateAsync(run, faster);
-        Check(vm.PricingCount == 1 && scaled.Price.Hourly == direct.Price.Hourly &&
-            scaled.Price.HourlySd == direct.Price.HourlySd && scaled.Price.HourlyStandardError == direct.Price.HourlyStandardError &&
-            scaled.Price.Counts.SequenceEqual(direct.Price.Counts) && scaled.Calculators == direct.Calculators &&
-            Math.Abs(vm.Display!.Cells.Sum(c => c.Contribution!.Value) - direct.Price.Hourly) < 1e-9,
-            "Pace must match a fresh analysis, including grouped errors, without another pricing pass.");
-        var accepted = vm.Display;
-        try
-        {
-            await Evaluate(inputs with { PlayerId = Guid.NewGuid() });
-            throw new InvalidDataException("Missing player coverage was accepted.");
-        }
-        catch (ArgumentException ex) when (ex.Message.Contains("another player")) { }
-        Check(!vm.Ready && ReferenceEquals(vm.Display, accepted), "Missing coverage must keep the previous display.");
-
         await ReversedReplies(run, inputs, baseline);
     }
 

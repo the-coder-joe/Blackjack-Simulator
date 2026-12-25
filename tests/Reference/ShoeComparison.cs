@@ -12,7 +12,7 @@ public static class ShoeComparison
     private sealed record Line(int Player, int Depth, int Count, int Spots, decimal First, decimal Second,
         int Hits, int Stands, int Doubles, int Splits, int Surrenders, int InsuranceBets);
 
-    /// <summary>Returns the rounds compared. Throws with a full account of the first round that differs.</summary>
+    /// <summary>Returns the rounds compared. Throws with the first depth that differs.</summary>
     public static int Run(Game game, int shoes, int seed)
     {
         const CollectionFlags everything = CollectionFlags.Actions | CollectionFlags.Distribution;
@@ -24,10 +24,10 @@ public static class ShoeComparison
             var cards = Shoe.Shuffle(game.Rules.Decks, new Random(HashCode(seed, i)));
             List<Line> expected;
             try { expected = ReferenceLines(table.PlayShoe(cards)); }
-            catch (ShoeEmptyException) { ExpectEngineRunsOut(plan, cards); continue; }
+            catch (ShoeEmptyException) { ExpectEngineRunsOut(plan, cards, game, seed, i); continue; }
             var batch = Deal(plan, cards);
             var actual = EngineLines(batch);
-            if (!expected.SequenceEqual(actual)) throw new MismatchException(Describe(game, cards, seed, i, expected, actual));
+            if (!expected.SequenceEqual(actual)) throw new MismatchException(Describe(game, seed, i, expected, actual));
             rounds += (int)batch.DealerRounds;
         }
         return rounds;
@@ -36,11 +36,11 @@ public static class ShoeComparison
     private static BatchResult Deal(NativePlan plan, Card[] cards) =>
         plan.Scripted(new(1, 1, 0, 0, 1), cards.Select(card => card.Face).ToArray());
 
-    private static void ExpectEngineRunsOut(NativePlan plan, Card[] cards)
+    private static void ExpectEngineRunsOut(NativePlan plan, Card[] cards, Game game, int seed, int shoe)
     {
         try { Deal(plan, cards); }
         catch (NativeSimulationException) { return; }
-        throw new MismatchException("The reference ran out of cards but the engine did not.");
+        throw new MismatchException($"{game.Name}, seed {seed}, shoe {shoe}: the reference ran out of cards but the engine did not.");
     }
 
     /// <summary>A fixed mixing step, because System.HashCode changes between processes.</summary>
@@ -85,36 +85,13 @@ public static class ShoeComparison
 
     private static List<Line> Sort(IEnumerable<Line> lines) => lines.OrderBy(l => l.Player).ThenBy(l => l.Depth).ToList();
 
-    private static string Describe(Game game, Card[] cards, int seed, int shoe, List<Line> expected, List<Line> actual)
+    private static string Describe(Game game, int seed, int shoe, List<Line> expected, List<Line> actual)
     {
-        // The earliest difference is the cause. Later rounds may differ only because more cards were used.
         int depth = expected.Except(actual).Concat(actual.Except(expected)).Min(line => line.Depth);
         string At(List<Line> lines) => string.Join("\n    ", lines.Where(line => line.Depth == depth).DefaultIfEmpty());
-        var log = new List<string>();
-        try { new Table(game.Rules, game.Players, game.Seats) { Log = log.Add }.PlayShoe(cards); }
-        catch (Exception error) { log.Add(error.Message); }
-        int start = log.FindIndex(line => line.StartsWith($"--- {depth} "));
-        int end = log.FindIndex(start + 1, line => line.StartsWith("---"));
-        // A round missing on one side means the round before it used a different number of cards.
-        bool cardsDiffer = expected.All(line => line.Depth != depth) || actual.All(line => line.Depth != depth);
-        if (cardsDiffer && start > 0) start = log.FindLastIndex(start - 1, line => line.StartsWith("---"));
-        var story = log.Take(end < 0 ? log.Count : end).Skip(Math.Max(start, 0));
-        return $"""
-            {game.Name}, seed {seed}, shoe {shoe}: first difference after {depth} cards
-              Rules: {Describe(game.Rules)}
-              Cards from there: {string.Join(' ', cards.Skip(depth).Take(30))}
-              Reference:
-                {At(expected)}
-              Engine:
-                {At(actual)}
-              Reference play:
-                {string.Join("\n    ", story)}
-            """;
+        return $"{game.Name}, seed {seed}, shoe {shoe}: first difference after {depth} cards\n" +
+            $"  Reference:\n    {At(expected)}\n  Engine:\n    {At(actual)}";
     }
-
-    private static string Describe(Rules rules) => System.Text.RegularExpressions.Regex.Replace(rules.ToString(), @"\w+ = System[^,]*, ", "") + $" DoubleHard=[{string.Join(',', rules.DoubleHardTotals)}]" +
-        $" DoubleSoft=[{string.Join(',', rules.DoubleSoftTotals)}] Early=[{string.Join(',', rules.EarlySurrenderUpcards)}]" +
-        $" Late=[{string.Join(',', rules.LateSurrenderUpcards)}]";
 }
 
 public sealed class MismatchException(string message) : Exception(message);

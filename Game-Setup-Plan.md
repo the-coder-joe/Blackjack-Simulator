@@ -176,4 +176,4 @@ Opening a running-count result on the Results page sets the bet ramp to running 
 - Edit a strategy after a run and after queueing. The saved result and queued scenario are unchanged.
 - Complete every table action by keyboard. Meet the [response targets](UI-Plan.md#responsiveness-and-live-resizing) with the chart open during a run.
 
-[SetupChecks.cs](tests/Runner/SetupChecks.cs), [SetupEditingChecks.cs](tests/Runner/SetupEditingChecks.cs) and [SetupRunChecks.cs](tests/Runner/SetupRunChecks.cs) cover the model and simulator parts of this list. The page behavior has no tests yet.
+[SetupChecks.cs](tests/Runner/SetupChecks.cs) and [SetupRunChecks.cs](tests/Runner/SetupRunChecks.cs) cover the model and simulator parts of this list. The page behavior has no tests yet.

@@ -2,7 +2,7 @@
 
 Build the production path in the order below. Each phase has an exit check that can run before the later layers are ready. The first integration target is the worked six-deck scenario. Track broader rules, policies and desktop workflows against the requirements as their implementations are added. [Architecture](Architecture.md) · [Requirements](Blackjack-Requirements.md) · [Validation](Validation.md)
 
-The repository already contains standalone C++ fixtures, targeted performance benchmarks, a signed-limb interop fixture and an Avalonia performance prototype with synthetic data. Reuse them as reference cases and measurement tools, then run the applicable checks through the production implementation wherever each component enters the stack. [Existing fixtures](Validation.md#existing-fixtures) · [Desktop prototype](src/Blackjack.Desktop/Prototype/README.md)
+The repository already contains targeted performance benchmarks and an Avalonia performance prototype with synthetic data. Reuse them as reference cases and measurement tools, then run the applicable checks through the production implementation wherever each component enters the stack. [Native tests](Validation.md#native-engine-checks) · [Desktop prototype](src/Blackjack.Desktop/Prototype/README.md)
 
 ## Phases
 

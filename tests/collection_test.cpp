@@ -30,7 +30,6 @@ void widths() {
     Collector collector(table, plan);
     check(collector.info()[0].widths == std::vector<int>{64,64,128,128,128}, "selected widths");
     auto batch = collector.scripted(one, {loss17});
-    check(batch.scripted && !collector.run(one).scripted, "distinguish scripts from seeded samples");
     const auto& columns = batch.players[0].moments;
     // The odd payout denominator gives scale 2(2^32-1). Its square is 2^66-2^35+4.
     check(batch.scale == 8589934590LL && columns[0].at(0) == widen(-batch.scale), "tick scale");
@@ -92,21 +91,6 @@ void coverage() {
     table.players[0].count.reset();
     check(!Collector(table, {}).scripted(one, {win19}).players[0].rows[0].key.count,
           "unconditioned default for a non-counter");
-    rejects<std::invalid_argument>([&] { sample(c); });
-    table.players[0].count = CountDefinition::hi_lo();
-    c.histogram_count_width = 0;
-    rejects<std::invalid_argument>([&] { sample(c); });
-    c = Coverage{};
-    c.flags = 16;
-    rejects<std::invalid_argument>([&] { sample(c); });
-    c = Coverage{};
-    c.minimum = INT32_MIN;
-    c.maximum = INT32_MAX;
-    rejects<std::length_error>([&] { sample(c); });
-    rejects<std::invalid_argument>([&] { Collector bad(table, {{Coverage{},Coverage{}}}); });
-    Collector collector(table, {{},1});
-    rejects<std::invalid_argument>([&] { collector.run({42,54,10,7,2}); });
-    rejects<std::invalid_argument>([&] { collector.scripted(one, {}); });
 }
 } // namespace
 

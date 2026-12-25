@@ -59,8 +59,6 @@ public partial class MainWindow : Window
             _timer.Start();
             BeginSampling();
             RequestAnimationFrame(Frame);
-            if (Environment.GetCommandLineArgs().Contains("--verify-prototype"))
-                await VerifyAsync();
         };
         Closed += (_, _) =>
         {
