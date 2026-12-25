@@ -9,7 +9,7 @@ public partial class Workbench
     readonly OutlookViewModel outlook = new();
     readonly OutlookView outlookView = new();
     bool outlookCanEdit;
-    int materializedArchiveReads;
+    int archiveReads;
     const int simulationSubmissions = 0;
 
     void SetupOutlook()
@@ -56,14 +56,14 @@ public partial class Workbench
     }
 
     // Outlook owns its applied analysis inputs. They do not come from setup controls.
-    SavedRun? outlookRun;
+    OutlookSample? outlookRun;
     AnalysisInputs? outlookInputs;
     CancellationTokenSource? outlookPending;
     readonly Stack<BetRamp> outlookHistory = new();
     int outlookRequest;
 
     bool CanEditOutlook => outlookCanEdit && outlookRun != null && outlookInputs != null &&
-        outlook.Display?.Price.RunId == outlookRun.Summary.Run.RunId;
+        outlook.Display?.Price.RunId == outlookRun.Header.RunId;
     bool CanUndoOutlook => CanEditOutlook && outlook.Ready && outlook.Display?.RampIssue == null && outlookHistory.Count > 0;
 
     void RefreshOutlook()
@@ -178,25 +178,22 @@ public partial class Workbench
         var player = catalog.Summary.Run.Players
             .FirstOrDefault(entry => configuredPlayer == null || entry.Coverage.Player == configuredPlayer)
             ?? throw new InvalidOperationException("This result has no recorded results for that player.");
-        var saved = await OpenMaterializedResult(id, [], player.PlayerId);
+        var run = catalog.Summary.Run;
+        var sample = await LoadOutlookSample(id, player.PlayerId);
         if (request != selection) return;
-        outlookRun = saved;
-        outlookInputs = new(player.PlayerId, SetupRun.DefaultOutlookRamp(saved.Summary.Run, player.PlayerId), 100, 10000, 100, 2000, .05);
+        outlookRun = new(run, sample);
+        outlookInputs = new(player.PlayerId, SetupRun.DefaultOutlookRamp(run, player.PlayerId), 100, 10000, 100, 2000, .05);
         outlookHistory.Clear();
         outlook.ClearDrafts();
         outlookCanEdit = false;
         await EvaluateOutlook();
     }
 
-    async Task<SavedRun> OpenMaterializedResult(Guid id, IReadOnlyList<Guid> members, Guid playerId)
+    // Reads the whole result once. Wager changes then use its totals and never touch the file.
+    async Task<Pricing.CompactSample> LoadOutlookSample(Guid id, Guid playerId)
     {
-        materializedArchiveReads += 1 + members.Count;
-        try
-        {
-            return members.Count == 0
-                ? await repo.OpenAsync(id, playerId)
-                : await CombinedSample.OpenAsync(repo, id, members);
-        }
+        archiveReads++;
+        try { return await Pricing.CompactSample.LoadAsync(repo, id, playerId); }
         catch (ArchiveReadLimitException error)
         {
             throw new InvalidOperationException(
