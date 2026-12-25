@@ -15,7 +15,12 @@ $run = Start-Process $app '--verify-setup', "`"$Output`"" -PassThru
 $null = $run.Handle # Without this, Windows PowerShell loses the exit code.
 if (-not $run.WaitForExit(600000)) { $run.Kill(); throw 'The walkthrough did not finish within 10 minutes.' }
 $failure = Join-Path $Output 'failure.txt'
-if (Test-Path -LiteralPath $failure) { Get-Content -LiteralPath $failure | Write-Host }
+if (Test-Path -LiteralPath $failure) {
+    $reason = Get-Content -Raw -LiteralPath $failure
+    # GitHub shows this form of message on the run's summary page.
+    if ($env:GITHUB_ACTIONS) { Write-Host "::error title=Walkthrough::$($reason.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))" }
+    else { Write-Host $reason }
+}
 if ($run.ExitCode -ne 0) { throw "The walkthrough failed with exit code $($run.ExitCode)." }
 if (-not (Test-Path -LiteralPath (Join-Path $Output 'setup-walkthrough.txt'))) { throw 'The walkthrough left no report.' }
 Write-Host 'The installed app passed its walkthrough.'
