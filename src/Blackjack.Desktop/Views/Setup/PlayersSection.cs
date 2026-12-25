@@ -98,10 +98,15 @@ public sealed partial class SetupView
 
     void AttachPlayers(Grid grid, Control header)
     {
+        // Child order is Tab order, so the tray and table go before the bottom bar.
+        var at = grid.Children.IndexOf(scroll);
+        Grid.SetColumn(savedPlayers, 1);
         Grid.SetRowSpan(savedPlayers, 3);
-        Add(grid, savedPlayers, 1);
+        grid.Children.Insert(++at, savedPlayers);
         stage.Margin = new(TrayWidth, 0, 0, 0);
-        Add(grid, stage, 1, 2);
+        Grid.SetColumn(stage, 1);
+        Grid.SetRow(stage, 2);
+        grid.Children.Insert(++at, stage);
         Grid.SetRowSpan(dragLayer, 4);
         Grid.SetColumnSpan(dragLayer, 2);
         grid.Children.Add(dragLayer);
@@ -447,7 +452,7 @@ public sealed partial class SetupView
     void OpenMenu(Control anchor, IEnumerable<MenuEntry> entries, string label)
     {
         menuPopup.IsOpen = false;
-        var list = new StackPanel();
+        var list = new StackPanel { Focusable = true };
         AutomationProperties.SetName(list, label);
         var buttons = new List<Button>();
         void Close()
@@ -479,7 +484,7 @@ public sealed partial class SetupView
         {
             var enabled = buttons.Where(button => button.IsEnabled).ToList();
             var index = enabled.FindIndex(button => button.IsFocused);
-            var next = e.Key switch
+            var next = enabled.Count == 0 ? -1 : e.Key switch
             {
                 Key.Down => (index + 1) % enabled.Count, Key.Up => (Math.Max(index, 0) - 1 + enabled.Count) % enabled.Count,
                 Key.Home => 0, Key.End => enabled.Count - 1, _ => -1
@@ -496,8 +501,8 @@ public sealed partial class SetupView
             Child = new ScrollViewer { Content = list, MaxHeight = Math.Max(200, Bounds.Height * .7) }
         };
         menuPopup.IsOpen = true;
-        Dispatcher.UIThread.Post(() => buttons.FirstOrDefault(button => button.IsEnabled)?.Focus(
-            keyboard ? NavigationMethod.Tab : NavigationMethod.Unspecified), DispatcherPriority.Loaded);
+        // With nothing to choose, the list itself takes the focus so that Escape still closes it.
+        FocusSoon((Control?)buttons.FirstOrDefault(button => button.IsEnabled) ?? list);
     }
 
     // Short confirmations, read out by screen readers.
@@ -566,6 +571,9 @@ public sealed partial class SetupView
                 if (Math.Abs(point.X - pressedAt.X) + Math.Abs(point.Y - pressedAt.Y) < 6) return;
                 dragging = true;
                 dragPointer = e.Pointer;
+                // Escape has to reach this view to cancel the drag.
+                (pressed.Seat is int seat ? seatTable.Button(seat) : pressed.Saved is Guid tray
+                    ? savedPlayers.Menu(tray) : savedPlayers.DefaultMenu).Focus();
                 // Taking the pointer from the button also stops it from clicking.
                 e.Pointer.Capture(this);
                 ghost.Child = new TextBlock

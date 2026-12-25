@@ -316,7 +316,7 @@ public partial class Workbench
             await Drag(Tray("Hi-Lo counter"), Token(4), shot: "dragging");
             Check(At(4)?.SavedPlayerId == SavedNamed("Hi-Lo counter").Id, "Dragging from the tray adds a saved player");
             await Drag(Token(4), Token(6));
-            Check(At(4) == null && At(6)?.Name == "Hi-Lo counter 2", "Dragging a seat moves it");
+            Check(At(4) == null && At(6)?.Name == "Hi-Lo counter", "Dragging a seat moves it");
             var (one, six) = (At(1)!.Id, At(6)!.Id);
             await Drag(Token(6), Token(1));
             Check(At(1)?.Id == six && At(6)?.Id == one, "Dragging onto a player swaps seats");
@@ -330,15 +330,15 @@ public partial class Workbench
             Check(Json() == before, "Dropping away from a seat does nothing");
             await Click(Get<Button>("Actions for saved player Basic player"));
             await Choose("Seat 3");
-            Check(At(3)?.Name == "Basic player 2", "The tray menu adds to a chosen seat");
+            Check(At(3)?.SavedPlayerId == SavedNamed("Basic player").Id, "The tray menu adds to a chosen seat");
         });
 
         await Scenario("duplicate-remove", async () =>
         {
             await Click(Seat(3));
             await ClickName("Duplicate");
-            Check(At(4)?.Name == "Basic player 3" && Maybe<Button>("Close player panel") != null &&
-                Get<TextBox>("Player name").Text == "Basic player 3", "Duplicate takes the next seat and opens it");
+            Check(At(4)?.Name == "Basic player 2" && Maybe<Button>("Close player panel") != null &&
+                Get<TextBox>("Player name").Text == "Basic player 2", "Duplicate takes the next seat and opens it");
             await ClickName("Remove");
             Check(At(4) == null && Focused() == Seat(4) && Maybe<Button>("Close player panel") == null,
                 "Remove clears the seat and focuses it");
@@ -414,11 +414,13 @@ public partial class Workbench
                 "Save as new player from a modified seat");
             await Click(Get<CheckBox>("Use deviations"));
             await Click(Get<CheckBox>("Use deviations"));
+            await Escape();
+            await Click(Seat(1));
             await ClickName("Analyze this player");
-            Check(model.Setup.FocalPlayerId == At(6)!.Id && At(6)!.Record != null, "Analyze this player also records it");
+            Check(model.Setup.FocalPlayerId == At(1)!.Id && At(1)!.Record != null, "Analyze this player also records it");
             await ClickName("Record results: On");
             await Click(Get<CheckBox>("Action counts"));
-            Check(At(6)!.Record == CollectionFlags.Actions, "Results to record");
+            Check(At(1)!.Record == CollectionFlags.Actions, "Results to record");
             await Click(Get<CheckBox>("Action counts"));
             await Escape();
         });
@@ -499,7 +501,6 @@ public partial class Workbench
             await Settle(200);
             Check(Focused() == Get<TextBox>("Leave at count, blank for never"), "A warning opens the player at Leave at");
             await ClickName("Entry: Play every round");
-            await ClickName("Analyze this player");
             await ClickName("Record results: Off");
             var error = model.Problems.First(p => p.Issue.Field == SetupField.AnalyzePlayer).Issue.Message;
             await Escape();

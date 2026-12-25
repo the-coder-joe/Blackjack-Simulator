@@ -196,10 +196,15 @@ public sealed partial class SetupView
             countSpot.Click += (_, _) => view.SetSpots(id, two: true, Settings()?.SecondSpotAt ?? 2);
             secondSeat.SelectionChanged += (_, _) =>
             {
-                if (loading || secondSeat.SelectedItem is not int to || Second() is not { } second || second.Position == to) return;
-                if (view.openSeat == second.Position) view.openSeat = to;
-                Model.Update(setup => SetupEditing.MoveSeat(setup, second.Position, to));
-                view.RevealSoon();
+                if (loading || secondSeat.SelectedItem is not int to) return;
+                // The move changes this list, which has to wait until the list has finished changing its selection.
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (Second() is not { } second || second.Position == to) return;
+                    if (view.openSeat == second.Position) view.openSeat = to;
+                    Model.Update(setup => SetupEditing.MoveSeat(setup, second.Position, to));
+                    view.RevealSoon();
+                });
             };
             every.Click += (_, _) =>
             {
