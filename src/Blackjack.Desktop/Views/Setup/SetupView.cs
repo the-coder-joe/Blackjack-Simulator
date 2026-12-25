@@ -34,7 +34,7 @@ public sealed partial class SetupView : UserControl
     readonly TextBlock storage = Small();
     StackPanel tableAdvanced = null!, runAdvanced = null!;
     bool customPayout, customAmount, updating;
-    public event Action<Guid, int>? OpenResultRequested;
+    public event Action<Guid, int, TableBetLimits>? OpenResultRequested;
 
     public SetupView(SetupViewModel model)
     {
@@ -201,10 +201,17 @@ public sealed partial class SetupView : UserControl
         var amount = AmountLabel(target);
         var rules = RulesLabel(g);
         var shuffle = g.FixedRounds == 0 ? $"{Count((ulong)Math.Max(0, g.Cut), "card")} behind the cut card" : $"{g.FixedRounds} rounds per shoe";
+        var bets = (setup.TableMinimum, setup.TableMaximum) switch
+        {
+            (decimal min, decimal max) => $" · Bets ${min:#,0.##}–${max:#,0.##}",
+            (decimal min, null) => $" · Minimum bet ${min:#,0.##}",
+            (null, decimal max) => $" · Maximum bet ${max:#,0.##}",
+            _ => ""
+        };
         description.Text = $"{rules} · {shuffle} · {amount}";
         badge.Text = setup.Players.Count.ToString();
         summary.Text = $"{rules} · {Count((ulong)setup.Players.Count, "player")}, {Count((ulong)setup.Seats.Count, "seat")} · {amount}";
-        analyzing.Text = $" · Results for {setup.Players.Find(p => p.Id == setup.FocalPlayerId)?.Name ?? "no one"}";
+        analyzing.Text = $" · Results for {setup.Players.Find(p => p.Id == setup.FocalPlayerId)?.Name ?? "no one"}{bets}";
     }
 
     void UpdateProblems()

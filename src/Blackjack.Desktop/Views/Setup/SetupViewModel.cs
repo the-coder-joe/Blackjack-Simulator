@@ -9,7 +9,7 @@ namespace Blackjack.Desktop.Views.Setup;
 public enum SetupChange { None = 0, Setup = 1, Issues = 2, Match = 4, Run = 8, Storage = 16, All = 31 }
 
 /// <summary>Inputs the user types. Invalid text stays visible, adds an error and leaves the setup unchanged.</summary>
-public enum SetupInput { Cut, FixedRounds, Burns, PayoutNumerator, PayoutDenominator, MaxHands, Amount, Seed, Workers }
+public enum SetupInput { Cut, FixedRounds, Burns, PayoutNumerator, PayoutDenominator, MaxHands, Amount, Seed, Workers, TableMinimum, TableMaximum }
 
 public enum SetupRunPhase { Idle, Running, Stopping, Saved, Discarded, Failed }
 
@@ -204,6 +204,9 @@ public sealed partial class SetupViewModel : IAsyncDisposable
     {
         if (setup != Setup || library != Library)
         {
+            var previous = Setup;
+            var previousLibrary = Library;
+            bool hadConfig = resolution.Config != null;
             PrunePlayerDrafts(setup, library);
             if (resolved == null && (setup.Game.NaturalNumerator, setup.Game.NaturalDenominator) !=
                 (Setup.Game.NaturalNumerator, Setup.Game.NaturalDenominator))
@@ -215,7 +218,10 @@ public sealed partial class SetupViewModel : IAsyncDisposable
             Library = library;
             resolution = resolved ?? SetupResolver.Resolve(setup, library);
             RecheckDrafts();
-            flags |= SetupChange.Setup | RefreshMatch();
+            flags |= SetupChange.Setup;
+            if (!hadConfig || resolution.Config == null || previousLibrary != Library ||
+                Setup with { TableMinimum = previous.TableMinimum, TableMaximum = previous.TableMaximum } != previous)
+                flags |= RefreshMatch();
             ScheduleSave();
         }
         else if (flags != SetupChange.None) RetryFailedSave();
@@ -237,6 +243,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
             SetupInput.Amount => Setup.Target.Count,
             SetupInput.Seed => snapshot.Seed,
             SetupInput.Workers => snapshot.Workers,
+            SetupInput.TableMinimum => Setup.TableMinimum,
+            SetupInput.TableMaximum => Setup.TableMaximum,
             _ => throw new ArgumentOutOfRangeException(nameof(input))
         };
         return value?.ToString(null, CultureInfo.CurrentCulture) ?? "";
@@ -288,7 +296,19 @@ public sealed partial class SetupViewModel : IAsyncDisposable
     {
         var game = Setup.Game;
         GameSetup? candidate = null;
-        if (input == SetupInput.Amount)
+        if (input is SetupInput.TableMinimum or SetupInput.TableMaximum)
+        {
+            decimal? amount = null;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                if (!decimal.TryParse(text, NumberStyles.Integer | NumberStyles.AllowDecimalPoint,
+                    CultureInfo.CurrentCulture, out decimal bet)) return null;
+                amount = bet;
+            }
+            candidate = input == SetupInput.TableMinimum ? Setup with { TableMinimum = amount } :
+                Setup with { TableMaximum = amount };
+        }
+        else if (input == SetupInput.Amount)
         {
             if (ulong.TryParse(text, NumberStyles.Integer | NumberStyles.AllowThousands,
                 CultureInfo.CurrentCulture, out ulong amount))
@@ -316,11 +336,16 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         return candidate;
     }
 
-    private static string NumberError(SetupInput input) =>
-        input == SetupInput.FixedRounds ? "Enter a whole number, 1 or more." : "Enter a whole number.";
+    private static string NumberError(SetupInput input) => input switch
+    {
+        SetupInput.FixedRounds => "Enter a whole number, 1 or more.",
+        SetupInput.TableMinimum or SetupInput.TableMaximum => "Enter a dollar amount or leave it blank.",
+        _ => "Enter a whole number."
+    };
 
     private static SetupIssue? InputIssue(SetupInput input, SetupResolution resolved) =>
-        resolved.Issues.Find(issue => issue.Severity == SetupSeverity.Error && issue.Field == Field(input));
+        resolved.Issues.Find(issue => issue.Severity == SetupSeverity.Error && (issue.Field == Field(input) ||
+            input == SetupInput.TableMaximum && issue.Message == SetupResolver.BetLimitOrderError));
 
     private void RecheckDrafts()
     {
@@ -375,6 +400,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         SetupInput.Amount => SetupField.Target,
         SetupInput.Seed => SetupField.Seed,
         SetupInput.Workers => SetupField.Workers,
+        SetupInput.TableMinimum => SetupField.TableMinimum,
+        SetupInput.TableMaximum => SetupField.TableMaximum,
         _ => throw new ArgumentOutOfRangeException(nameof(input))
     };
 
@@ -544,6 +571,9 @@ public sealed partial class SetupViewModel : IAsyncDisposable
     }
 
     public SetupRunState Run { get; private set; } = new(SetupRunPhase.Idle);
+    /// <summary>The Table page's limits. A matching result uses these because the cards do not depend on them.</summary>
+    public TableBetLimits CurrentBetLimits => new(Setup.TableMinimum, Setup.TableMaximum);
+    public TableBetLimits ResultBetLimits(Guid runId) => snapshot.RunBetLimits?.GetValueOrDefault(runId) ?? default;
     /// <summary>Completes after the terminal update, and reports failures from run notifications.</summary>
     public Task RunFinished { get; private set; } = Task.CompletedTask;
 
@@ -554,17 +584,17 @@ public sealed partial class SetupViewModel : IAsyncDisposable
     {
         if (disposed || !CanRun) return;
         Follow(SetupRun.Start(repository, Setup, Library, snapshot.Seed, RunOptions, snapshot.Queue),
-            resolution.Config!.Coverage[0].Player);
+            resolution.Config!.Coverage[0].Player, CurrentBetLimits);
     }
 
     /// <summary>Deals the matching saved result's cards again and saves them as another result.</summary>
     public void RepeatMatch()
     {
         if (disposed || !CanRun || Match is not { } match || matched is not { } saved) return;
-        Follow(SetupRun.Repeat(repository, saved, RunOptions), match.PlayerIndex);
+        Follow(SetupRun.Repeat(repository, saved, RunOptions), match.PlayerIndex, CurrentBetLimits);
     }
 
-    private void Follow(SetupRun session, int playerIndex)
+    private void Follow(SetupRun session, int playerIndex, TableBetLimits limits)
     {
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         activeRun = session;
@@ -572,7 +602,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         Run = new(SetupRunPhase.Running, PlayerIndex: playerIndex);
         RunFinished = finished.Task;
         try { Notify(SetupChange.Run); }
-        finally { _ = Task.Run(() => RelayRunAsync(session, playerIndex, finished)); }
+        finally { _ = Task.Run(() => RelayRunAsync(session, playerIndex, limits, finished)); }
     }
 
     public void StopAndSave() => RequestStop(discard: false);
@@ -592,7 +622,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         Notify(SetupChange.Run);
     }
 
-    private async Task RelayRunAsync(SetupRun session, int playerIndex, TaskCompletionSource finished)
+    private async Task RelayRunAsync(SetupRun session, int playerIndex, TableBetLimits limits, TaskCompletionSource finished)
     {
         var errors = new List<Exception>();
         try
@@ -609,7 +639,8 @@ public sealed partial class SetupViewModel : IAsyncDisposable
                         return;
                     }
 
-                    SetRunOutcome(terminal, update.Progress, playerIndex);
+                    SetRunOutcome(terminal, update.Progress, playerIndex, limits);
+                    if (Run.RunId != null && limits.IsSet) ScheduleSave(immediate: true);
                     activeRun = null;
                     NotifyRun();
                 }).ConfigureAwait(false);
@@ -638,7 +669,7 @@ public sealed partial class SetupViewModel : IAsyncDisposable
         }
     }
 
-    private void SetRunOutcome(SetupRunResult terminal, SimulationProgress? progress, int playerIndex)
+    private void SetRunOutcome(SetupRunResult terminal, SimulationProgress? progress, int playerIndex, TableBetLimits limits)
     {
         Run = terminal switch
         {
@@ -648,7 +679,13 @@ public sealed partial class SetupViewModel : IAsyncDisposable
             _ => new(SetupRunPhase.Failed, progress, PlayerIndex: playerIndex,
                 Error: terminal.Error?.GetBaseException().Message ?? "No result could be saved.")
         };
-        if (Run.Phase == SetupRunPhase.Saved) RefreshMatch(clear: false);
+        if (Run.RunId is not Guid runId) return;
+        if (limits.IsSet)
+            snapshot = snapshot with
+            {
+                RunBetLimits = (snapshot.RunBetLimits ?? ImmutableDictionary<Guid, TableBetLimits>.Empty).SetItem(runId, limits)
+            };
+        RefreshMatch(clear: false);
     }
 
     /// <summary>A file that could not be read or written, for display. Null when storage is fine.</summary>

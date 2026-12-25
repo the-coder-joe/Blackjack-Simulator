@@ -56,11 +56,12 @@ public partial class Workbench
         await Add(longRun);
         setup.Update(s => s with { Game = s.Game with { HitSoft17 = true } });
         await Add(shortRun);
-        setup.Update(s => s with { Game = s.Game with { HitSoft17 = false } });
+        setup.Update(s => s with { Game = s.Game with { HitSoft17 = false }, TableMinimum = 25m, TableMaximum = 60m });
         await Add(shortRun);
         await Add(shortRun);
         ClickSetup(this, "Remove queued scenario 4");
         await setup.QueueEditFinished;
+        setup.Update(s => s with { TableMinimum = 35m, TableMaximum = null });
         Check(setup.Queue.Count == 3 && setup.Queue[1].Config.HitSoft17 && !setup.Setup.Game.HitSoft17,
             "Three queued scenarios after removal, with their original rules");
         await Both("several");
@@ -81,6 +82,12 @@ public partial class Workbench
         Check(setup.Run.Phase == SetupRunPhase.Saved && setup.Queue.Single().LastError?.Contains("overlaps") == true,
             "The failed scenario shows its reason and the next scenario saves");
         await Both("one-failed");
+        var reads = archiveReads;
+        ClickSetup(this, "View results");
+        await WaitForResults(() => archiveReads > reads && results.Ready);
+        Check(ResultsHost.IsVisible && results.Display?.BetLimits == new TableBetLimits(25m, 60m) &&
+            results.Display.Inputs.Ramp.X[20] == 25m && results.Display.Inputs.Ramp.X[25] == 60m,
+            "A queued result opens with the limits it was queued with");
         await using (var restored = new SetupViewModel(repo, root))
             Check(restored.Queue.Single().LastError == setup.Queue.Single().LastError,
                 "Restart preserves the failed scenario and its reason");

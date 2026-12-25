@@ -24,13 +24,14 @@ internal sealed record ResultsDisplay
     public AnalysisInputs Inputs => inputs.Snapshot();
     public PriceResult Price { get; }
     public CalculatorResult Calculators { get; }
+    public TableBetLimits BetLimits { get; }
     public string? RampIssue { get; }
     public IReadOnlyList<ResultsCell> Cells { get; }
     public int Horizon { get; private init; }
     public ProjectionSeries? Projection { get; private init; }
 
     public ResultsDisplay(int revision, RunHeader source, AnalysisInputs frozen, Guid[] additional,
-        bool[] locks, SavedRunAnalysis analysis, int horizon, ResultsDisplay? prior)
+        bool[] locks, SavedRunAnalysis analysis, int horizon, ResultsDisplay? prior, TableBetLimits betLimits)
     {
         Revision = revision;
         var config = source.Config;
@@ -48,6 +49,7 @@ internal sealed record ResultsDisplay
         Additional = Array.AsReadOnly(additional);
         Price = analysis.Price;
         Calculators = analysis.Calculators;
+        BetLimits = betLimits;
         Horizon = horizon;
         Projection = prior?.Horizon == horizon && ReferenceEquals(prior.Price, Price)
             ? prior.Projection : Project(horizon);
@@ -91,12 +93,13 @@ internal sealed record ResultsDisplay
 
 /// <summary>One opened result. A new instance means the next price cannot reuse the last one.</summary>
 internal sealed class ResultsSample(RunHeader header,
-    Func<AnalysisInputs, CancellationToken, Task<SavedRunAnalysis>> evaluate)
+    Func<AnalysisInputs, CancellationToken, Task<SavedRunAnalysis>> evaluate, TableBetLimits betLimits = default)
 {
-    public ResultsSample(RunHeader header, Pricing.CompactSample sample)
-        : this(header, (inputs, token) => SavedRunAnalysis.EvaluateAsync(sample, inputs, token)) { }
+    public ResultsSample(RunHeader header, Pricing.CompactSample sample, TableBetLimits betLimits = default)
+        : this(header, (inputs, token) => SavedRunAnalysis.EvaluateAsync(sample, inputs, token), betLimits) { }
 
     public RunHeader Header => header;
+    public TableBetLimits BetLimits => betLimits;
     public Task<SavedRunAnalysis> EvaluateAsync(AnalysisInputs inputs, CancellationToken token) => evaluate(inputs, token);
 }
 
@@ -194,7 +197,7 @@ internal sealed class ResultsViewModel
                 price.PlayerId != frozen.PlayerId || price.HandsPerHour != frozen.HandsPerHour)
                 throw new InvalidOperationException("These figures belong to a different result. Open the result again.");
 
-            Display = new(request, sample.Header, frozen, members, locked, result, Horizon, Display);
+            Display = new(request, sample.Header, frozen, members, locked, result, Horizon, Display, sample.BetLimits);
             accepted = new(sample);
             Ready = true;
             Status = Display.ProjectionStatus;

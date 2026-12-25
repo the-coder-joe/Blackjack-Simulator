@@ -23,6 +23,32 @@ internal static class ResultsStateChecks
         var plusThree = first.Price.Counts.Single(c => c.Count == 3).Metrics;
         Check(first.Cells[23].Contribution == plusThree.Profit * inputs.HandsPerHour / first.Price.Hands,
             "+3 uses the original hands for the whole sample.");
+        var losingRamp = inputs.Ramp with { X = new decimal[41], Y = (decimal[])inputs.Ramp.Y.Clone() };
+        losingRamp.X[23] = inputs.Ramp.X[23];
+        var losingVm = new ResultsViewModel();
+        var losing = await losingVm.EvaluateAsync(opened, inputs with { Ramp = losingRamp }, [], new bool[41], default);
+        var lossDisplay = losingVm.Display!;
+        Check(first.Price.Hourly > 0 && first.Price.Edge > 0 && losing.Price.Hourly < 0 && losing.Price.Edge < 0 &&
+            Math.Abs(lossDisplay.Cells.Sum(c => c.Contribution!.Value) - losing.Price.Hourly) < 1e-9 &&
+            Math.Abs(lossDisplay.Projection!.Endpoint.Expected - losing.Price.Hourly * lossDisplay.Horizon) < 1e-8 &&
+            Math.Abs(first.Projection!.Endpoint.Expected - first.Price.Hourly * first.Horizon) < 1e-8,
+            "Winning and losing prices, count contributions, edge and projection must agree on the signed return.");
+        var priorCulture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            var culture = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.GetCultureInfo("en-US").Clone();
+            culture.NumberFormat.CurrencyNegativePattern = 0; // Parentheses instead of a minus sign.
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+            Check(ResultsMoney.Format(losing.Price.Hourly).StartsWith("−$") &&
+                ResultsMoney.Format(losing.Price.Hourly, 0).StartsWith("−$") &&
+                !ResultsMoney.Format(losing.Price.HourlySd).StartsWith("−") &&
+                ResultsMoney.Format(first.Price.Hourly).StartsWith("$"),
+                "Money must show an explicit minus even when the currency pattern uses parentheses.");
+            var plot = new ResultsPlot { Series = lossDisplay.Projection };
+            Check(Avalonia.Automation.AutomationProperties.GetName(plot)?.Contains("Expected −$") == true,
+                "The projection's accessible name must explicitly identify a loss.");
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = priorCulture; }
         var margins = ResultsMargins.From(first.Price);
         Check(first.Price.HourlyStandardError is > 0 && margins.Hourly > 0 &&
             Math.Abs(margins.Hourly.GetValueOrDefault() / first.Price.HourlyStandardError.Value - 1.959963984540054) < 1e-12 &&

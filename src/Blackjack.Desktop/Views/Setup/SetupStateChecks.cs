@@ -25,6 +25,7 @@ public static class SetupStateChecks
         var repo = new RunRepository(Path.Combine(root, "runs"));
         await CheckEditing(Path.Combine(root, "editing"), repo);
         await CheckRevalidatingDrafts(Path.Combine(root, "drafts"), repo);
+        await CheckBetLimitEditing(Path.Combine(root, "bet-limits"), repo);
         await CheckRecovery(Path.Combine(root, "recovery"), repo);
         await CheckWorkspaceOrder(Path.Combine(root, "workspace-order"), repo);
         await CheckThrowingSaveHandler(Path.Combine(root, "save-handler"), repo);
@@ -32,6 +33,41 @@ public static class SetupStateChecks
         await CheckThrowingRunHandler(Path.Combine(root, "run-handler"));
         await CheckFrozenLibrary(Path.Combine(root, "frozen-library"));
         await CheckQueue(Path.Combine(root, "queue"));
+    }
+
+    private static async Task CheckBetLimitEditing(string folder, RunRepository repo)
+    {
+        await using var vm = new SetupViewModel(repo, folder, (_, _) => Task.FromResult<CatalogRun?>(null));
+        Check(vm.Text(SetupInput.TableMinimum) == "" && vm.Text(SetupInput.TableMaximum) == "" && vm.CanRun,
+            "The table starts without bet limits.");
+        vm.SetText(SetupInput.TableMinimum, "0");
+        Check(!vm.CanRun && vm.Problems.Single() is { Input: SetupInput.TableMinimum,
+            Issue: { Section: SetupSection.Table, Field: SetupField.TableMinimum, Message: "The minimum bet must be above $0." } },
+            "A zero minimum is an error on the minimum field.");
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            vm.SetText(SetupInput.TableMinimum, "7,50");
+            vm.SetText(SetupInput.TableMaximum, "8,005");
+            Check(vm.Setup.TableMinimum == 7.50m && vm.Setup.TableMaximum == null &&
+                vm.InputError(SetupInput.TableMaximum) == "Enter the maximum bet in whole cents.",
+                "Decimal commas work and fractions of a cent stay invalid.");
+        }
+        finally { CultureInfo.CurrentCulture = culture; }
+        vm.SetText(SetupInput.TableMaximum, "7");
+        Check(vm.Problems.Single() is { Input: SetupInput.TableMaximum, Issue.Field: SetupField.TableMaximum } &&
+            vm.InputError(SetupInput.TableMaximum) == SetupResolver.BetLimitOrderError,
+            "A maximum below the minimum points to the edited maximum.");
+        vm.SetText(SetupInput.TableMinimum, "");
+        Check(vm.CanRun && vm.Setup.TableMinimum == null && vm.Setup.TableMaximum == 7m,
+            "Clearing the minimum applies the now valid maximum draft.");
+        vm.SetText(SetupInput.TableMinimum, "8");
+        Check(!vm.CanRun && vm.Problems.Single().Issue.Field == SetupField.TableMinimum,
+            "A minimum above the maximum points to the edited minimum.");
+        vm.SetText(SetupInput.TableMinimum, "7");
+        Check(vm.CanRun && vm.Setup.TableMinimum == 7m && vm.Setup.TableMaximum == 7m,
+            "Equal limits are valid.");
     }
 
     private static async Task CheckRevalidatingDrafts(string folder, RunRepository repo)
@@ -347,6 +383,9 @@ public static class SetupStateChecks
         });
         vm.SetText(SetupInput.Workers, "1");
         vm.SetText(SetupInput.Seed, "99");
+        vm.SetText(SetupInput.TableMinimum, "25");
+        vm.SetText(SetupInput.TableMaximum, "60");
+        var limits = new TableBetLimits(25m, 60m);
         var frozen = vm.Setup;
         vm.StartRun();
         var finish = vm.RunFinished;
@@ -355,20 +394,27 @@ public static class SetupStateChecks
         vm.StartRun();
         Check(ReferenceEquals(finish, vm.RunFinished), "A second start does nothing.");
         vm.SetText(SetupInput.Seed, "100");
-        vm.Update(setup => setup with { FocalPlayerId = first.Id, Game = setup.Game with { HitSoft17 = true } });
+        vm.Update(setup => setup with { FocalPlayerId = first.Id, Game = setup.Game with { HitSoft17 = true }, TableMinimum = 30m });
         await finish;
         Check(vm.Run is { Phase: SetupRunPhase.Saved, RunId: not null, PlayerIndex: 1 } && vm.CanRun,
             $"RunFinished observes the applied saved state. {vm.Run.Error}");
         var published = await repo.OpenAsync(vm.Run.RunId!.Value);
         Check(published.Summary.Run.Players.Length == 2 &&
             published.Summary.Run.Players.Any(player => player.Coverage.Player == 1) &&
-            !published.Summary.Run.Config.HitSoft17 && published.Summary.Replay[0].Identity.Seed == 99,
+            !published.Summary.Run.Config.HitSoft17 && published.Summary.Replay[0].Identity.Seed == 99 &&
+            vm.ResultBetLimits(published.Summary.Run.RunId) == limits,
             "Editing the setup and seed during the run preserves the published inputs.");
         await vm.MatchLookup;
         Check(vm.Match == null, "The saved run refreshes the current setup rather than the frozen setup.");
         vm.Update(_ => frozen);
         await vm.MatchLookup;
         Check(vm.Match?.PlayerIndex == 1 && vm.Match.RunId == vm.Run.RunId, "Matching returns the configured focal position.");
+        var matchLookup = vm.MatchLookup;
+        var matchedId = vm.Match!.RunId;
+        vm.SetText(SetupInput.TableMinimum, "40");
+        Check(vm.Match?.RunId == matchedId && ReferenceEquals(vm.MatchLookup, matchLookup) &&
+            vm.ResultBetLimits(matchedId) == limits, "Editing limits keeps the match and preserves its saved limits.");
+        vm.SetText(SetupInput.TableMinimum, "25");
         await CheckStaleMatch(Path.Combine(folder, "stale"), repo, frozen);
 
         vm.Update(setup => setup with { Target = new(SimulationTargetKind.Shoes, 1_000_000) });
@@ -391,12 +437,18 @@ public static class SetupStateChecks
         var early = (await repo.OpenAsync(vm.Run.RunId!.Value)).Summary;
         Check(vm.Match!.Target == new SimulationTarget(SimulationTargetKind.Shoes, early.Run.Shoes),
             "Repeating an early result targets the shoes it finished.");
+        vm.SetText(SetupInput.TableMinimum, "35");
         vm.RepeatMatch();
         await vm.RunFinished;
         var repeated = vm.Run.RunId is Guid repeatedId ? (await repo.OpenAsync(repeatedId)).Summary : null;
         Check(repeated != null && repeated.Run.RunId != early.Run.RunId && repeated.Run.DealerRounds == early.Run.DealerRounds &&
-            repeated.Replay.Select(batch => batch.Identity).SequenceEqual(early.Replay.Select(batch => batch.Identity)),
+            repeated.Replay.Select(batch => batch.Identity).SequenceEqual(early.Replay.Select(batch => batch.Identity)) &&
+            vm.ResultBetLimits(repeated.Run.RunId) == new TableBetLimits(35m, 60m),
             $"Rerun with the same cards deals the same cards into a new result. {vm.Run.Error}");
+        await vm.SaveNowAsync();
+        await using (var restored = new SetupViewModel(repo, folder))
+            Check(restored.Setup.TableMinimum == 35m && restored.ResultBetLimits(published.Summary.Run.RunId) == limits &&
+                restored.ResultBetLimits(repeated!.Run.RunId) == new TableBetLimits(35m, 60m), "Restart restores each saved result's own limits.");
         await vm.MatchLookup;
 
         var canceledAfterProgress = false;
@@ -499,6 +551,7 @@ public static class SetupStateChecks
     {
         var repo = new RunRepository(Path.Combine(folder, "runs"));
         SetupQueueEntry entry;
+        Guid queuedRunId;
         await using (var vm = new SetupViewModel(repo, folder))
         {
             vm.SetText(SetupInput.Workers, "1");
@@ -507,11 +560,14 @@ public static class SetupStateChecks
             vm.SetText(SetupInput.Amount, "oops");
             Check(!await vm.AddToQueueAsync("Invalid"), "Invalid text blocks adding to the queue.");
             vm.ClearText(SetupInput.Amount);
+            vm.SetText(SetupInput.TableMinimum, "25");
+            vm.SetText(SetupInput.TableMaximum, "60");
             Check(await vm.AddToQueueAsync("Frozen inputs"), "A valid setup can be queued.");
             entry = vm.Queue.Single();
             Check(await vm.AddToQueueAsync("Remove me") && await vm.RemoveQueuedAsync(vm.Queue[1].Id),
                 "A queue entry can be removed.");
             vm.SetText(SetupInput.Seed, "55");
+            vm.SetText(SetupInput.TableMinimum, "35");
             vm.Update(setup => setup with { Game = setup.Game with { HitSoft17 = true } });
 
             vm.StartRun();
@@ -524,7 +580,8 @@ public static class SetupStateChecks
 
         await using (var vm = new SetupViewModel(repo, folder))
         {
-            Check(vm.Queue.Single().Id == entry.Id && vm.Setup.Game.HitSoft17 && !vm.Queue[0].Config.HitSoft17,
+            Check(vm.Queue.Single().Id == entry.Id && vm.Setup.Game.HitSoft17 && !vm.Queue[0].Config.HitSoft17 &&
+                vm.Setup.TableMinimum == 35m && vm.Queue[0].BetLimits == new TableBetLimits(25m, 60m),
                 "Restart restores the pending scenario with its frozen inputs.");
             vm.SetText(SetupInput.Amount, "oops");
             vm.StartQueue();
@@ -535,13 +592,15 @@ public static class SetupStateChecks
             await queued;
             Check(vm.Run is { Phase: SetupRunPhase.Saved, RunId: not null } && vm.Queue.IsEmpty,
                 $"A saved queue entry is removed. {vm.Run.Error}");
-            var result = await repo.OpenAsync(vm.Run.RunId!.Value);
+            queuedRunId = vm.Run.RunId!.Value;
+            var result = await repo.OpenAsync(queuedRunId);
             Check(!result.Summary.Run.Config.HitSoft17 && result.Summary.Replay[0].Identity.Seed == 54,
                 "The queued run uses the frozen rules and seed.");
         }
 
         await using var restored = new SetupViewModel(repo, folder);
-        Check(restored.Queue.IsEmpty, "The completed entry stays removed after the next restart.");
+        Check(restored.Queue.IsEmpty && restored.ResultBetLimits(queuedRunId) == new TableBetLimits(25m, 60m),
+            "The completed entry stays removed and its result keeps the queued limits after restart.");
     }
 
     private static async Task Until(Func<bool> condition, string description)

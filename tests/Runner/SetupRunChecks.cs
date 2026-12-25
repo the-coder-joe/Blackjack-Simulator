@@ -15,6 +15,26 @@ internal static class SetupRunChecks
         {
             var repository = new RunRepository(path);
             var (setup, library) = CreateSetup();
+            var oldSetup = JsonSerializer.Deserialize<GameSetup>("{}")!;
+            using var oldJson = JsonDocument.Parse(JsonSerializer.Serialize(oldSetup));
+            Check(oldSetup.TableMinimum == null && oldSetup.TableMaximum == null &&
+                !oldJson.RootElement.TryGetProperty(nameof(GameSetup.TableMinimum), out _) &&
+                !oldJson.RootElement.TryGetProperty(nameof(GameSetup.TableMaximum), out _),
+                "old setup JSON defaults to no table limits and omits unset limits");
+            var limited = setup with { TableMinimum = 25.50m, TableMaximum = 60m };
+            foreach (var (scenario, field) in new[]
+            {
+                (setup with { TableMinimum = 0 }, SetupField.TableMinimum),
+                (setup with { TableMaximum = -1 }, SetupField.TableMaximum),
+                (setup with { TableMaximum = 7.501m }, SetupField.TableMaximum),
+                (limited with { TableMaximum = 25 }, SetupField.TableMinimum)
+            })
+            {
+                var invalidLimits = SetupResolver.Resolve(scenario, library);
+                Check(invalidLimits.Config == null && invalidLimits.Issues.Any(issue =>
+                    issue is { Severity: SetupSeverity.Error, Section: SetupSection.Table } && issue.Field == field),
+                    "invalid limits produce a table field error");
+            }
             var invalid = SetupRun.Start(repository, setup with { Players = [] }, library, 42, Options);
             Check(await invalid.Completion is { Status: SimulationStatus.Failed, RunId: null,
                 Error: SetupRunBlockedException }, "resolver errors block publication");
@@ -55,6 +75,11 @@ internal static class SetupRunChecks
             var candidates = await repository.FindAsync();
             Check(SetupRun.FindMatch(SetupResolver.Resolve(equivalent, renamed), candidates)?.Summary.Run.RunId == result.RunId,
                 "match survives rename, reordering, equivalent payout and execution limits");
+            var limitedResolution = SetupResolver.Resolve(limited, library);
+            Check(JsonSerializer.Serialize(limitedResolution.Config) ==
+                JsonSerializer.Serialize(SetupResolver.Resolve(setup, library).Config) &&
+                (await repository.FindMatchAsync(limitedResolution))?.Summary.Run.RunId == result.RunId,
+                "table limits leave simulator inputs and indexed matching unchanged");
             var expanded = setup with { Players = [setup.Players[0] with { Record = CollectionFlags.Distribution }] };
             Check(SetupRun.FindMatch(SetupResolver.Resolve(expanded, library), candidates) == null &&
                 SetupRun.FindMatch(SetupResolver.Resolve(setup, edited), candidates) == null &&
@@ -110,7 +135,8 @@ internal static class SetupRunChecks
                 var json = $$"""{"SchemaVersion":1,"Id":"{{id:D}}","Seed":99,"Shoes":2,"Queue":[{{config}},{{config}}],"SummaryMetrics":[0],"ChartMetric":1,"ActivePlayer":2{{metadata}}}""";
                 File.WriteAllText(file, json);
                 var legacy = workspaces.Open(id);
-                Check(legacy.SchemaVersion == 2 && legacy.Queue.Count == 2 &&
+                Check(legacy.SchemaVersion == 2 && legacy.Queue.Count == 2 && legacy.RunBetLimits == null &&
+                    legacy.Queue.All(item => !item.BetLimits.IsSet) &&
                     legacy.Queue[0] is { Name: "Scenario 1", Seed: 99, FirstStream: null } &&
                     legacy.Queue[0].Target == new SimulationTarget(SimulationTargetKind.Shoes, 2) &&
                     legacy.Queue[1].Seed == (metadata.Contains("Named") ? 9UL : 99UL) &&
@@ -126,13 +152,16 @@ internal static class SetupRunChecks
                 }
             }
 
-            var queued = await SetupRun.AppendToQueueAsync(repository, new(), setup, library, 99, "Knock-Out");
+            var queued = await SetupRun.AppendToQueueAsync(repository, new() { Setup = limited }, limited, library, 99, "Knock-Out");
             var entry = queued.Queue.Single();
             Check(entry.Config.Players.SequenceEqual(run.Config.Players) &&
                 !entry.Config.Players.SequenceEqual(SetupResolver.Resolve(setup, edited).Config!.Players),
                 "queued inputs are frozen");
-            var stored = workspaces.Open(workspaces.Save(queued).Id).Queue.Single();
+            var storedWorkspace = workspaces.Open(workspaces.Save(queued).Id);
+            var stored = storedWorkspace.Queue.Single();
             Check(stored.Id == entry.Id && stored.FirstStream == entry.FirstStream &&
+                storedWorkspace.Setup is { TableMinimum: 25.50m, TableMaximum: 60m } &&
+                stored.BetLimits == new TableBetLimits(25.50m, 60m) &&
                 stored.Config.Players.SequenceEqual(entry.Config.Players) &&
                 SetupRun.RemoveFromQueue(queued, 0).Queue.IsEmpty, "queue round trip and removal");
             var direct99 = await SetupRun.Start(repository, setup, library, 99, Options, queued.Queue).Completion;
@@ -149,6 +178,12 @@ internal static class SetupRunChecks
             await CheckQueue(Path.Combine(path, "queue"), setup, library);
 
             var ramp = SetupRun.DefaultResultsRamp(run, player.PlayerId);
+            var bounded = SetupRun.DefaultResultsRamp(run, player.PlayerId, stored.BetLimits);
+            Check(bounded.X[20] == 25.50m && bounded.X[23] == 50m && bounded.X[25] == 60m &&
+                bounded.Y.SequenceEqual(bounded.X), "example bets clamp each spot and preserve in-range bets");
+            Check(SetupRun.DefaultResultsRamp(run, player.PlayerId, new(25.50m, null)).X[25] == 120m &&
+                SetupRun.DefaultResultsRamp(run, player.PlayerId, new(null, 7.50m)).X.All(bet => bet == 7.50m),
+                "either table limit works independently");
             Check(ramp is { Signal: CountKey.Running, Rounding: CountRounding.Floor } &&
                 saved.Data.Any(data => data.Data.Rows.Any(row => row.Key.Count == -28 && row.Key.Depth == 0)),
                 "real eight-deck Knock-Out coverage starts at -28");

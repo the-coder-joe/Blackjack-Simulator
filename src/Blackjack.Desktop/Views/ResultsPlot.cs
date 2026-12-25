@@ -8,6 +8,14 @@ using Blackjack.Application;
 
 namespace Blackjack.Desktop;
 
+internal static class ResultsMoney
+{
+    internal static string Format(double? value, int digits = 2, bool positiveSign = false) =>
+        value is double v && double.IsFinite(v)
+            ? (v < 0 ? "−" : v > 0 && positiveSign ? "+" : "") + Math.Abs(v).ToString($"C{digits}")
+            : "—";
+}
+
 /// <summary>Draws an already calculated series. Layout and resizing only redraw it.</summary>
 public sealed class ResultsPlot : Control
 {
@@ -38,7 +46,7 @@ public sealed class ResultsPlot : Control
         _labels.Clear();
         var endpoint = Series?.Endpoint;
         AutomationProperties.SetName(this, endpoint is { } p
-            ? $"Profit over {p.Hours:0.##} hours. Expected {p.Expected:C0}. 90 percent of outcomes land between {p.Lower:C0} and {p.Upper:C0}."
+            ? $"Profit over {p.Hours:0.##} hours. Expected {ResultsMoney.Format(p.Expected, 0)}. 90 percent of outcomes land between {ResultsMoney.Format(p.Lower, 0)} and {ResultsMoney.Format(p.Upper, 0)}."
             : "Profit projection unavailable");
     }
 
@@ -142,6 +150,7 @@ public sealed class ResultsProjectionTable : Expander
 
     public ResultsProjectionTable()
     {
+        Classes.Add("projection-table");
         Header = "Show as table";
         HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
     }
@@ -163,7 +172,7 @@ public sealed class ResultsProjectionTable : Expander
         var rows = new StackPanel { Spacing = 2 };
         AddRow(rows, ["Hours", "5th percentile", "Expected", "95th percentile"], true);
         foreach (var p in Series.Points)
-            AddRow(rows, [$"{p.Hours:0.##}", p.Lower.ToString("C2"), p.Expected.ToString("C2"), p.Upper.ToString("C2")], false);
+            AddRow(rows, [$"{p.Hours:0.##}", ResultsMoney.Format(p.Lower), ResultsMoney.Format(p.Expected), ResultsMoney.Format(p.Upper)], false);
         Content = new ScrollViewer { MaxHeight = 260, Content = rows, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
     }
 

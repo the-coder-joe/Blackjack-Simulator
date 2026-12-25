@@ -78,6 +78,9 @@ public sealed record WorkspaceSnapshot
     public IReadOnlyList<Guid> AdditionalRuns { get=>members; init=>members=Array.AsReadOnly(value.ToArray()); }
     public OptimizationSettings Solver { get; init; } = new();
     public ImmutableList<SetupQueueEntry> Queue { get; init; } = [];
+    /// <summary>Local analysis settings for published runs, separate from their simulation archives.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableDictionary<Guid, TableBetLimits>? RunBetLimits { get; init; }
 
     internal static SimulationConfig FreezeConfig(SimulationConfig config) => config with
     {

@@ -53,7 +53,7 @@
  <Style Selector=".felt Button:pointerover"><Setter Property="Background" Value="#1CFFFFFF"/></Style>
  <Style Selector=".felt Button:disabled"><Setter Property="Opacity" Value=".45"/></Style>
  <!-- The theme's disabled colours are made for a light page. -->
- <Style Selector=".felt Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+ <Style Selector=".felt Button:disabled /template/ ContentPresenter#ButtonContent">
   <Setter Property="Background" Value="Transparent"/>
   <Setter Property="BorderBrush" Value="#55FFFFFF"/>
   <Setter Property="Foreground" Value="#EEF7F2"/>
@@ -357,7 +357,7 @@
   <Setter Property="BorderThickness" Value="0"/>
   <Setter Property="CornerRadius" Value="5"/>
  </Style>
- <Style Selector=".felt Button.count:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+ <Style Selector=".felt Button.count:pointerover /template/ ContentPresenter#ButtonContent">
   <Setter Property="Background" Value="#1FFFFFFF"/>
  </Style>
  <Style Selector=".felt Button.count.current /template/ Border">

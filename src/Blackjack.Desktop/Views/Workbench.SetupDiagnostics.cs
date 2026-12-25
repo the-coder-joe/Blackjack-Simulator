@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -86,6 +87,16 @@ public partial class Workbench
         await Both("players");
         Click("Table");
         await Both("table");
+        Type("Minimum bet $", 7.50m.ToString(CultureInfo.CurrentCulture));
+        var maximumBet = Type("Maximum bet $", "7");
+        Click("Run simulation");
+        Click(SetupResolver.BetLimitOrderError);
+        await WaitForResults(() => maximumBet.IsFocused);
+        Check(setup.Setup.TableMinimum == 7.50m && maximumBet.Text == "7" && !setup.CanRun,
+            "The bet limit problem takes focus back to the invalid maximum");
+        Type("Maximum bet $", "60");
+        Type("Minimum bet $", "25");
+        await Both("table-bet-limits");
         Click("Decks: 8");
         Click("Dealer on soft 17: Hits");
         Find<CheckBox>(this, "Double allowed").IsChecked = false;
@@ -163,6 +174,7 @@ public partial class Workbench
         Check(setup.Run is { Phase: SetupRunPhase.Running, PlayerIndex: 1 }, "Run starts with the second player analyzed");
         Click("Table");
         Click("Dealer on soft 17: Hits");
+        Type("Minimum bet $", "35");
         Click("Run");
         await setup.RunFinished.WaitAsync(TimeSpan.FromSeconds(60));
         Check(setup.Run.Phase == SetupRunPhase.Saved, $"Small run saved. {setup.Run.Error}");
@@ -171,25 +183,30 @@ public partial class Workbench
         Check(!saved.Config.HitSoft17 && setup.Setup.Game.HitSoft17 && saved.Target.Count == 50000,
             "The archive keeps the original rules after a live edit");
         await Both("finished");
-        async Task Open(string name)
+        var limits = new TableBetLimits(25m, 60m);
+        async Task Open(string name, RunHeader expected)
         {
             var reads = archiveReads;
             Click(name);
             await WaitForResults(() => archiveReads > reads && results.Ready && ResultsHost.IsVisible);
-            Check(resultsRun?.Header.RunId == id && resultsInputs?.PlayerId == saved.Players.Single(p => p.Coverage.Player == 1).PlayerId,
-                $"{name} selects the correct archive and second player");
+            Check(resultsRun?.Header.RunId == expected.RunId &&
+                resultsInputs?.PlayerId == expected.Players.Single(p => p.Coverage.Player == 1).PlayerId &&
+                results.Display?.BetLimits == limits && resultsInputs.Ramp.X[20] == limits.TableMinimum && resultsInputs.Ramp.X[25] == 60m,
+                $"{name} selects the correct archive, second player and expected table limits");
             Click("Game setup");
         }
-        await Open("View results");
+        await Open("View results", saved);
         Click("Table");
-        await Open("View results of the latest run");
+        await Open("View results of the latest run", saved);
         Click("Table");
         Click("Dealer on soft 17: Stands");
         Click("Run");
         await setup.MatchLookup;
         Check(setup.Match?.RunId == id, "The original setup finds its matching result");
         await Both("existing");
-        await Open("View saved result");
+        // A match follows the Table page as it is now. The run itself keeps the limits it started with.
+        limits = new(35m, 60m);
+        await Open("View saved result", saved);
         Click("Rerun with the same cards");
         Check(setup.Run.Phase == SetupRunPhase.Running, "Rerun with the same cards starts from the matching result");
         await setup.RunFinished.WaitAsync(TimeSpan.FromSeconds(60));
@@ -199,6 +216,13 @@ public partial class Workbench
             "Rerun with the same cards saves the same cards as a new result");
         await setup.MatchLookup;
         await Both("repeated");
+        await Open("View results", repeated.Run);
+        var archivePath = (await repo.FindAsync(new(RunId: id))).Single().ArchivePath;
+        var imported = await repo.ImportAsync(archivePath);
+        SetResultsVisible(true);
+        await SelectResultsRun(imported.Run.RunId);
+        Check(results.Ready && results.Display?.BetLimits == new TableBetLimits(25m, 60m), "Opening the archive in its original workspace restores its limits");
+        Click("Game setup");
 
         // Larger runs use batches too long for a prompt first progress update on one worker.
         Click("Amount: 100 million");
@@ -319,5 +343,6 @@ public partial class Workbench
         await WalkthroughStrategy();
         await WalkthroughCount();
         Check(true, "Setup walkthrough passed");
+        Check(true, "PASS");
     }
 }

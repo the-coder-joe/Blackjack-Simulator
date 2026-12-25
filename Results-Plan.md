@@ -55,6 +55,8 @@ Use a small saved-run example with known expected figures. Use the synthetic HTM
 
 See the [Game setup plan](Game-Setup-Plan.md). Results must use application data and must not depend on controls owned by another page. Changing a wager reprices the selected compatible sample; it does not submit a simulation.
 
+Results uses the limits saved with the run in the local workspace, or the current setup's limits when a matching result is opened from Game setup. It adjusts example bets to those bounds and validates each edited initial bet per spot. Table limits are outside the simulation configuration, so they don't affect which samples match. A standalone archive opened in another workspace has no table limit metadata.
+
 ## Verification
 
 Verify the Results behavior against the chosen design, known reference values and the latency targets in [UI scope](UI-Plan.md#responsiveness-and-live-resizing). Record which functionality has actually been tested.

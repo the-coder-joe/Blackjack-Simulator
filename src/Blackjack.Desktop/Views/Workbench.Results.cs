@@ -96,10 +96,11 @@ public partial class Workbench
 
     void CommitResultsDrafts()
     {
-        if (!CanEditResults || !results.HasDrafts || resultsInputs == null) return;
+        if (!CanEditResults || !results.HasDrafts || resultsInputs == null || resultsRun == null) return;
         try
         {
             var ramp = resultsInputs.Ramp;
+            var limits = resultsRun.BetLimits;
             var wagers = ramp.X.ToArray();
             for (int i = 0; i < wagers.Length; i++)
             {
@@ -107,6 +108,10 @@ public partial class Workbench
                 if (!decimal.TryParse(draft, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var wager) ||
                     wager <= 0 || decimal.Round(wager, 2) != wager)
                     throw new FormatException($"Enter a bet above $0, in whole cents, for {(ramp.Signal == CountKey.Running ? "running" : "true")} count {i - 20:+0;-0;0}.");
+                if (limits.TableMinimum is decimal min && wager < min)
+                    throw new FormatException($"The table minimum is ${min:#,0.##}.");
+                if (limits.TableMaximum is decimal max && wager > max)
+                    throw new FormatException($"The table maximum is ${max:#,0.##}.");
                 wagers[i] = wager;
             }
             double bankroll = ResultsNumber(ResultsViewModel.BankrollKey, resultsInputs.Bankroll, "bankroll");
@@ -169,7 +174,7 @@ public partial class Workbench
         }
     }
 
-    async Task SelectResultsRun(Guid id, int? configuredPlayer = null)
+    async Task SelectResultsRun(Guid id, int? configuredPlayer = null, TableBetLimits? setupLimits = null)
     {
         var request = ++selection;
         resultsPending?.Cancel();
@@ -185,8 +190,9 @@ public partial class Workbench
         var run = catalog.Summary.Run;
         var sample = await LoadResultsSample(id, player.PlayerId);
         if (request != selection) return;
-        resultsRun = new(run, sample);
-        resultsInputs = new(player.PlayerId, SetupRun.DefaultResultsRamp(run, player.PlayerId), 100, 10000, 100, 2000, .05);
+        var limits = setupLimits ?? setup.ResultBetLimits(id);
+        resultsRun = new(run, sample, limits);
+        resultsInputs = new(player.PlayerId, SetupRun.DefaultResultsRamp(run, player.PlayerId, limits), 100, 10000, 100, 2000, .05);
         resultsHistory.Clear();
         results.ClearDrafts();
         resultsCanEdit = false;

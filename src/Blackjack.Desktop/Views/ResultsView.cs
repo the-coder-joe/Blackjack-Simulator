@@ -157,7 +157,7 @@ internal partial class ResultsView : UserControl
             identity.Text = header == null ? "Results" : $"{header.Config.Decks} decks · {(header.Config.HitSoft17 ? "H17" : "S17")} · {(header.Config.DoubleAfterSplit ? "DAS" : "No DAS")} · Cut {header.Config.Cut} · Player {player!.Coverage.Player + 1}";
             source.IsVisible = display != null;
             source.Text = display == null ? "" : $"{display.Price.Hands:N0} hands · {CountDescription(player!.Coverage)} · {(display.Additional.Count == 0 ? "Result" : $"{display.Additional.Count + 1} results combined, first")} {header!.RunId.ToString()[..8]}";
-            win.Text = Money(display?.Price.Hourly); sd.Text = Money(display?.Price.HourlySd);
+            win.Text = Money(display?.Price.Hourly); win.Foreground = display?.Price.Hourly < 0 ? Loss : Ink; sd.Text = Money(display?.Price.HourlySd);
             ruin.Text = RuinPercent(display?.Calculators.Ruin); edge.Text = Percent(display?.Price.Edge); score.Text = Number(display?.Calculators.ComparativeScore);
             ToolTip.SetTip(win, display?.Price.HourlyUnavailableReason); ToolTip.SetTip(sd, display?.Price.HourlyUnavailableReason);
             ToolTip.SetTip(edge, display?.Price.EdgeUnavailableReason ?? MarginHelp);
@@ -181,6 +181,13 @@ internal partial class ResultsView : UserControl
             rampNote.Text = display?.RampIssue is { } issue ? $"{issue} The figures use example bets." :
                 "Top: your bet. Bottom: what this count adds to or takes from your hourly win." +
                 (exampleBets ? " Starting bets are examples. Enter your own." : "");
+            rampNote.Text += (display?.BetLimits.TableMinimum, display?.BetLimits.TableMaximum) switch
+            {
+                (decimal min, decimal maximum) => $" Table limits ${min:#,0.##}–${maximum:#,0.##} per spot.",
+                (decimal min, null) => $" Table minimum ${min:#,0.##} per spot.",
+                (null, decimal maximum) => $" Table maximum ${maximum:#,0.##} per spot.",
+                _ => ""
+            };
             var max = display?.Cells.Max(c => c.Wager) ?? 0;
             foreach (var (count, editor) in editors)
             {
@@ -202,8 +209,8 @@ internal partial class ResultsView : UserControl
 
     static void SetText(TextBox box, string value) { if (box.Text != value) box.Text = value; }
     static string CountLabel(int c) => c == -20 ? "≤−20" : c == 20 ? "≥+20" : c > 0 ? $"+{c}" : c.ToString().Replace('-', '−');
-    static string Money(double? n, int digits = 2) => n is double v && double.IsFinite(v) ? v.ToString($"C{digits}") : "—";
-    static string SignedMoney(double? n) => n is double v && double.IsFinite(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.Abs(v).ToString("C2") : "—";
+    static string Money(double? n, int digits = 2) => ResultsMoney.Format(n, digits);
+    static string SignedMoney(double? n) => ResultsMoney.Format(n, 2, true);
     static string Percent(double? n) => n is double v && double.IsFinite(v) ? v.ToString("P2") : "—";
     static string RuinPercent(double? n) => n is > 0 and < 0.0001 ? "<0.01%" : Percent(n);
     static string CountDescription(Coverage coverage) => coverage.Signal switch
