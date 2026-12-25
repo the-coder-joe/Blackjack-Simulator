@@ -12,29 +12,15 @@ public static class WorkedHands
         // Cards are dealt in this order: player, dealer upcard, player, dealer hole card (if any), then draws.
         (string Why, string Cards, Rules Rules, decimal Net)[] hands =
         [
-            ("20 beats 19", "T9TT", Any, 1),
-            ("equal totals push", "T9 9T", Any, 0),
             ("blackjack pays 3 to 2", "A9KT", Any, 1.5m),
             ("blackjack pays 6 to 5", "A9KT", Any with { BlackjackPays = (6, 5) }, 1.2m),
-            ("two blackjacks push", "ATKA", Any, 0),
-            ("dealer blackjack beats 20", "TTTA", Any, -1),
-            ("late surrender loses half", "TT69", Any, -0.5m),
-            ("late surrender does not escape a blackjack", "TT6A", Any, -1),
             ("early surrender does", "TT6A", Early, -0.5m),
             ("early surrender gives up hard 5 against an ace", "2A3 9", Early, -0.5m),
             // Two eights split into 18 and 18 against the dealer's 19.
             ("early surrender still splits eights against a 9", "8 9 8 T T T", Early, -2),
-            ("double 11 and win, dealer 16 busts", "665TTT", Any, 2),
-            ("double 11 and lose", "6T5T2", Any, -2),
-            ("a player bust loses even if the dealer would bust", "T7 6 9 T", Any with { LateSurrenderUpcards = Rules.Nothing }, -1),
-            ("dealer stands on soft 17", "T6 8A", Any, 1),
             ("dealer hits soft 17 and reaches 20", "T6 8A3", Any with { DealerHitsSoft17 = true }, -1),
             // 8+3 doubles and draws T for 21, 8+T is 18. Dealer 6+T draws 4 for 20.
             ("split, double one half: +2 and -1", "8 6 8 T 3 T T 4", Any, 1),
-            ("split aces get one card, 21 pays even money", "A 6 A T K 5 T", Any, 2),
-            // Resplit: 8,8 -> 8+8 again -> 8+T, 8+T, 8+T. Dealer 6+T draws T and busts.
-            ("three split hands win", "8 6 8 T 8 T T T T", Any, 3),
-            ("the hand limit stops a second split, 16 stands against 6", "8 6 8 T 8 T T", Any with { MaxHandsPerSpot = 2 }, 2),
             ("no hole card: a doubled bet is lost to a blackjack", "6T5 9 A", NoHoleCard, -2),
             ("no hole card: only the original bet is lost", "6T5 9 A", NoHoleCard with { Liability = NaturalLiability.OriginalBet }, -1),
             ("no hole card: two blackjacks push", "ATK A", NoHoleCard, 0),

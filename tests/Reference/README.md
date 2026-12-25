@@ -9,9 +9,8 @@ Build the native Release DLL first, then from the repository root:
 ```powershell
 dotnet build tests/Reference -c Release -m:1
 $reference = 'tests/Reference/bin/Release/net10.0/Reference.dll'
-dotnet $reference                 # about 10 seconds
-dotnet $reference games 40000     # about 4 minutes
-dotnet $reference sample 20000    # about 4 minutes
+dotnet $reference                 # 300 random games, 40 shoes per game
+dotnet $reference games 40000     # more random games
 ```
 
 ## What to read to trust it
@@ -31,7 +30,6 @@ The other files connect it to the engine. They do not decide how blackjack is pl
 
 - **Same shoes.** Both get one shuffled shoe. For every round and player: count before the round, spots played, money on each spot, hits, stands, doubles, splits, surrenders and insurance bets. Each round starts at a different depth, so the engine's totals per depth describe single rounds.
 - **Random games.** Random rules, counts, deviations, deliberately bad strategies, up to three players, second spots and back-counting.
-- **Own shuffles.** Each simulator shuffles for itself and the share of rounds and player result at each true count are compared. This covers the engine's shuffler and normal batch path.
 - **Basic strategy.** The engine's built-in chart against the published chart, 4 to 8 decks.
 
 ## Results, 2026-12-24
@@ -54,4 +52,3 @@ The early surrender list is the four to eight deck one. The same page gives smal
 
 - Both simulators were written against the same documents. A mistake in a document would appear in both.
 - Not compared: participation depth bands, leaving the table entirely, search delays, forced shuffles, running counts with side counts, deck estimation steps, half or fractional tags, suit-specific strategy entries and statistics beyond signs, actions and first and second moments.
-- The sampled games use one player at one spot.

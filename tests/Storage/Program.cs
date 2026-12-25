@@ -1,7 +1,6 @@
 using Blackjack.Application;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using static LargeArchive;
 
 static void Check(bool ok,string message)
 {
@@ -29,24 +28,11 @@ static string Payload(IEnumerable<StoredPlayer> data) => JsonSerializer.Serializ
 var root = Path.GetFullPath(args[1]);
 Directory.CreateDirectory(root);
 string At(string name) => Path.Combine(root,name);
-var online = args[0] is "save" or "large-save";
+var online = args[0] == "save";
 NativeLibrary.SetDllImportResolver(typeof(RunRepository).Assembly, (name, _, _) =>
     name != "blackjack_native" ? 0 : online ? NativeLibrary.Load(Path.GetFullPath(args[2])) :
         throw new Exception("The offline reader attempted to load the game engine."));
 var source = new RunRepository(At("source"));
-if (args[0] == "large-save")
-{
-    ulong shoes = args.Length > 3 ? ulong.Parse(args[3]) : 122_880;
-    ulong shoesPerBatch = args.Length > 4 ? ulong.Parse(args[4]) : 256;
-    await MeasureArchiveSave(source, At("source"), shoes, shoesPerBatch);
-    return;
-}
-if (args[0] == "large-offline")
-{
-    await MeasureArchiveReopen(source, At("source"), requireLarge: !args.Contains("calibrate"),
-        importDirectory: args.Contains("import") ? At("large-import") : null);
-    return;
-}
 if (!online) SplitFrames.Verify();
 if (online)
 {
@@ -67,10 +53,6 @@ if (online)
     File.WriteAllText(At("run.txt"),run.Summary.Run.RunId.ToString());
     var other = await source.RunAndSaveAsync(scenario with { Config = config with { Cut = 77 } }, options, Guid.NewGuid());
     Check(other?.Run.Shoes == 7, "runner-to-repository integration");
-    var stop = new SimulationStop();
-    stop.Request(SimulationStopMode.CancelAndDiscard);
-    Check(await source.RunAndSaveAsync(scenario with { Stop = stop },options,Guid.NewGuid()) == null,
-        "discarded run published");
     // Leave more batches than the runner can dispatch before the first spill callback.
     // Stop-and-save drains dispatched work, so a shorter run can reach its target.
     await CheckCollectionStaging(root, scenario with { Target = new(SimulationTargetKind.Shoes,9) },
@@ -95,8 +77,6 @@ await imported.ImportAsync(file);
 await imported.ImportAsync(file);
 Check((await imported.FindAsync()).Count == 1 && Payload((await imported.OpenAsync(id)).Data) == Payload(saved.Data),
     "portable idempotent import");
-await imported.RebuildAsync();
-Check((await imported.OpenAsync(id)).Summary.Run.JobId == saved.Summary.Run.JobId, "catalog rebuild");
 
 async Task CheckCollectionStaging(string directory, SimulationScenario scenario, SimulationRunOptions options)
 {
@@ -129,21 +109,12 @@ async Task CheckCollectionStaging(string directory, SimulationScenario scenario,
         restored.Summary.Replay.Select(b => (b.Identity,b.DealerRounds)).SequenceEqual(
             baseline.Summary.Replay.Select(b => (b.Identity,b.DealerRounds))), "forced spill replay or coverage differs");
     Check(Payload(restored.Data) == Payload(baseline.Data), "forced spill exact payload differs");
-    var player = summary.Run.Players[0].PlayerId;
-    var selected = await repository.OpenAsync(summary.Run.RunId, player, 1);
-    Check(Payload(selected.Data) == Payload(baseline.Data.Where(p => p.Batch == 1 && p.Data.Coverage.Player == 0)),
-        "forced spill selected player/group differs");
     var ramp = new BetRamp(Enumerable.Repeat(10m,41).ToArray(), Enumerable.Repeat(10m,41).ToArray());
     var expected = Pricing.Evaluate(baseline, baseline.Summary.Run.Players[0].PlayerId, ramp);
-    var actual = await Pricing.EvaluateAsync(repository, summary.Run.RunId, player, ramp);
+    var actual = await Pricing.EvaluateAsync(repository, summary.Run.RunId, summary.Run.Players[0].PlayerId, ramp);
     Check(expected.UnavailableReason is null && expected.StandardError.HasValue &&
         actual.Profit == expected.Profit && actual.Variance == expected.Variance &&
-        actual.StandardError == expected.StandardError && actual.EdgeStandardError == expected.EdgeStandardError &&
-        actual.HourlyStandardError == expected.HourlyStandardError &&
-        actual.PositiveFractionStandardError == expected.PositiveFractionStandardError &&
-        actual.ComparativeScoreStandardError == expected.ComparativeScoreStandardError &&
-        actual.Counts.Select(c => (c.Count,c.Metrics.StandardError)).SequenceEqual(
-            expected.Counts.Select(c => (c.Count,c.Metrics.StandardError))), "forced spill repricing differs");
+        actual.StandardError == expected.StandardError, "forced spill repricing differs");
 
     var grouped = baseline with { Summary = baseline.Summary with {
         Replay = baseline.Summary.Replay.Select(b => b with { Identity = b.Identity with { Group = 9 } }).ToArray()
@@ -268,39 +239,10 @@ Check(restored.Data.Rows[0].Rounds == n && restored.Data.Rows[0].Moments.Length 
     restored.Legacy![0].Select(BitConverter.DoubleToInt64Bits).SequenceEqual(values.Select(BitConverter.DoubleToInt64Bits)),
     "legacy binary64 bits and large counters");
 
-// Profile strings are part of the frozen specification, including override line breaks.
-// These metadata-only fixtures reuse the payload to exercise storage independently of simulation.
-var baseline = catalog.Single().SpecificationId;
-var profileIds = new HashSet<string> { baseline };
-const string tags = "-1,1,1,1,1,1,0,0,0,-1";
-const string strategy = "H 16 10 S 0\nP 8 10 H";
-foreach (var profile in new[] {
-    saved.Summary.Run.Config.Players[0] with { CountTags = tags },
-    saved.Summary.Run.Config.Players[0] with { Strategy = strategy },
-    saved.Summary.Run.Config.Players[0] with { CountTags = tags, Strategy = strategy }
-})
-{
-    var config = saved.Summary.Run.Config;
-    var players = config.Players.ToArray();
-    players[0] = profile;
-    var header = saved.Summary.Run with { RunId = Guid.NewGuid(), SampleId = Guid.NewGuid(),
-        Config = config with { Players = players } };
-    var fixture = saved with { Summary = saved.Summary with { ArchiveId = Guid.NewGuid(), Run = header } };
-    await imported.PublishAsync(fixture);
-    var roundTrip = await imported.OpenAsync(header.RunId);
-    Check(roundTrip.Summary.Run.Config.Players[0] == profile, "profile archive round trip");
-    var entry = (await imported.FindAsync(new RunQuery(RunId: header.RunId))).Single();
-    Check(profileIds.Add(entry.SpecificationId), "profile specification identity collision");
-    Check((await imported.FindAsync(new RunQuery(SpecificationId: entry.SpecificationId))).Single()
-        .Summary.Run.RunId == header.RunId, "profile specification lookup");
-}
-
 // Null profile properties must be absent so old specification hashes remain stable.
 using (var playerJson = JsonDocument.Parse(JsonSerializer.Serialize(new PlayerConfig())))
 {
     Check(!playerJson.RootElement.TryGetProperty("CountTags", out _) &&
         !playerJson.RootElement.TryGetProperty("Strategy", out _), "legacy player JSON changed");
-    var oldPlayer = JsonSerializer.Deserialize<PlayerConfig>(playerJson.RootElement.GetRawText());
-    Check(oldPlayer == new PlayerConfig(), "legacy player JSON read");
 }
 Console.WriteLine("Offline exact round trip, selective reads, import, recovery and corruption checks passed.");

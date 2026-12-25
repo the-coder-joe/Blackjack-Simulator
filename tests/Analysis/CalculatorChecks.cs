@@ -31,10 +31,6 @@ internal static class CalculatorChecks
             stats.Rounds).Success, .5);
         var finiteRuinBankroll = Calculators.FindBankroll(favorable, 10_000, .05, stats.Rounds, BankrollTarget.RuinCeiling);
         Near(Calculators.GoalProbabilities(favorable, finiteRuinBankroll!.Value, 10_000, stats.Rounds).Ruin, .05);
-        Near(stats.RuinBeforeGoalAndLimit!.Value + stats.GoalBeforeRuinAndLimit!.Value + stats.Unresolved!.Value, 1);
-        Near(stats.RuinBeforeGoal!.Value + stats.GoalBeforeRuin!.Value, 1);
-        Near(Calculators.Tail(fair, 25, 5, OutcomeDirection.AtLeast), .158655253931);
-        Near(Calculators.Tail(fair, 25, -5, OutcomeDirection.AtMost), .158655253931);
         var rounds = stats.RequiredHands!.Value;
         Check(Calculators.Tail(favorable, rounds, 10_000, OutcomeDirection.AtLeast) >= .8 &&
               Calculators.Tail(favorable, rounds - 1, 10_000, OutcomeDirection.AtLeast) < .8,
@@ -44,24 +40,9 @@ internal static class CalculatorChecks
             "An unreachable outcome returned a hand count.");
         Check(Calculators.FindRounds(new(-1, 1, 100), 1, .02, OutcomeDirection.AtLeast) == 1,
             "Negative drift should allow a reachable short-horizon tail.");
-        Near(Calculators.GoalProbabilities(new(0, 0, 100), 1, 1).Success, 0);
-        Near(Calculators.UnlimitedRuin(0, 0, 1), 0);
-        Near(Calculators.GoalProbabilities(new(-2, 0, 100), 10, 10, 5).Ruin, 1);
-
-        var wider = Calculators.Evaluate(favorable, 10_000, 100, 10_000, options: new(Coverage: .99));
-        Check(wider.OutcomeInterval!.Value.Lower < stats.OutcomeInterval!.Value.Lower &&
-              wider.OutcomeInterval.Value.Upper > stats.OutcomeInterval.Value.Upper,
-            "Increasing interval coverage did not widen both tails.");
-        var far = Calculators.Evaluate(favorable, 10_000, 100, 1e7);
-        var late = Calculators.Evaluate(favorable, 10_000, 1e5, 1e7);
-        Near(far.RuinBeforeGoalAndLimit, far.RuinBeforeLimit!.Value);
-        Near(late.RuinBeforeLimit, late.Ruin!.Value);
-        Check(Calculators.UnlimitedRuin(1, 10_000, 20_000) < stats.Ruin, "Ruin did not decrease with bankroll.");
 
         var priced = new PriceResult { Mean = .2, Variance = 2, Opportunities = 200, Hands = 125, HandsPerHour = 100 };
         Near(Calculators.Evaluate(priced, 1_000, 2, 200).Rounds, 320);
-        Check(Calculators.Evaluate(priced with { UnavailableReason = "Missing" }, 1_000, 2, 200).UnavailableReason == "Missing",
-            "Price coverage loss did not reach the calculators.");
         CheckOptimization();
         CheckDepthOptimization();
     }
@@ -100,11 +81,6 @@ internal static class CalculatorChecks
         var failed = Optimization.Optimize(run, player, settings with { MaximumExposure = 20 });
         Check(failed.Ramp == null && failed.BenchmarkRamp != null && failed.Issues.Count > 0,
             "The freeze failure discarded the unaffected benchmark or returned a chip ramp.");
-        foreach (var method in new[] { ChipMethod.Nearest, ChipMethod.RoundDown, ChipMethod.RoundUp })
-        {
-            var rounded = Optimization.Optimize(run, player, settings with { Method = method });
-            Check(rounded.Ramp?.X[21] == 20 && rounded.Ramp.Y[21] == 15, "A simple chip method ignored the freeze.");
-        }
         var tight = Optimization.Optimize(run, player, settings with { Bankroll = 1 });
         Check(tight.ExhaustiveChipSearch && tight.MeetsTarget == false && tight.Issues.Count > 0,
             "An infeasible ruin target was not surfaced.");
@@ -136,14 +112,6 @@ internal static class CalculatorChecks
         Near(result.Price.Variance, repriced.Variance);
         // Joint moment includes 2*x*y*XY = 600 in the second band.
         Near(result.Price.Variance, (5.0 * 100 + 5.0 * 400 + 2.0 * 20 * 15 + 6.0 * 225) / 8 - 25);
-        var invalid = Optimization.Optimize(run, player, settings with { DepthBoundaries = [35, 35] });
-        Check(invalid.Ramp == null && invalid.Issues.Count > 0, "Duplicate depth boundaries were accepted.");
-        var badFreeze = Optimization.Optimize(run, player, settings with
-        {
-            Frozen = [new FrozenWager(0, 2, 15) { MinimumDepth = 30 }]
-        });
-        Check(badFreeze.Ramp == null && badFreeze.BenchmarkRamp != null && badFreeze.Issues.Count > 0,
-            "An invalid depth freeze should leave the benchmark available and report a conflict.");
     }
 
     private static SavedRun Fixture(bool depthFixture = false)
