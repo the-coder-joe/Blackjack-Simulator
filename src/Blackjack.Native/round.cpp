@@ -95,6 +95,7 @@ private:
     void settle();
     void settle_hand(SpotLedger& spot, int hand_index);
     std::int64_t natural_liability(const SpotLedger& spot) const;
+    bool natural_would_matter(const SpotLedger& spot) const;
 };
 
 void Round::emit(RoundEvent event) {
@@ -309,9 +310,8 @@ void Round::resolve_dealer(bool natural_possible) {
     });
 
     if (rules_.value().dealer_sequence == DealerSequence::delayed) {
-        const bool pending_natural = natural_possible && std::ranges::any_of(result_.spots, [](const SpotLedger& spot) {
-            return spot.insurance_stake_ticks != 0 || spot.hands.front().status != HandStatus::early_surrender;
-        });
+        const bool pending_natural = natural_possible && std::ranges::any_of(result_.spots,
+            [this](const SpotLedger& spot) { return natural_would_matter(spot); });
         if (compare || pending_natural) {
             draw_dealer(Phase::dealer, true);
             result_.dealer_natural = is_natural(dealer_);
@@ -350,6 +350,18 @@ std::int64_t Round::natural_liability(const SpotLedger& spot) const {
     case Liability::busted_plus_one: return -(busted == all ? all : busted + loss);
     }
     throw std::logic_error("Unvalidated dealer-natural liability rule");
+}
+
+// Whether a dealer blackjack would change this spot's money. Call it only when no hand
+// is left standing, so every other result is already decided.
+bool Round::natural_would_matter(const SpotLedger& spot) const {
+    const auto initial = spot.hands.front().status;
+    if (spot.insurance_stake_ticks != 0 || initial == HandStatus::natural) return true;
+    if (initial == HandStatus::early_surrender) return false;
+    std::int64_t without = 0;
+    for (const auto& hand : spot.hands)
+        without -= hand.status == HandStatus::late_surrender ? result_.scale / 2 : hand.base_ticks + hand.double_ticks;
+    return natural_liability(spot) != without;
 }
 
 void Round::settle_hand(SpotLedger& spot, int index) {

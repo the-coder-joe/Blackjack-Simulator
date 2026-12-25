@@ -6,6 +6,10 @@ The managed scripted tests compare Hi-Lo to neutral tags, then check hard 16 aga
 
 The short-deck variants use selected total-dependent adjustments from the [single- and double-deck reference charts](https://www.888casino.com/blog/blackjack-strategy-guide/blackjack-charts/) and [double-deck rule discussion](https://www.888casino.com/blog/blackjack-strategy/how-play-double-deck-blackjack-game/). A scripted hard eight against six distinguishes the single-deck decision from the two- and six-deck decisions. The three-deck game uses the shoe chart. These checks do not establish optimal play for every rule set.
 
+## Comparison with a second simulator
+
+The [reference simulator](tests/Reference/README.md) is a separate implementation of the rules. It deals the same shoes as the engine and compares every round, then compares long-run averages with its own shuffles. Its notes record results, the engine faults it found and what it does not cover.
+
 ## Phase 11B — count audit and production runner scaling
 
 [count_oracle_test](tests/count_oracle_test.cpp) is part of CTest. It replays 32 six-deck shoes with seed 42 and stream 54. Its own tag arithmetic uses only public reveals. The denominator uses all dealt cards, including unseen cards. It floors negative fractions using integer division and a remainder correction. Across 1,383 rounds and 19 occupied buckets it matched frequencies, total net ticks and squared ticks exactly, including +3. This checks the count and aggregation against a separate calculation using the same engine settlements. A second engine or a published, rule-matched per-count distribution would provide additional independent evidence.
@@ -62,9 +66,9 @@ Seed 20261223, first stream 54, one spot, 3:2, US peek, double on any two, up to
 | Disable double after split | 100,001,155 | 0.5641% | 0.0114 |
 | Allow late surrender | 100,002,544 | 0.3560% | 0.0114 |
 | Allow resplitting aces | 100,000,780 | 0.3487% | 0.0116 |
-| Baseline, first round only | 5,000,192 | 0.4670% | 0.0525 |
+| Baseline, first round only | 100,000,768 | 0.4215% | 0.0116 |
 
-The first-round check isolates the [cut-card effect](https://wizardofodds.com/games/blackjack/cut-card-effect/) by reshuffling every round. It caps the target at five million rounds, finishes the last 1,024-shoe group and checks that every prebet count is zero. The estimate was 1.16 SE from the [six-deck total-dependent reference of 0.4062%](https://wizardofodds.com/games/blackjack/appendix/15/). A deviation above five SE fails this smoke test. The other scenarios are diagnostics. The H17 and no-DAS variants retain the baseline strategy, so exact agreement with rule-optimized tables is not expected.
+The first-round check isolates the [cut-card effect](https://wizardofodds.com/games/blackjack/cut-card-effect/) by reshuffling every round. It always targets 100 million rounds, finishes the last 1,024-shoe group and checks that every prebet count is zero. The estimate was 1.32 SE from the [six-deck total-dependent reference of 0.4062%](https://wizardofodds.com/games/blackjack/appendix/15/). A deviation above four SE, about 0.046 percentage points, fails this smoke test. The other scenarios are diagnostics. The H17 and no-DAS variants retain the baseline strategy, so exact agreement with rule-optimized tables is not expected.
 
 The CLI prints all floored Hi-Lo count frequencies and conditional player returns. At TC 0 the baseline observed 26.2502% of rounds with −0.1793% player EV. At +3 it observed 3.3729% with +1.2594% EV. Independent per-count reference validation remains open. The analysis checks separately verify an eight-opportunity ledger with two correlated spots, unequal wager repricing, paired differences, DI, comparative score and modeled ruin. A benchmark stake scaling check verifies standardized SCORE at 13.5% modeled ruin on $10,000.
 

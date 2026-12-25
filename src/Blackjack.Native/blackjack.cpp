@@ -636,8 +636,9 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
         for (std::size_t i = 0; i < table.players.size(); ++i) {
             auto& player = table.players[i];
             apply_profile(player, profiles[i]);
-            // Early surrender uses the shoe chart's surrender choices as a
-            // conservative policy; other offers are declined.
+            // Early surrender follows the published four to eight deck list at every
+            // deck count: https://wizardofodds.com/games/blackjack/surrender/
+            // Other offers are declined.
             unsigned early_id = 3000000;
             for (int up = 1; up <= 10; ++up) {
                 if (!(table.rules.early_upcards & (1u << up))) continue;
@@ -646,14 +647,23 @@ int32_t bj_compile_options_v2(const bj_config_v2* config, const bj_profile_v2* p
                 fallback.grid = bj::StrategyGrid::offer; fallback.upcard = up;
                 fallback.actions = {bj::Action::decline};
                 player.strategy.entries.push_back(fallback);
-                for (int total : {15, 16, 17}) {
-                    const bool surrender = (total == 15 && up == 10) ||
-                        (total == 16 && (up == 1 || up >= 9)) ||
-                        (table.rules.soft17 && up == 1 && (total == 15 || total == 17));
+                for (int total = 4; total <= 17; ++total) {
+                    // Against 2 through 9 no dealer blackjack is possible, so it matches late surrender.
+                    const bool surrender = up == 1 ? (total >= 5 && total <= 7) || total >= 12 || (total == 4 && table.rules.soft17)
+                        : up == 10 ? total >= 14 && total <= 16
+                        : up == 9 && total == 16;
                     if (!surrender) continue;
                     auto entry = fallback; entry.source_id = early_id++;
                     entry.grid = bj::StrategyGrid::hard; entry.row = total;
                     entry.actions = {bj::Action::accept};
+                    player.strategy.entries.push_back(std::move(entry));
+                }
+                // A pair of eights splits against a 9 when the rules allow it.
+                if (up == 9 && table.rules.max_hands_per_spot > 1) {
+                    auto entry = fallback; entry.source_id = early_id++;
+                    entry.grid = bj::StrategyGrid::hard; entry.row = 16;
+                    entry.composition = bj::CompositionKind::ranks;
+                    entry.card_count = 2; entry.cards = {8, 8, 0};
                     player.strategy.entries.push_back(std::move(entry));
                 }
             }
