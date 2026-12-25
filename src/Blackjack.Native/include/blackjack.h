@@ -34,6 +34,12 @@ typedef struct {
 //   cards=SPEC:NUMBER,... overrides individual face tags. SPEC is A,2..9,T,J,Q,K or X
 //   (all ten-value ranks), optionally followed by c,d,h,s, R (red) or B (black).
 //   A rank without a suffix covers all suits. No face can be overridden twice.
+//   bet=TAGS and insurance=TAGS keep extra counts of the same cards. bet replaces the count used by
+//   entry, exit and second-spot settings and by coverage buckets. insurance replaces the count used by
+//   insurance limits. Playing decisions keep the primary count. TAGS is ten NUMBERs, or
+//   SPEC:WEIGHT,... which adds WEIGHT times the surplus of those cards seen, i.e. the number seen
+//   less their full-deck share of all cards seen. bet=A:-1 lowers the betting count by one for each
+//   extra ace seen. All counts share the mode, rounding, estimation and starting count.
 // strategy: one cell per line. GRID is H, S or P. ROW is the total, or the pair value with ace 1.
 //   "= GRID ROW UP ACTIONS"      replaces the basic cell. ACTIONS is a preference list such as DH,
 //                                or - on a pair to continue to the hard or soft total.

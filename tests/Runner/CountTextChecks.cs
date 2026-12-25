@@ -16,6 +16,7 @@ internal static class CountTextChecks
         CheckEquivalentTags();
         CheckWholeCountReclassification();
         CheckRejections();
+        CheckAlternativeCounts();
         CheckStrategyLimits();
         CheckStrategyComposition();
         CheckStrategyPrecedence();
@@ -153,10 +154,71 @@ internal static class CountTextChecks
             ($"{Zero};cards=7R:1,", "SPEC:NUMBER"),
             ($"{Zero};start=", "missing profile number"),
             ($"{Zero};start=1/2;start=0", "duplicate count setting"),
-            ($"{Zero};cards=7R:1;cards=7B:2", "duplicate count setting")
+            ($"{Zero};cards=7R:1;cards=7B:2", "duplicate count setting"),
+            ($"{Zero};bet=", "ten tags"), ($"{Zero};bet=1,2", "ten tags"),
+            ($"{Zero};bet=A", "ten tags"), ($"{Zero};insurance=Z:1", "rank"),
+            ($"{Zero};insurance=A:", "missing profile number"),
+            ($"{Zero};bet=A:1;bet=A:2", "duplicate count setting"),
+            ($"{Zero};bet=A:9223372036854775807", "precision")
         })
             Reject(new(CountTags: tags), message);
         Reject(new(CountTags: $"{Zero};start=0", InitialRunningCount: 1), "initial_running_count");
+    }
+
+    private static void CheckAlternativeCounts()
+    {
+        var config = new SimulationConfig { FixedRounds = 2, Seats = [new(0, 1), new(0, 2)],
+            Coverage = [new(Flags: CollectionFlags.Actions, Signal: CountKey.Running, Steps: 13)] };
+        ResultRow Second(string tags, byte dealerUp, string play)
+        {
+            var player = new PlayerConfig(CountTags: $"{Zero};mode=running{tags}", Strategy: play,
+                Participation: "band 0 second=rc>=4/13");
+            var rows = Script(config with { Players = [player] },
+                [36, dealerUp, 32, 28, 37, 38, 20, 41, 21, 33, 34]).Rows;
+            return rows.Single(r => r.Key.Depth == 4);
+        }
+        // Round one shows T,9,8 and either a ten or an ace. With no ace among four cards the
+        // surplus is -4/13. With one it is 9/13. A weight of -1 reverses the sign.
+        var missing = Second(";bet=A:-1", 39, "+ H 16 10 S rc<=0");
+        Check(missing.Key.Count == 4 && missing.OriginalHands == 2 && missing.Extras?.Surrender == 0,
+            "a missing ace raises the betting count and opens a second spot");
+        var extra = Second(";bet=A:-1", 0, "+ H 16 10 S rc>=0");
+        Check(extra.Key.Count == -9 && extra.OriginalHands == 1 && extra.Extras?.Surrender == 0,
+            "an extra ace lowers the betting count while plays use the primary count");
+        Check(Second("", 0, "+ H 16 10 S rc>=0").Key.Count == 0, "no betting count uses the primary count");
+
+        // T, A and 6 are seen at the offer, so the ace surplus is 1 - 3/13 = 10/13.
+        var offer = config with { FixedRounds = 1, Seats = [new(0, 1)] };
+        ResultRow Offer(string tags) => Script(offer with { Players = [new(CountTags: $"{Zero};mode=running{tags}",
+            Strategy: "+ I * 1 Y rc>=10/13\n+ H 16 1 S rc>=1/2")] }, [36, 0, 20, 32]).Rows.Single();
+        var plain = Offer("");
+        var insured = Offer(";insurance=A:1");
+        Check(plain.Extras is { Insurance: 0, Surrender: 1 } && insured.Key == plain.Key &&
+            insured.Extras == plain.Extras!.Value with { Insurance = 1 },
+            "an insurance count changes only the insurance decision");
+        Check(Offer(";bet=A:1").Extras?.Insurance == 0, "a betting count leaves insurance alone");
+
+        var seeded = new SimulationConfig { Seats = [new(0, 1), new(0, 2)],
+            Coverage = [new(Flags: (CollectionFlags)15, Signal: CountKey.Raw, Steps: 2)] };
+        string Run(string tags, string? strategy = null)
+        {
+            using var plan = new NativePlan(seeded with { Players = [
+                new(CountTags: tags, SecondAt: 1, EnterAt: 0, LeaveAt: -3, Strategy: strategy)] });
+            return JsonSerializer.Serialize(plan.Run(Request with { Shoes = 10 }) with { Retries = 0 });
+        }
+        const string hiLo = "-1,1,1,1,1,1,0,0,0,-1";
+        // Hi-Lo less one ace surplus: aces gain -12/13 and every other card gains 1/13.
+        const string adjusted = "-25/13,14/13,14/13,14/13,14/13,14/13,1/13,1/13,1/13,-12/13";
+        const string insure = "+ I * 1 Y raw>=3";
+        Check(Run(hiLo + ";bet=A:0;insurance=A:0", insure) == Run(hiLo, insure), "zero weights change nothing");
+        Check(Run(hiLo + ";bet=A:-1") == Run(adjusted) && Run($"{hiLo};bet={adjusted}") == Run(adjusted) &&
+            Run(adjusted) != Run(hiLo), "surplus weights match hand-expanded tags");
+        Check(Run(hiLo + ";insurance=A:-1", insure) == Run($"{hiLo};insurance={adjusted}", insure),
+            "insurance weights match hand-expanded tags");
+        // A threshold near the middle gives ten shoes enough close decisions to differ.
+        const string often = "+ I * 1 Y raw>=0";
+        Check(Run(hiLo + ";insurance=A:-1", often) != Run(hiLo, often), "insurance weights change seeded decisions");
+        Check(Run($"{Zero};bet=A:-1;cards=7R:1") == Run($"{Zero};cards=7R:1;bet=A:-1"), "setting order does not matter");
     }
 
     private static void CheckStrategyLimits()

@@ -10,6 +10,7 @@
 #include <limits>
 #include <mutex>
 #include <numeric>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string_view>
@@ -326,8 +327,16 @@ bj::Rational number(std::string_view value) {
 constexpr std::string_view rank_symbols = "A23456789TJQK";
 constexpr std::string_view suit_symbols = "cdhs";
 
-void override_tags(bj::CountTags& tags, std::string_view text) {
-    std::bitset<bj::Card::face_count> seen;
+using Faces = std::bitset<bj::Card::face_count>;
+
+struct CardValue {
+    Faces faces;
+    bj::Rational value;
+};
+
+// SPEC:NUMBER,SPEC:NUMBER...
+std::vector<CardValue> card_values(std::string_view text) {
+    std::vector<CardValue> result;
     for (;;) {
         const auto comma = text.find(',');
         const auto field = text.substr(0, comma);
@@ -339,7 +348,7 @@ void override_tags(bj::CountTags& tags, std::string_view text) {
         const char suffix = colon == 2 ? field[1] : '\0';
         require(colon == 1 || suit_symbols.find(suffix) != suit_symbols.npos || suffix == 'R' || suffix == 'B',
                 "invalid count card suit or color");
-        const auto tag = number(field.substr(colon + 1));
+        CardValue item{{}, number(field.substr(colon + 1))};
         const int first = symbol == 'X' ? 9 : static_cast<int>(rank);
         const int last = symbol == 'X' ? 12 : first;
         for (int r = first; r <= last; ++r) {
@@ -347,19 +356,49 @@ void override_tags(bj::CountTags& tags, std::string_view text) {
                 if (colon == 2 && suffix != suit_symbols[s] &&
                     !(suffix == 'R' && (s == 1 || s == 2)) &&
                     !(suffix == 'B' && (s == 0 || s == 3))) continue;
-                const int face = 4 * r + s;
-                require(!seen.test(face), "count card overrides set the same face twice");
-                seen.set(face);
-                tags[face] = tag;
+                item.faces.set(4 * r + s);
             }
         }
-        if (comma == text.npos) break;
+        result.push_back(item);
+        if (comma == text.npos) return result;
         text.remove_prefix(comma + 1);
     }
 }
 
-bool count_settings(bj::CountDefinition& count, std::string_view text) {
+void override_tags(bj::CountTags& tags, std::string_view text) {
+    Faces seen;
+    for (const auto& item : card_values(text)) {
+        require((seen & item.faces).none(), "count card overrides set the same face twice");
+        seen |= item.faces;
+        for (int face = 0; face < bj::Card::face_count; ++face)
+            if (item.faces.test(face)) tags[face] = item.value;
+    }
+}
+
+bj::CountTags ten_tags(std::string_view text) {
+    std::array<bj::Rational, 10> tags;
+    for (int i = 0; i < 10; ++i) {
+        const auto comma = text.find(',');
+        require((i == 9) == (comma == text.npos), "count must contain ten tags");
+        tags[i] = number(text.substr(0, comma));
+        if (comma != text.npos) text.remove_prefix(comma + 1);
+    }
+    bj::CountTags result;
+    for (int face = 0; face < bj::Card::face_count; ++face) result[face] = tags[std::min(face / 4, 9)];
+    return result;
+}
+
+// Ten replacement tags, or surplus weights added to the primary tags.
+bj::CountTags alternative_tags(const bj::CountTags& primary, std::string_view text) {
+    if (text.find(':') == text.npos) return ten_tags(text);
+    auto tags = primary;
+    for (const auto& item : card_values(text)) tags = bj::with_surplus(tags, item.faces, item.value);
+    return tags;
+}
+
+bool count_settings(bj::Player& player, bj::CountDefinition& count, std::string_view text) {
     std::set<std::string_view> seen;
+    std::optional<std::string_view> bet, insurance;
     while (!text.empty()) {
         const auto end = text.find(';');
         const auto field = text.substr(0, end);
@@ -386,8 +425,15 @@ bool count_settings(bj::CountDefinition& count, std::string_view text) {
             count.initial.fill(number(value));
         } else if (key == "cards") {
             override_tags(count.tags, value);
+        } else if (key == "bet") {
+            bet = value;
+        } else if (key == "insurance") {
+            insurance = value;
         } else throw std::invalid_argument("unknown count setting");
     }
+    // After the loop, so a later cards= setting is part of the adjusted tags.
+    if (bet) player.bet_tags = alternative_tags(count.tags, *bet);
+    if (insurance) player.insurance_tags = alternative_tags(count.tags, *insurance);
     return seen.contains("start");
 }
 
@@ -608,18 +654,10 @@ ProfileFeatures apply_profile(bj::Player& player, const bj_profile_v2& profile, 
             text = text.substr(0, split);
             require(!settings.empty(), "invalid count setting");
         }
-        std::array<bj::Rational, 10> tags;
-        for (int i = 0; i < 10; ++i) {
-            const auto comma = text.find(',');
-            require((i == 9) == (comma == text.npos), "count must contain ten tags");
-            tags[i] = number(text.substr(0, comma));
-            if (comma != text.npos) text.remove_prefix(comma + 1);
-        }
         auto count = bj::CountDefinition::hi_lo();
         count.name = "Custom count";
-        for (int face = 0; face < bj::Card::face_count; ++face)
-            count.tags[face] = tags[std::min(face / 4, 9)];
-        features.has_start = count_settings(count, settings);
+        count.tags = ten_tags(text);
+        features.has_start = count_settings(player, count, settings);
         player.count = std::move(count);
         // Participation was lowered before the count scale was known.
         for (auto& band : player.participation.bands)

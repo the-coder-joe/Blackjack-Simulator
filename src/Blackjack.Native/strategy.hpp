@@ -3,6 +3,7 @@
 #include "round.hpp"
 
 #include <array>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -44,6 +45,10 @@ bool matches(const CountPredicate& predicate, const CountSnapshot& snapshot);
 std::int64_t quantize(Rational value, int steps, CountRounding rounding);
 
 using CountTags = std::array<Rational, Card::face_count>;
+
+// Adds weight times the surplus of the marked faces among the cards seen: how many were seen,
+// less the number expected from a full deck's proportions.
+CountTags with_surplus(CountTags tags, const std::bitset<Card::face_count>& faces, Rational weight);
 
 struct SideCountDefinition {
     std::string name;

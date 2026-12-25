@@ -41,20 +41,19 @@ Reset observer state at shuffle. On each first exposure to an observer, add the 
 
 Compare compiled behavior with an independent exact reference at every depth, around each threshold, at negative ties, with hidden cards and with extreme legal tags. Verify that editing a saved system leaves earlier runs unchanged.
 
-## Side count adjustments (proposed, not implemented)
+## Side count adjustments
 
-This covers COUNT-05 and PLAY-13. A player may keep up to three counts from the same exposed cards: the primary count for playing decisions, an optional **betting count** and an optional **insurance count**. Each omitted count is the primary count.
+This covers COUNT-05 and PLAY-13. A player keeps up to three counts of the same exposed cards: the primary count for playing decisions, an optional **betting count** and an optional **insurance count**. An omitted count is the primary count. Set them with `bet=` and `insurance=` in the `CountTags` text, using the grammar in [blackjack.h](src/Blackjack.Native/include/blackjack.h).
 
-An ace side count needs no separate adjustment step. With A aces among N seen cards, the surplus is A − N/13. That equals a count tagging aces +12/13 and every other card −1/13. Adding w times the surplus to the primary running count is therefore the same as a single count whose tags are the primary tags plus w times those side tags. The exact fractional tags already supported can hold this without rounding.
+An ace side count needs no separate adjustment step. With A aces among N seen cards, the surplus is A − N/13. That equals a count tagging aces +12/13 and every other card −1/13. Adding w times the surplus to the primary running count is therefore the same as a single count whose tags are the primary tags plus w times those side tags. Exact fractional tags hold this without rounding.
 
-For example, Hi-Opt I ignores aces. With w = −1, seeing one ace too many lowers the betting count by one, while playing decisions still use the unadjusted count.
+For example, Hi-Opt I ignores aces. With `bet=A:-1`, seeing one ace too many lowers the betting count by one, while playing decisions still use the unadjusted count.
 
-- Entry, exit and second-spot tests, and saved pre-bet buckets, use the betting count. Repricing then maps wagers to the signal the player actually bet on.
-- Insurance entries use the insurance count. Other strategy entries always use the primary count.
-- All three share the depth basis, estimation and rounding settings. Each has its own tags and starting count.
-- Players without extra counts keep the current single-count path and identical seeded results. Measure throughput before and after.
+- Entry, exit and second-spot tests, and saved pre-bet buckets, use the betting count. Repricing then maps wagers to the signal the player bet on. Changing `bet=` needs a new run.
+- Insurance entries and the insurance threshold use the insurance count. Other strategy entries use the primary count.
+- All three share the mode, depth basis, estimation, rounding and starting count.
 
-Check a missing and a surplus ace by hand. Then change only the insurance count on a scripted round and confirm that only the insurance decision changes.
+CountTextChecks verifies a missing and a surplus ace by hand, that an insurance count changes only the insurance decision, and that weights match hand-expanded tags on seeded shoes. In five alternating pairs of the default benchmark, median throughput before and after was 2.20 and 2.21 million rounds per second with one worker, and 11.1 and 11.7 million with eight. Individual runs varied by more than 10%, so this shows no clear change. Results were identical.
 
 ## Card layout experiment
 

@@ -65,7 +65,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | COUNT-02 | Supported | Runner checks Halves exposure totals, an unbalanced half-point count with a fractional start, and Red 7 with a hidden hole card. |
 | COUNT-03 | Supported | CountDefinition initial and offset; strategy_test. |
 | COUNT-04 | Supported | CountObserver and observer history; count_oracle_test. |
-| COUNT-05 | Partial | Side counts tracked; betting adjustment not established. |
+| COUNT-05 | Supported | An ace surplus adjusts the betting count and leaves the primary count unchanged; CountTextChecks. Weights for named systems are user input. |
 | COUNT-06 | Partial | Segment conversions available; TKO conventions need fixtures. |
 | COUNT-07 | Supported | CountObserver supports RC and TC; strategy_test. |
 | COUNT-08 | Supported | CountSegment supports factors and lookup; strategy_test. |
@@ -90,7 +90,7 @@ Evidence keys refer to repository files. Native files are under `src/Blackjack.N
 | PLAY-10 | Supported | StrategyOrigin split distinguishes resplit; strategy_test. |
 | PLAY-11 | Supported | CountTextChecks round-trips 500 exact-card entries through the saved JSON specification, 100 in each category, then compiles them and executes one from each. |
 | PLAY-12 | Partial | CountTextChecks separates raw 2.49 from 2.50 and checks insurance by total and exact cards. Indices are per player config, not selected by deck count within one definition. |
-| PLAY-13 | Open | Color of Blackjack insurance adjustment absent. |
+| PLAY-13 | Partial | A separate insurance count changes only insurance decisions; CountTextChecks. The published Color of Blackjack values are not verified or shipped. |
 | PLAY-14 | Supported | CompiledStrategy resolves priorities and legal actions; strategy_test. |
 | PLAY-15 | Supported | Frozen run specifications in ArchiveModel and WorkspaceChecks. |
 | SEAT-01 | Supported | Participation second gate and TablePlan; table_test. |

@@ -204,6 +204,16 @@ bool matches(const CountPredicate& predicate, const CountSnapshot& snapshot) {
     }
 }
 
+CountTags with_surplus(CountTags tags, const std::bitset<Card::face_count>& faces, Rational weight) {
+    const auto marked = static_cast<std::int64_t>(faces.count());
+    weight = reduce(weight);
+    for (int face = 0; face < cards_per_deck; ++face) {
+        const Rational share = reduce({(faces.test(face) ? cards_per_deck : 0) - marked, cards_per_deck});
+        tags[face] = add(tags[face], multiply(weight, share));
+    }
+    return tags;
+}
+
 CountDefinition CountDefinition::hi_lo() {
     CountDefinition definition;
     definition.name = "Hi-Lo";
