@@ -53,7 +53,7 @@ dotnet $test save $store build/native/Release/blackjack_native.dll
 if ($LASTEXITCODE -eq 0) { dotnet $test offline $store }
 ```
 
-If the local CMake tools are absent use CMake and CTest from PATH. Production analysis lives under `src/Blackjack.Application/Analysis`. The separate `Blackjack.Analysis` project is the synthetic prototype. Update [Data-Contracts.md](Data-Contracts.md) for boundary changes. Avoid unrelated UI changes while working on storage.
+If the local CMake tools are absent use CMake and CTest from PATH. Production analysis lives under `src/Blackjack.Application/Analysis`. The separate `Blackjack.Prototype` project is the synthetic prototype. Update [Data-Contracts.md](Data-Contracts.md) for boundary changes. Avoid unrelated UI changes while working on storage.
 
 ## Previous evidence
 
