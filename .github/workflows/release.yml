@@ -1,7 +1,7 @@
 name: Release
 
 # Run it from the Actions tab with a version number, or push a tag such as v1.1.0.
-# Pull requests that touch packaging do everything except publish.
+# Pushing a branch that changes packaging is a trial run: everything except publishing.
 on:
   workflow_dispatch:
     inputs:
@@ -10,14 +10,18 @@ on:
         required: true
   push:
     tags: ['v*']
-  pull_request:
+    branches: ['**']
+    # Tags ignore this filter.
     paths: ['.github/workflows/release.yml', 'packaging/**', 'CMakeLists.txt', 'src/**/*.csproj', 'src/Directory.Build.props']
 
 permissions:
   contents: read
 
+env:
+  TRIAL: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+
 concurrency:
-  group: release-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  group: release-${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref || 'publish' }}
 
 jobs:
   package:
@@ -38,7 +42,7 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if ($env:EVENT -eq 'pull_request') { $version = '0.0.0' }
+          if ($env:TRIAL -eq 'true') { $version = '0.0.0' }
           else {
             $version = ($env:EVENT -eq 'push' ? $env:REF_NAME : $env:INPUT_VERSION).Trim() -replace '^v'
             if ($version -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$') { throw "'$version' is not a version like 1.1.0." }
@@ -91,7 +95,7 @@ jobs:
 
   publish:
     needs: package
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write

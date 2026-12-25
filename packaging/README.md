@@ -11,7 +11,7 @@ The version must be higher than the newest release. It comes from what you enter
 
 The README's download link depends on the file name `BlackjackSimulator-Setup.exe`, so keep it. The installer is not signed, so Windows warns the first time it is opened.
 
-Pull requests that change packaging run the same steps without publishing. The installer they build is attached to the workflow run.
+Pushing a branch that changes packaging runs the same steps without publishing. The installer they build is attached to the workflow run.
 
 ## Build it locally
 
