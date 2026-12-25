@@ -45,6 +45,7 @@ internal static class CalculatorChecks
         Near(Calculators.Evaluate(priced, 1_000, 2, 200).Rounds, 320);
         CheckOptimization();
         CheckDepthOptimization();
+        CheckRareCounts();
     }
 
     private static void CheckOptimization()
@@ -92,6 +93,19 @@ internal static class CalculatorChecks
               bounded.Ramp.Y[21] == 290, "The bounded search missed the fixture's profitable transfer between spots.");
     }
 
+    // An unlucky rare count must not hold every lower count at the minimum, and unseen counts still need a wager.
+    private static void CheckRareCounts()
+    {
+        var rows = Enumerable.Range(-2, 9).Select(count => new ResultRow(new(1, count, 0), 10_000, 10_000, 0,
+            [100 * count, 0, 13_000, 0, 0], null)).Append(new(new(1, 12, 0), 2, 2, 0, [-4, 0, 8, 0, 0], null)).ToArray();
+        var run = Fixture(rows: rows);
+        var result = Optimization.Optimize(run, run.Summary.Run.Players.Single().PlayerId, new(10, 12, 5));
+        Check(result is { MeetsTarget: true, ExhaustiveChipSearch: false, MaximumShortfall: < .02 } && result.Ramp!.X[26] >= 60,
+            "A rare losing count blocked the bet ramp.");
+        Check(result.Ramp!.X[40] == result.Ramp.X[32] && result.Ramp.X[30] == result.Ramp.X[26] && result.Ramp.X[0] == 10 &&
+            result.Ramp.Y.All(wager => wager == 0), "Unseen counts did not repeat the nearest wager.");
+    }
+
     private static void CheckDepthOptimization()
     {
         var run = Fixture(depthFixture: true);
@@ -114,22 +128,22 @@ internal static class CalculatorChecks
         Near(result.Price.Variance, (5.0 * 100 + 5.0 * 400 + 2.0 * 20 * 15 + 6.0 * 225) / 8 - 25);
     }
 
-    private static SavedRun Fixture(bool depthFixture = false)
+    private static SavedRun Fixture(bool depthFixture = false, ResultRow[]? rows = null)
     {
         var config = new SimulationConfig
         {
             Players = [new(SecondAt: 1)], Seats = [new(0, 1), new(0, 2)]
         };
         var scenario = new SimulationScenario("optimization", config, 15, 0, new(SimulationTargetKind.Shoes, 1));
-        var completed = new SimulationRunResult(scenario.Id, SimulationStatus.Completed, scenario.Target, 1, 8, 1,
-            new(new(1, 1), 1, 1, false), null);
-        ResultRow[] rows =
+        rows ??=
         [
             new(new(1, 0, 30), 3, 3, 0, [-1, 0, 5, 0, 0], null),
             new(new(2, depthFixture ? 0 : 1, 40), 3, 6, 0, [1, 2, 5, 6, 1], null),
             new(new(0, 0, 50), 2, 0, 0, [0, 0, 0, 0, 0], null)
         ];
-        var batch = new BatchResult(new(15, 0, 0, 0, 1), 8, 1, [new(config.Coverage[0], 0, rows, [])]);
+        var completed = new SimulationRunResult(scenario.Id, SimulationStatus.Completed, scenario.Target, 1, (ulong)rows.Sum(row => (long)row.Rounds), 1,
+            new(new(1, 1), 1, 1, false), null);
+        var batch = new BatchResult(new(15, 0, 0, 0, 1), completed.DealerRounds, 1, [new(config.Coverage[0], 0, rows, [])]);
         return SavedRun.FromCompleted(scenario, completed, [batch], Guid.NewGuid());
     }
 

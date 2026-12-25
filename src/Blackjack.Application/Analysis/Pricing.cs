@@ -80,7 +80,7 @@ public sealed record PriceComparison(PriceResult Left, PriceResult Right, double
 
 internal sealed record MomentFit(ulong Opportunities, MomentCell[] Cells, string? UnavailableReason);
 internal readonly record struct MomentCell(double X, double Y, double XX, double XY, double YY,
-    bool ActiveX, bool ActiveY);
+    bool ActiveX, bool ActiveY, bool Observed);
 
 public static partial class Pricing
 {
@@ -184,22 +184,27 @@ public static partial class Pricing
         var moments = new BigInteger[Cells * boundaries.Length, 5];
         var activeX = new bool[Cells * boundaries.Length];
         var activeY = new bool[Cells * boundaries.Length];
+        var observed = new bool[Cells * boundaries.Length];
         ulong opportunities = 0;
         foreach (var batch in data)
         for (int i = 0; i < batch.Data.Rows.Length; i++)
         {
             var row = batch.Data.Rows[i];
             opportunities = checked(opportunities + row.Rounds);
-            if (!Played(row.Key))
-                continue;
             int cell = plan!.CountCell(row.Key.Count);
+            if (!Played(row.Key))
+            {
+                if (cell != Unmapped)
+                    observed[cell + Cells * Array.FindLastIndex(boundaries, boundary => boundary <= row.Key.Depth)] = true;
+                continue;
+            }
             if (cell == Unmapped && player.Coverage.Signal == CountKey.None)
                 cell = Center;
             if (cell == Unmapped)
                 return new(0, [], "Stored count buckets do not identify individual wager cells.");
             var depth = Array.FindLastIndex(boundaries, boundary => boundary <= row.Key.Depth);
             cell += depth * Cells;
-            activeX[cell] = true;
+            activeX[cell] = observed[cell] = true;
             activeY[cell] |= row.Key.Activity == 2;
             for (int column = 0; column < 5; column++)
                 moments[cell, column] += Moment(batch, i, column);
@@ -209,7 +214,7 @@ public static partial class Pricing
         for (int i = 0; i < cells.Length; i++)
             cells[i] = new(Ratio(moments[i, 0], basis.First), Ratio(moments[i, 1], basis.First),
                 Ratio(moments[i, 2], basis.Second), Ratio(moments[i, 4], basis.Second),
-                Ratio(moments[i, 3], basis.Second), activeX[i], activeY[i]);
+                Ratio(moments[i, 3], basis.Second), activeX[i], activeY[i], observed[i]);
         return new(opportunities, cells, null);
     }
 
