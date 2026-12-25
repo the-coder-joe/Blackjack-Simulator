@@ -125,7 +125,7 @@ OpenAI subagents do the delegated work, so that OpenAI usage runs out before Cla
 | **Luna** | Small, clear jobs: repetitive edits, running checks and collecting results |
 | **Terra** | Visual work: Avalonia page layout and controls, visual fixes, screenshots and the `--verify-setup` walkthrough. Also routine code |
 | **Sol** | Main coding: application code, view model, saving, Runner checks and work across several parts of the app |
-| **Astra** | Only when Sol is stuck, or a mistake could corrupt results. Say so when using it |
+| **Astra** | Takes over when Terra or Sol hands back weak work twice or gets stuck, or when a mistake could corrupt results. Approved by the user; say so when using it |
 | **Lead model (Claude)** | Short task briefs, decisions, combining the work, visual and final checks, and user updates |
 
 - Give each subagent a whole piece of a stage, the exact files it owns and the checks it must pass. Name the few files to read so it does not explore the whole project.
