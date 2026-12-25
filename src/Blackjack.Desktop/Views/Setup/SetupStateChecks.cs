@@ -146,6 +146,14 @@ public static class SetupStateChecks
             vm.LowPriority = true;
             vm.UpdateLibrary(library => library.Save(new BasicStrategy(Guid.NewGuid(), "Custom strategy")));
             await Until(() => store.Open(prior.Id).Setup?.Target.Count == 1234, "The debounce saves without a flush.");
+            // Something else reading the file briefly must not cost a save.
+            vm.SetText(SetupInput.Amount, "4321");
+            var reader = File.OpenRead(Path.Combine(folder, "workspaces", $"{prior.Id:D}.bjworkspace"));
+            var save = vm.SaveNowAsync();
+            await Task.Delay(120);
+            reader.Dispose();
+            await save;
+            Check(vm.StorageProblem == null && store.Open(prior.Id).Setup?.Target.Count == 4321, "A briefly locked file is still saved.");
             vm.Update(setup => setup with { Game = setup.Game with { Decks = 5 } });
             await vm.SaveNowAsync();
             var saved = store.Open(prior.Id);

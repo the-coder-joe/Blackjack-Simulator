@@ -182,7 +182,15 @@ public sealed class WorkspaceStore(string directory)
                 write(stream);
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(stage, path, overwrite: true);
+            // Windows refuses to replace a file while anything has it open, such as a virus scanner.
+            for (var attempt = 1; ; attempt++)
+            {
+                try { File.Move(stage, path, overwrite: true); break; }
+                catch (Exception error) when (attempt < 10 && error is (IOException or UnauthorizedAccessException))
+                {
+                    Thread.Sleep(50);
+                }
+            }
         }
         finally
         {
