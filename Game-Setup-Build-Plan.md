@@ -119,17 +119,20 @@ Rules stay in `Blackjack.Application`. The page never repeats a legality check, 
 
 ## Who does the work
 
-To keep costs down, Sonnet and Terra subagents do as much of the implementation as possible.
+OpenAI subagents do the delegated work, so that OpenAI usage runs out before Claude usage. The user prefers to work with a Claude model as the lead.
 
 | Who | Work |
 |---|---|
-| **Sonnet** | Mockups, page layout, Avalonia controls and visual fixes |
-| **Terra** | Application code, view model, saving, Runner checks and the `--verify-setup` walkthrough |
-| **Lead model** | Short task briefs, decisions, combining the work, final checks and user updates |
+| **Luna** | Small, clear jobs: repetitive edits, running checks and collecting results |
+| **Terra** | Visual work: Avalonia page layout and controls, visual fixes, screenshots and the `--verify-setup` walkthrough. Also routine code |
+| **Sol** | Main coding: application code, view model, saving, Runner checks and work across several parts of the app |
+| **Astra** | Only when Sol is stuck, or a mistake could corrupt results. Say so when using it |
+| **Lead model (Claude)** | Short task briefs, decisions, combining the work, visual and final checks, and user updates |
 
 - Give each subagent a whole piece of a stage, the exact files it owns and the checks it must pass. Name the few files to read so it does not explore the whole project.
-- Run pieces in parallel only when they touch different files. Return problems to a Sonnet or Terra subagent unless the fix is a few lines.
-- Use one independent review per stage, also by Sonnet or Terra: whichever did not write the code. Use a costlier model only when both are stuck or a mistake could corrupt results, and say so.
+- Run pieces in parallel only when they touch different files. Return problems to a subagent unless the fix is a few lines.
+- Use one independent review per stage, by a model that did not write the code: Sol reviews Terra's work and Terra reviews Sol's.
+- If OpenAI usage runs out, tell the user, then continue with Sonnet.
 
 ## Known limits to show clearly
 
