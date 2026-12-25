@@ -123,7 +123,9 @@ Run the full acceptance list, keyboard and screen reader checks, 100% to 200% di
 | `TableSection.cs`, `RunSection.cs`, `PlayersSection.cs` | One section each |
 | `SeatTable.cs`, `PlayerPanel.cs` | Evening table and side panel |
 | `ChartGrid.cs` | Shared grid, selection and painting |
+| `SetupEditor.cs`, `EditorParts.cs` | Shared editor behaviour and side panel parts |
 | `StrategyEditor.cs`, `CountEditor.cs` | Editors built on the grid |
+| `QueueSection.cs`, `SetupViewModel.Queue.cs` | Run queue |
 
 Rules stay in `Blackjack.Application`. The page never repeats a legality check, reach count or resolver rule. Outlook keeps its own state, and only a result ID and player position pass between the pages.
 

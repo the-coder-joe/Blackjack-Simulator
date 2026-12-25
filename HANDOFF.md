@@ -10,7 +10,7 @@ The first 16 milestones produced a working Windows preview. The remaining goal i
 
 ## Current user priority — Game setup page
 
-The user has moved on to the Game setup page. Follow [Game-Setup-Build-Plan.md](Game-Setup-Build-Plan.md). The layout is approved and stage 2 is under way. Do its [application changes](Game-Setup-Build-Plan.md#application-changes) before the page can start runs or save workspaces. As of 2026-12-24 the setup, editing and run code passes the Runner, Storage and Analysis checks. The backend assignments below remain open.
+The user has moved on to the Game setup page. Follow [Game-Setup-Build-Plan.md](Game-Setup-Build-Plan.md). Stages 1 to 5 and the run queue are built and merged into `game-setup-page`. The full walkthrough (`--verify-setup`) and the Runner pass there as of 2026-12-24. The large-result check in stage 6 and the final checks in stage 7 remain. The backend assignments below remain open.
 
 ## First assignment — Phase 18, verify uncertainty
 
