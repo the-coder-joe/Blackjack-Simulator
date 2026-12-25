@@ -1,6 +1,8 @@
 # Game setup build plan
 
-[What the page does](Game-Setup-Plan.md) · [Approved look](Game-Setup-Plan.md#approved-look) · [Responsiveness targets](UI-Plan.md#responsiveness-and-live-resizing)
+> **Archived plan.** Stages 1 through 6 are implemented. Stage 7 release checks remain on the [UI checklist](../UI-Checklist.md#8-help-inspection-and-finishing-checks). The original planning text follows.
+
+[What the page does](Game-Setup-Plan.md) · [Approved look](Game-Setup-Plan.md#approved-look) · [Responsiveness targets](../UI-Plan.md#responsiveness-and-live-resizing)
 
 This plan covers the remaining work, in order. The user approved the mockup layout on 2026-12-24, so stage 2 is under way. Each stage ends with something the user can open and try. Items marked **Decision** are proposals that have not been confirmed.
 
@@ -9,7 +11,7 @@ This plan covers the remaining work, in order. The user approved the mockup layo
 | Ready and tested | Not built |
 |---|---|
 | Setup and saved-item models, chart, resolver, editing operations, single run, matching results, adding to a queue | The Game setup page. The app's Game setup button opens an empty area. |
-| [Full mockup](mockups/game-setup.html) with the Evening table and the older light editors | Felt editors with painting in the full mockup |
+| [Full mockup](../mockups/game-setup.html) with the Evening table and the older light editors | Felt editors with painting in the full mockup |
 | Results opens an archive, including running-count results | Opening a finished run from Game setup |
 
 Gaps in the existing code that the page needs filled:
@@ -24,7 +26,7 @@ Gaps in the existing code that the page needs filled:
 
 ### Application changes
 
-Agreed on 2026-12-24 after reviewing the application code. Its structure stays as it is. [Details and measurements](CSharp-Architecture.md#agreed-changes)
+Agreed on 2026-12-24 after reviewing the application code. Its structure stays as it is. [Details and measurements](../CSharp-Architecture.md#agreed-changes)
 
 | Change | Status |
 |---|---|
@@ -105,14 +107,14 @@ The first real use: choose rules, run the default player and see it on the Resul
 ## Stage 6 · Queue and remaining limits
 
 1. List, remove and run queued scenarios, using a queue runner in the application code. They run in order, one at a time, and a failure does not stop the rest. Show which one failed.
-2. Done early: the fixed-rounds warning is in place and the cut warning held for 1 to 8 decks and a card-heavy strategy. See [Validation](Validation.md#cards-left-at-the-cut).
-3. Large results: **Done.** The previously failing three Standard players at 1 billion rounds and one player recording everything at 500 million both save and open for every player through the Results page's compact loader. Three players recording everything at 1 billion rounds also save and open. See [validation](Validation.md#large-selected-player-results-loads-2026-12-2425) for timings, resource peaks and scope; no warning was needed for these tested cases.
+2. Done early: the fixed-rounds warning is in place and the cut warning held for 1 to 8 decks and a card-heavy strategy. See [Validation](../Validation.md#cards-left-at-the-cut).
+3. Large results: **Done.** The previously failing three Standard players at 1 billion rounds and one player recording everything at 500 million both save and open for every player through the Results page's compact loader. Three players recording everything at 1 billion rounds also save and open. See [validation](../Validation.md#large-selected-player-results-loads-2026-12-2425) for timings, resource peaks and scope; no warning was needed for these tested cases.
 
 **Done when** a queued scenario gives the same result as a direct run with the same seed, streams and batch size, and each new warning has recorded evidence.
 
 ## Stage 7 · Final checks
 
-Run the full acceptance list, keyboard and screen reader checks, 100% to 200% display scaling and the response targets during a real run. Update the packaged Windows preview, README and [parity audit](Parity-Audit.md).
+Run the full acceptance list, keyboard and screen reader checks, 100% to 200% display scaling and the response targets during a real run. Update the packaged Windows preview, README and [parity audit](../Parity-Audit.md).
 
 ## How the desktop code is organized
 

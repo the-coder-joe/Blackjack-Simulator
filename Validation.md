@@ -384,7 +384,7 @@ The extra $25 loses one net betting unit in this particular sample. The +3 hourl
 
 ## Analysis and desktop walkthrough
 
-The [saved-run analysis](Analysis-Plan.md) checks use a three-group individual ledger to verify hourly, edge, positive played fraction and comparative score errors. A second fixture checks standardized SCORE uncertainty conditional on fixed benchmark wagers. The tests also cover unequal groups, coarse histograms, unsupported players, zero-variance omissions, separate hand and round dispersion, and exported metrics.
+The [saved-run analysis](completed/Analysis-Plan.md) checks use a three-group individual ledger to verify hourly, edge, positive played fraction and comparative score errors. A second fixture checks standardized SCORE uncertainty conditional on fixed benchmark wagers. The tests also cover unequal groups, coarse histograms, unsupported players, zero-variance omissions, separate hand and round dispersion, and exported metrics.
 
 After the [Release build](README.md#build-and-launch), run the analysis checks from the repository root in PowerShell:
 

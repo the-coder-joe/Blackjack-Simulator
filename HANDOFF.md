@@ -6,13 +6,15 @@ Continue backend work in this checkout. The user wants a reliable simulator, eve
 
 **Protect the working tree.** The first commit was made on 2026-12-24. Files on disk may be newer than the last commit. Check status before editing. Do not clean, reset, delete or overwrite the checkout. The published ZIP contains binaries, not a source backup.
 
-The first 16 milestones produced a working Windows preview. The remaining goal is backend correctness, scale and feature coverage. [Implementation-Plan.md](Implementation-Plan.md) gives the roadmap. [Parity-Audit.md](Parity-Audit.md) maps 161 requirements to evidence and gaps. Reconcile claims against the live code. The audit is a snapshot. For example, [Analysis-Plan.md](Analysis-Plan.md), `SavedRunAnalysis.cs` and `Pricing.cs` already contain follow-on work on grouped standard errors. Inspect tests and verify the implementation before treating STAT-08 as missing or complete.
+The [initial implementation](completed/Implementation-Plan.md) covered phases 1–17. The [audit](Parity-Audit.md) is a historical snapshot. Later [saved-run analysis](completed/Analysis-Plan.md) added grouped standard errors.
 
-## Current user priority — Game setup page
+## Game setup status
 
-The user has moved on to the Game setup page. Follow [Game-Setup-Build-Plan.md](Game-Setup-Build-Plan.md). Stages 1 to 5 and the run queue are built and merged into `game-setup-page`. The full walkthrough (`--verify-setup`) and the Runner pass there as of 2026-12-24. The large-result check in stage 6 and the final checks in stage 7 remain. The backend assignments below remain open.
+The [Game setup build](completed/Game-Setup-Build-Plan.md) through stage 6 is complete, including the queue and [large results](Validation.md#large-selected-player-results-loads-2026-12-2425). Track stage 7 in the [UI checklist](UI-Checklist.md#8-help-inspection-and-finishing-checks) and phase 22 below.
 
 ## First backend assignment — Phase 22, audit and release
+
+Start with the [1.0 verification findings](Release-Verification.md) and repeat the recovery cases before publishing.
 
 Phase 18 is covered by `tests/Analysis/PricingChecks.cs`. The uncertainty from refitting the bet ramp is still open.
 

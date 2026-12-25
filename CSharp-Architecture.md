@@ -1,6 +1,6 @@
 # C# application architecture
 
-How the C# code is organized, as of 2026-12-24. [Application workflows](Application-Plan.md) · [Data contracts](Data-Contracts.md) · [Game setup build plan](Game-Setup-Build-Plan.md)
+How the C# code is organized, as of 2026-12-24. [Application workflows](Application-Plan.md) · [Data contracts](Data-Contracts.md) · [Game setup build plan](completed/Game-Setup-Build-Plan.md)
 
 **Decision (2026-12-24):** keep one application project. An earlier version of this document proposed seven projects joined by service interfaces. One desktop app with one storage system and one simulator does not need them. Split a project out only when a second program or implementation needs it.
 
@@ -34,7 +34,7 @@ Use concrete classes and pass dependencies through constructors. Add an interfac
 
 ## Agreed changes
 
-Everything here is built except the queue runner. The build plan says [when each is due](Game-Setup-Build-Plan.md#application-changes).
+Everything here is built except the queue runner. The build plan says [when each is due](completed/Game-Setup-Build-Plan.md#application-changes).
 
 ### New cards for every run
 

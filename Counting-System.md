@@ -4,7 +4,7 @@ Level 1 supports user-defined parameters. Scripts, history-dependent tags and ar
 
 ## Editor and saved definition
 
-The first editor follows the [Game setup plan](Game-Setup-Plan.md#counting-system-editor). A counting system also owns its deviations and insurance count. Sections below that it leaves out remain later work.
+The first editor follows the [Game setup plan](completed/Game-Setup-Plan.md#counting-system-editor). A counting system also owns its deviations and insurance count. Sections below that it leaves out remain later work.
 
 Open **Count & play → Counting system**. Start with a preset or a blank definition. Editing creates a draft. Saving creates a new version. Keep the prior selection active until validation succeeds.
 

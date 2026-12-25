@@ -184,7 +184,7 @@ The archive is authoritative for simulation data. Validate requested payloads on
 
 ## Delivery order
 
-Follow the [implementation plan](Implementation-Plan.md#phases). Headless tests can use an in-memory repository and recording runner early. Verify the production path in this order.
+Follow the [implementation plan](completed/Implementation-Plan.md#phases). Headless tests can use an in-memory repository and recording runner early. Verify the production path in this order.
 
 1. **Phase 7, jobs** (SIM-01–06). Exercise simultaneous scenarios, cancellation, deterministic retries and target handling through the managed adapter.
 2. **Phase 8, persistence** (SIM-07, LIB). Publish without analysis, reopen offline, validate selective reads, recover after rename and handle missing archives.

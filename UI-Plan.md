@@ -1,6 +1,6 @@
 # Desktop UI
 
-[Results](Results-Plan.md) and [Game setup](Game-Setup-Plan.md) are the planned pages. Game setup has a [mockup](mockups/game-setup.html) that is not fully approved yet. Its [look is chosen](Game-Setup-Plan.md#approved-look). Other page layouts and workflows have not been approved.
+[Results](Results-Plan.md) and [Game setup](completed/Game-Setup-Plan.md) are implemented. See the [UI checklist](UI-Checklist.md) for outstanding work.
 
 ## Responsiveness and live resizing
 

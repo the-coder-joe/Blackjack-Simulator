@@ -1,8 +1,10 @@
 # Game setup plan
 
-[UI scope](UI-Plan.md) · [Data contracts](Data-Contracts.md) · [Table model](Table-Model.md) · [Results](Results-Plan.md) · [Build plan](Game-Setup-Build-Plan.md)
+> **Archived plan.** Game setup is implemented. See the [UI checklist](../UI-Checklist.md) for outstanding acceptance checks and extensions. The original planning text follows.
 
-Game setup is where a user describes a table, the players at it and how much to simulate. The models and simulator inputs described here exist. The page does not. A [clickable mockup](mockups/game-setup.html) shows the layout and awaits final approval. Items marked **Decision** were chosen while writing this plan and have not been individually confirmed.
+[UI scope](../UI-Plan.md) · [Data contracts](../Data-Contracts.md) · [Table model](../Table-Model.md) · [Results](../Results-Plan.md) · [Build plan](Game-Setup-Build-Plan.md)
+
+Game setup is where a user describes a table, the players at it and how much to simulate. The models and simulator inputs described here exist. The page does not. A [clickable mockup](../mockups/game-setup.html) shows the layout and awaits final approval. Items marked **Decision** were chosen while writing this plan and have not been individually confirmed.
 
 ## Page structure
 
@@ -18,8 +20,8 @@ Chosen on 2026-12-24. The mockups are the visual reference.
 
 | Part | Choice | Reference |
 |---|---|---|
-| Table | **Evening.** Deep green felt on a dark background, a fine gold line and the payout printed on the table. Round numbered seats, with the analyzed player in gold. A curved line joins a player's two spots. | [Full mockup](mockups/game-setup.html) |
-| Strategy and counting editors | **Felt, with painting.** The same dark green and gold, rounded squares and a side panel showing the selected hand as cards. | [Look A](mockups/strategy-looks.html#A-chart), with painting from [look B](mockups/strategy-looks.html#B-chart) |
+| Table | **Evening.** Deep green felt on a dark background, a fine gold line and the payout printed on the table. Round numbered seats, with the analyzed player in gold. A curved line joins a player's two spots. | [Full mockup](../mockups/game-setup.html) |
+| Strategy and counting editors | **Felt, with painting.** The same dark green and gold, rounded squares and a side panel showing the selected hand as cards. | [Look A](../mockups/strategy-looks.html#A-chart), with painting from [look B](../mockups/strategy-looks.html#B-chart) |
 
 Navigation, saved players, the player panel, Table and Run stay light. The full mockup still shows the earlier light editors, and no mockup combines Felt with painting yet.
 
@@ -135,20 +137,20 @@ Early surrender uses a fixed built-in policy that the chart cannot change yet. S
 
 **The first-round rule matters for back-counting.** The simulator stops with an error if every seat is empty at the start of a shoe. A lone back-counter therefore needs another player at the table. If everyone leaves later in a shoe, that shoe ends.
 
-The count-edited warning belongs in the editor. The deep-cut warning appears below 20 cards plus 5 per occupied seat, from the [measured limits](Validation.md#cards-left-at-the-cut). Shoes that end after fixed rounds have their own measured warning.
+The count-edited warning belongs in the editor. The deep-cut warning appears below 20 cards plus 5 per occupied seat, from the [measured limits](../Validation.md#cards-left-at-the-cut). Shoes that end after fixed rounds have their own measured warning.
 
 ## Models and contracts
 
 | Piece | Location | Role |
 |---|---|---|
-| Saved items, placed players, setup | [SetupModels.cs](src/Blackjack.Application/Setup/SetupModels.cs) | Immutable models. Players refer to saved items by ID. A placed player's overrides are what "modified" means. |
+| Saved items, placed players, setup | [SetupModels.cs](../src/Blackjack.Application/Setup/SetupModels.cs) | Immutable models. Players refer to saved items by ID. A placed player's overrides are what "modified" means. |
 | Library file | `SetupLibraryStore` in the same file | One versioned file, replaced atomically |
-| Chart | [StrategyChart.cs](src/Blackjack.Application/Setup/StrategyChart.cs) | Built-in chart read from the simulator, with a strategy's edits applied |
-| Editing | [SetupEditing.cs](src/Blackjack.Application/Setup/SetupEditing.cs) | Seat, saved player, delete, chart and deviation changes as pure functions |
-| Run and queue | [SetupRun.cs](src/Blackjack.Application/Setup/SetupRun.cs) | Runs a frozen setup, saves or discards it, finds a matching result, queues a scenario with its name, seed and size |
-| Resolver | [SetupResolver.cs](src/Blackjack.Application/Setup/SetupResolver.cs) | Setup and library in, frozen `SimulationConfig` and list of problems out |
+| Chart | [StrategyChart.cs](../src/Blackjack.Application/Setup/StrategyChart.cs) | Built-in chart read from the simulator, with a strategy's edits applied |
+| Editing | [SetupEditing.cs](../src/Blackjack.Application/Setup/SetupEditing.cs) | Seat, saved player, delete, chart and deviation changes as pure functions |
+| Run and queue | [SetupRun.cs](../src/Blackjack.Application/Setup/SetupRun.cs) | Runs a frozen setup, saves or discards it, finds a matching result, queues a scenario with its name, seed and size |
+| Resolver | [SetupResolver.cs](../src/Blackjack.Application/Setup/SetupResolver.cs) | Setup and library in, frozen `SimulationConfig` and list of problems out |
 | Workspace | `WorkspaceSnapshot.Setup` | Optional, so existing workspaces still open |
-| Simulator input | [blackjack.h](src/Blackjack.Native/include/blackjack.h) | Extended strategy and count text, `bj_builtin_chart_v2` |
+| Simulator input | [blackjack.h](../src/Blackjack.Native/include/blackjack.h) | Extended strategy and count text, `bj_builtin_chart_v2` |
 
 The previous strategy text allowed one entry per square. A changed square could not also have a deviation, and backups always came from the built-in chart. The extension removes both limits and adds running counts, rounding and deck estimation. Older text still means the same thing, so existing results remain valid.
 
@@ -174,6 +176,6 @@ Opening a running-count result on the Results page sets the bet ramp to running 
 - Move a saved player to another seat and into another workspace. Settings travel, but the seat, recording and analysis choices do not.
 - Rename and reorder saved items. The existing result still matches.
 - Edit a strategy after a run and after queueing. The saved result and queued scenario are unchanged.
-- Complete every table action by keyboard. Meet the [response targets](UI-Plan.md#responsiveness-and-live-resizing) with the chart open during a run.
+- Complete every table action by keyboard. Meet the [response targets](../UI-Plan.md#responsiveness-and-live-resizing) with the chart open during a run.
 
-[SetupChecks.cs](tests/Runner/SetupChecks.cs) and [SetupRunChecks.cs](tests/Runner/SetupRunChecks.cs) cover the model and simulator parts of this list. The page behavior has no tests yet.
+[SetupChecks.cs](../tests/Runner/SetupChecks.cs) and [SetupRunChecks.cs](../tests/Runner/SetupRunChecks.cs) cover the model and simulator parts of this list. The page behavior has no tests yet.

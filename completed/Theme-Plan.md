@@ -1,6 +1,8 @@
 # Theme plan
 
-Dark mode first, then felt colors. Both parts are built. Each stage ends in its own commit. [Game setup in dark](mockups/dark-game-setup.html) · [Results in dark](mockups/dark-results.html)
+> **Archived plan.** Dark mode and felt choices are implemented. The original planning text follows.
+
+Dark mode first, then felt colors. Both parts are built. Each stage ends in its own commit. [Game setup in dark](../mockups/dark-game-setup.html) · [Results in dark](../mockups/dark-results.html)
 
 ## What you will get
 
@@ -15,7 +17,7 @@ Changes apply immediately and are remembered. Any felt works in light or dark.
 
 ## Part 1 · Dark mode
 
-Built on 2026-12-25. Every color is named once in [Palette.cs](src/Blackjack.Desktop/Views/Palette.cs) with its light and dark value. Switching changes the shared brushes in place, so the custom-drawn table, chart and graph follow without extra code. Add `--dark` to a `--verify-setup` or `--verify-results` command to check dark mode.
+Built on 2026-12-25. Every color is named once in [Palette.cs](../src/Blackjack.Desktop/Views/Palette.cs) with its light and dark value. Switching changes the shared brushes in place, so the custom-drawn table, chart and graph follow without extra code. Add `--dark` to a `--verify-setup` or `--verify-results` command to check dark mode.
 
 ### Stage 1 · Agree the look
 
@@ -65,7 +67,7 @@ Mock up both on the seat table and the strategy chart, in light and dark.
 
 The chart is the main risk. Its Stand, Split and unchanged squares are greens chosen for green felt, Hit is a red-brown that could disappear on burgundy, and Surrender is a purple close to blue. The action colors should stay the same on every felt, so adjust the felt shade or square edges first.
 
-Mocked up on 2026-12-25 in the same pages as dark mode, using their Felt button: [Game setup](mockups/dark-game-setup.html) and [Results](mockups/dark-results.html). The colors are in [felt-colors.css](mockups/felt-colors.css). Choices:
+Mocked up on 2026-12-25 in the same pages as dark mode, using their Felt button: [Game setup](../mockups/dark-game-setup.html) and [Results](../mockups/dark-results.html). The colors are in [felt-colors.css](../mockups/felt-colors.css). Choices:
 
 - Hit, Stand, Double, Split and Surrender keep the same colors on every felt. Neutral squares (play as its total, and squares without deviations) follow the felt.
 - Gains stay green and losses red on every felt. Buttons, selections and the profit graph follow the felt.

@@ -2,7 +2,7 @@
 
 [Selected design A](mockups/hierarchy.html#results) · [UI scope](UI-Plan.md) · [Requirements](Blackjack-Requirements.md)
 
-Results is the planned, graphics-first view of a saved result. Game setup has [its own plan](Game-Setup-Plan.md). The implementation and its supported cases require verification against this plan. Save and workspace controls are part of the plan but are not currently available.
+Results displays saved runs and lets users reprice wagers. The table below records the original design. See the [UI checklist](UI-Checklist.md) for remaining work, including workspace controls.
 
 ## What goes on the page
 
@@ -53,7 +53,7 @@ Use a small saved-run example with known expected figures. Use the synthetic HTM
 
 ## Boundary with Game setup
 
-See the [Game setup plan](Game-Setup-Plan.md). Results must use application data and must not depend on controls owned by another page. Changing a wager reprices the selected compatible sample; it does not submit a simulation.
+See the [Game setup plan](completed/Game-Setup-Plan.md). Results must use application data and must not depend on controls owned by another page. Changing a wager reprices the selected compatible sample; it does not submit a simulation.
 
 Results uses the limits saved with the run in the local workspace, or the current setup's limits when a matching result is opened from Game setup. It adjusts example bets to those bounds and validates each edited initial bet per spot. Table limits are outside the simulation configuration, so they don't affect which samples match. A standalone archive opened in another workspace has no table limit metadata.
 

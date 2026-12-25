@@ -12,7 +12,7 @@ An exact-card exception can include both a suit filter and a count predicate. St
 
 ## What a player edits
 
-**Ownership changed.** In the [Game setup plan](Game-Setup-Plan.md#saved-items), a basic strategy holds only count-independent squares. Deviations and insurance belong to the counting system. The resolver combines both into the strategy text sent to C++. Where the text below places index sets inside a strategy, read them as part of the counting system. The order of decisions is unchanged.
+**Ownership changed.** In the [Game setup plan](completed/Game-Setup-Plan.md#saved-items), a basic strategy holds only count-independent squares. Deviations and insurance belong to the counting system. The resolver combines both into the strategy text sent to C++. Where the text below places index sets inside a strategy, read them as part of the counting system. The order of decisions is unchanged.
 
 A versioned definition contains hard, soft and pair grids against dealer values A through 10, plus insurance and early surrender choices. Each cell has an ordered preference list, for example double then hit. A pair cell may delegate to the underlying hard or soft total when none of its choices is legal. Show that continuation explicitly in the editor. Never assume every failed split should hit.
 

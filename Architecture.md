@@ -166,7 +166,7 @@ Keep batch identities across buckets so a new ramp can be applied to each batch 
 
 ## Vertical integration milestones
 
-The [implementation plan](Implementation-Plan.md) gives the ten phases in build order and their exit checks. The milestones below track the worked six-deck scenario across those phases.
+The [implementation plan](completed/Implementation-Plan.md) gives the ten phases in build order and their exit checks. The milestones below track the worked six-deck scenario across those phases.
 
 | Step | Deliverable and exit check | Requirements in focus |
 |---|---|---|

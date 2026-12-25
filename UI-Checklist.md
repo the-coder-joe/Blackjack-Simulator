@@ -1,6 +1,6 @@
 # Remaining desktop UI
 
-Reviewed against `game-setup-page` at `dba15e3`. This is a design checklist. Only Game Setup and Results have established page designs. The other headings group tasks without deciding where they go. Each design question is yours to decide before layout work begins.
+This checklist began at `dba15e3`. Queue status was refreshed for the 1.0 review. Only Game Setup and Results have established page designs. Other headings group tasks without deciding where they go.
 
 The [requirements audit](Application-Requirements-Audit.md) predates the counting editor merge. The current branch includes tags, running and true count, all four rounding choices, deck estimation, starting counts, insurance and the deviation grid. The basic strategy editor, player seating, direct run, stop and save, discard and repeat are also present. Separate worktrees are excluded.
 
@@ -8,8 +8,8 @@ The [requirements audit](Application-Requirements-Audit.md) predates the countin
 
 **Design decision** — When a simulation is running and you are setting up the next one, how much of the queue should stay visible?
 
-- [ ] Add the current setup to the queue. Show its name, size, seed and enough frozen settings to tell similar jobs apart.
-- [ ] Review and remove waiting jobs, start the queue and distinguish waiting, running, saved, stopped and failed jobs. Open a completed result or inspect a failure while later jobs continue.
+- [x] Queue a frozen setup, show basic rules, player count and size, remove waiting jobs, run the queue and flag running and failed jobs.
+- [ ] Show the seed and additional frozen settings, distinguish saved and stopped jobs, and open a completed result while later jobs continue.
 - [x] Add elapsed time, rounds per second, estimated time remaining, CPU use and a low-priority option to existing progress controls.
 - [ ] Later, select combinations of decks, rules, player counts and cuts. Preview the number of runs and any single-deck overrides before submitting.
 - [ ] Allow penetration entry in cards, percent dealt and fractional decks. Show equivalent cards dealt and left, including rounding.
@@ -84,6 +84,8 @@ These four groups cover all [twelve calculators](Blackjack-Requirements.md#calc)
 
 ## 8. Help, inspection and finishing checks
 
+- [ ] Finish [Game setup acceptance](completed/Game-Setup-Plan.md#acceptance), including shared strategy edits and saved item identity. Record the results in the [audit](Parity-Audit.md).
+
 - [ ] Add a hand-by-hand trace with visible cards, count, depth, chosen rule, wager and settlement.
 - [ ] Explain unfamiliar metrics, unavailable options and calculation assumptions in context. Provide guided setup and printable help.
 - [ ] Review empty, pending, invalid, unavailable and failed states. Preserve the last valid display and explain recovery.
@@ -94,4 +96,4 @@ These four groups cover all [twelve calculators](Blackjack-Requirements.md#calc)
 
 Several items also need engine work, saved-data changes or verified preset data. In particular, advanced participation, bonus rules, estimates and the preset library cannot be completed through UI work alone. Online viewing, companion services and external casino data are outside this desktop list.
 
-[Game Setup plan](Game-Setup-Plan.md) · [Results plan](Results-Plan.md) · [Full requirements](Blackjack-Requirements.md)
+[Game Setup plan](completed/Game-Setup-Plan.md) · [Results plan](Results-Plan.md) · [Full requirements](Blackjack-Requirements.md)

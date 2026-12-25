@@ -31,7 +31,7 @@ To build the installer, see [packaging](packaging/README.md).
 
 ## Documents
 
-[Results](Results-Plan.md), [Game setup](Game-Setup-Plan.md), [UI notes](UI-Plan.md) and [simulator requirements](Blackjack-Requirements.md).
+[Results](Results-Plan.md), [Game setup](completed/Game-Setup-Plan.md), [UI notes](UI-Plan.md) and [simulator requirements](Blackjack-Requirements.md).
 
 ## Scope
 
@@ -39,4 +39,4 @@ X and Y are dollar wagers. The outer count cells include the tails. Large chip s
 
 Risk calculations assume fixed wagers by count and independent stationary opportunity returns. The diffusion approximation omits overshoot and minimum playable stakes. Comparisons without sufficient lineage, including related cuts without a recorded shared horizon, leave paired uncertainty unavailable.
 
-See the [implementation plan](Implementation-Plan.md) and [verification steps](Validation.md).
+See the [remaining UI work](UI-Checklist.md), [verification steps](Validation.md) and [completed plans](completed/).
